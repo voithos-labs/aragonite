@@ -10,12 +10,12 @@ import { reorderChildrenWithTrivia } from '../tree-operations/reorder';
 import type { FixedUpEdit } from '../tree-operations/fix-up/apply';
 import {
 	placeInList,
+	resolveDrop,
 	resolveNudgeUnit,
-	resolveReorderUnit,
 	type NudgeMove,
 	type ReorderUnit
 } from '../tree-operations/reorder-unit';
-import { blockNodeAt, documentBody, nodeAt } from '../tree-operations/node-primitives';
+import { blockNodeAt, documentBody } from '../tree-operations/node-primitives';
 import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
 import { containerScopeState } from '../tree-operations/parent-scope';
@@ -171,24 +171,8 @@ export function createReorderAction(
 		return range && { from: byteIn(of, range.from), to: byteIn(of, range.to) };
 	}
 
-	function resolveAndClamp(
-		fromPath: number[],
-		computeTo: (currentIndex: number) => number
-	): { unit: ReorderUnit; to: number } | null {
-		const unit = resolveReorderUnit(deps.doc, fromPath);
-		if (!unit) return null;
-		const parent = unit.scope === 'document' ? deps.doc : nodeAt(deps.doc, unit.parentPath);
-		const total = parent?.children?.length ?? 0;
-		const to = Math.max(0, Math.min(computeTo(unit.index), total - 1));
-		if (to === unit.index) return null;
-		return { unit, to };
-	}
-
-	async function run(
-		fromPath: number[],
-		computeTo: (currentIndex: number) => number
-	): Promise<boolean> {
-		const target = resolveAndClamp(fromPath, computeTo);
+	async function run(fromPath: number[], toIndex: number): Promise<boolean> {
+		const target = resolveDrop(deps.doc, fromPath, toIndex);
 		if (!target) return false;
 		// Drop any cross-block selection so the overlay does not fight the move; the commit's
 		// landing places the caret again when the caller wants it.
@@ -276,7 +260,7 @@ export function createReorderAction(
 	return {
 		// A drop leaves the caret out, since focusing a block opens whatever a caret opens there (an
 		// equation's source); the keyboard nudge moves the caret with the block.
-		moveReorderUnit: (fromPath, toIndex) => run(fromPath, () => toIndex),
+		moveReorderUnit: run,
 		nudgeReorderUnit: (fromPath, dir) => {
 			const move = resolveNudgeUnit(deps.doc, fromPath, dir);
 			if (!move) return Promise.resolve(false);

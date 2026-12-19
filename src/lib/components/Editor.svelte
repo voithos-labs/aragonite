@@ -540,7 +540,9 @@
 
 	// One element each for the whole editor, so dragging costs nothing per mounted block.
 	let reorderGhost = $state<{ clientX: number; clientY: number; label: string } | null>(null);
-	let reorderLine = $state<{ left: number; top: number; width: number } | null>(null);
+	let reorderLine = $state<{ left: number; top: number; width: number; height?: number } | null>(
+		null
+	);
 	let dropCaret = $state<DropCaretRect | null>(null);
 
 	$effect(() => {
@@ -2205,7 +2207,7 @@
 		slots={blockRefSlots}
 		parentPath={[]}
 		window={topWindowing.window}
-		reorderable={true}
+		reordersFrom={0}
 	/>
 	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
@@ -2289,6 +2291,7 @@
 		<div
 			class="reorder-line"
 			style="left:{reorderLine.left}px;top:{reorderLine.top}px;width:{reorderLine.width}px"
+			style:height={reorderLine.height && `${reorderLine.height}px`}
 		></div>
 	{/if}
 	{#if dropCaret}

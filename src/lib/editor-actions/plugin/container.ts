@@ -20,6 +20,7 @@ import type {
 	TitleRowLook
 } from '../../block-component';
 import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
+import { firstMovingChild } from '../../tree-operations/reorder-unit';
 import { expandContainerPatch, isCollapsedContainer } from '../../schema/reserved-chrome';
 import type { KindCommandTarget } from '../../schema/block-commands';
 import { commandForKey } from '../../schema/commands';
@@ -95,7 +96,7 @@ export interface ContainerBlockListProps {
 	slots: RefSlots<BlockComponent>;
 	parentPath?: number[];
 	window?: WindowResult;
-	reorderable?: boolean;
+	reordersFrom?: number | null;
 	ambientPrefixForFirst?: AmbientPrefix;
 	titleRowForFirst?: TitleRowLook;
 }
@@ -388,9 +389,9 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		get window() {
 			return windowing.window;
 		},
-		// The same declaration the keyboard's reorder reads, so a drag moves what Alt+Arrow moves.
-		get reorderable() {
-			return getBlockKindDescriptor(deps.getNode().kind).reorderChildren !== undefined;
+		// The same rule the keyboard's reorder reads, so a drag moves what Alt+Arrow moves.
+		get reordersFrom() {
+			return firstMovingChild(deps.getNode().kind);
 		},
 		get ambientPrefixForFirst() {
 			return deps.getAmbientPrefix?.() ?? '';

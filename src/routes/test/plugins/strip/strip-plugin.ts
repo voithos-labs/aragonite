@@ -25,6 +25,7 @@ export const stripPlugin = definePlugin({
 				insert: { none: 'a test block type' },
 				joins: false,
 				layout: 'strip',
+				reorders: true,
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
 				draw: (_block, ctx) => drawStrip(ctx)
 			})
