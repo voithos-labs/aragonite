@@ -146,24 +146,18 @@ function overBudget(files) {
 }
 
 /**
- * Budget name to the JS files it owns: the root closure, then /plugin, /plugin/grammar, /svelte, the two runtime
- * subpaths and /testing, each owning what no earlier group loads.
+ * Budget name to the JS files it owns: each published entry in package.json order, the root first,
+ * owning what no earlier entry loads.
  * @param {string[]} files
  * @returns {Map<string, string[]>}
  */
 function budgetGroups(files) {
 	const scripts = files.filter((file) => file.endsWith('.js'));
-	const at = (/** @type {string} */ name) => `${PREBUILT_DIR}/${name}`;
 	/** @type {[string, string[]][]} */
-	const order = [
-		['index', [at('index.js')]],
-		['plugin', [at('plugin.js')]],
-		['plugin/grammar', [at('plugin/grammar.js')]],
-		['svelte', [at('svelte.js')]],
-		['runtime/svelte', [at('runtime/svelte.js')]],
-		['runtime/svelte/internal/client', [at('runtime/svelte/internal/client.js')]],
-		['testing', [at('testing.js')]]
-	];
+	const order = publishedEntryPoints().map(({ subpath, prebuilt }) => [
+		subpath === '.' ? 'index' : subpath.slice(2),
+		[prebuilt]
+	]);
 	const claimed = new Set();
 	const groups = new Map();
 	for (const [name, roots] of order) {

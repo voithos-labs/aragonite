@@ -15,6 +15,9 @@
 			"@voithos-labs/aragonite/runtime/svelte/internal/client": [
 				"./src/lib/runtime/svelte/internal/client.ts"
 			],
+			"@voithos-labs/aragonite/runtime/svelte/internal/init-operations": [
+				"./src/lib/runtime/svelte/internal/init-operations.ts"
+			],
 			"@voithos-labs/aragonite/testing": ["./src/lib/testing.ts"],
 			"@voithos-labs/aragonite-admonitions": ["./packages/admonitions/src/index.ts"],
 			"@voithos-labs/aragonite-admonitions/conformance": [

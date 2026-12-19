@@ -16,7 +16,9 @@ export const PREBUILT_COMPILER_OPTIONS = /** @type {const} */ ({
 /** The Svelte modules a prebuilt plugin may import, each with the core subpath that stands in for it. */
 export const RUNTIME_SUBPATHS = /** @type {const} */ ({
 	svelte: '@voithos-labs/aragonite/runtime/svelte',
-	'svelte/internal/client': '@voithos-labs/aragonite/runtime/svelte/internal/client'
+	'svelte/internal/client': '@voithos-labs/aragonite/runtime/svelte/internal/client',
+	'svelte/internal/init-operations':
+		'@voithos-labs/aragonite/runtime/svelte/internal/init-operations'
 });
 
 /**
@@ -26,7 +28,9 @@ export const RUNTIME_SUBPATHS = /** @type {const} */ ({
  * @returns {Promise<{ names: Record<keyof typeof RUNTIME_SUBPATHS, Set<string>>, unsupported: Set<string> }>}
  */
 export async function runtimeNamesUsedBy(dirs) {
-	const names = { svelte: new Set(), 'svelte/internal/client': new Set() };
+	const names = /** @type {Record<keyof typeof RUNTIME_SUBPATHS, Set<string>>} */ (
+		Object.fromEntries(Object.keys(RUNTIME_SUBPATHS).map((module) => [module, new Set()]))
+	);
 	const unsupported = new Set();
 	for (const file of dirs.flatMap(sourceFiles)) {
 		for (const { source, imported } of svelteImports(await compiled(file))) {
