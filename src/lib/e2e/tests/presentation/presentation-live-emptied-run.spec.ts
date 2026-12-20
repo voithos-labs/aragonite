@@ -311,12 +311,16 @@ async function clickAwayAndBack(ep: EditorPage, r: Row): Promise<void> {
 	await keys(ep, edgeKey('lineEnd'));
 }
 
+// A script's focus() puts WebKit's caret at the block's start, so the caret goes back by hand, as
+// the click or Tab that returns a person to the editor would put it.
 async function blurAndFocus(ep: EditorPage): Promise<void> {
+	const caret = await ep.bridge.getSelection();
 	await ep.page.evaluate(() => {
 		const el = document.activeElement as HTMLElement;
 		el.blur();
 		el.focus();
 	});
+	if (caret) await ep.bridge.setSelection(caret);
 	await ep.waitForRenderFlush();
 }
 
