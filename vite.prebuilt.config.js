@@ -8,7 +8,10 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { publishedEntryPoints } from './scripts/lib-alias.mjs';
 import { pluginPackages } from './scripts/workspace.mjs';
 import { prebuiltExternals } from './scripts/pack/pack-manifest.mjs';
-import { runtimeEntriesExportWhatPluginsUse } from './scripts/pack/svelte-runtime-names.mjs';
+import {
+	domSetupOnlyWithADom,
+	runtimeEntriesExportWhatPluginsUse
+} from './scripts/pack/svelte-runtime-names.mjs';
 
 const entry = Object.fromEntries(
 	publishedEntryPoints().map(({ source, prebuilt }) => [
@@ -43,6 +46,7 @@ const noticeEveryBundledPackage = {
 export default defineConfig({
 	plugins: [
 		runtimeEntriesExportWhatPluginsUse(() => pluginPackages().map(({ dir }) => `${dir}/src`)),
+		domSetupOnlyWithADom(),
 		svelte({ configFile: false, compilerOptions: { runes: true } }),
 		noticeEveryBundledPackage
 	],

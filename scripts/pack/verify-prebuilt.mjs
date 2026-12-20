@@ -19,7 +19,7 @@ const PREBUILT_DIR = 'dist/prebuilt';
 /** @type {{ js: Record<string, number>, css: number }} */
 const BUDGET = {
 	js: {
-		index: 636_300,
+		index: 642_500,
 		plugin: 32_500,
 		'plugin/grammar': 700,
 		svelte: 1_550,
@@ -53,8 +53,10 @@ export async function verifyPrebuilt() {
 			);
 		}
 	}
-	failures.push(...(await loadsWithoutDom(entries, imports)));
-	failures.push(...(await sharesOneRegistry(entries)));
+	const unloadable = await loadsWithoutDom(entries, imports);
+	failures.push(...unloadable);
+	// The registry check imports the same entries, so an entry that can't load would throw from it.
+	if (unloadable.length === 0) failures.push(...(await sharesOneRegistry(entries)));
 	failures.push(...overBudget(files));
 	return failures;
 }
@@ -146,24 +148,18 @@ function overBudget(files) {
 }
 
 /**
- * Budget name to the JS files it owns: the root closure, then /plugin, /plugin/grammar, /svelte, the two runtime
- * subpaths and /testing, each owning what no earlier group loads.
+ * Budget name to the JS files it owns: each published entry in package.json order, the root first,
+ * owning what no earlier entry loads.
  * @param {string[]} files
  * @returns {Map<string, string[]>}
  */
 function budgetGroups(files) {
 	const scripts = files.filter((file) => file.endsWith('.js'));
-	const at = (/** @type {string} */ name) => `${PREBUILT_DIR}/${name}`;
 	/** @type {[string, string[]][]} */
-	const order = [
-		['index', [at('index.js')]],
-		['plugin', [at('plugin.js')]],
-		['plugin/grammar', [at('plugin/grammar.js')]],
-		['svelte', [at('svelte.js')]],
-		['runtime/svelte', [at('runtime/svelte.js')]],
-		['runtime/svelte/internal/client', [at('runtime/svelte/internal/client.js')]],
-		['testing', [at('testing.js')]]
-	];
+	const order = publishedEntryPoints().map(({ subpath, prebuilt }) => [
+		subpath === '.' ? 'index' : subpath.slice(2),
+		[prebuilt]
+	]);
 	const claimed = new Set();
 	const groups = new Map();
 	for (const [name, roots] of order) {
@@ -177,15 +173,14 @@ function budgetGroups(files) {
 }
 
 /**
- * The files reachable from `roots` through relative imports, dynamic ones included.
+ * The files reachable from `roots` through relative imports, side-effect and dynamic ones included.
  * @param {string[]} roots
  */
 function loadClosure(roots) {
 	const seen = new Set(roots);
 	for (const file of seen) {
-		const source = readFileSync(file, 'utf8');
-		for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*)["'](\.[^"']+)["']/g)) {
-			seen.add(path.posix.join(path.posix.dirname(file), match[1]));
+		for (const specifier of importSpecifiers(file)) {
+			if (specifier.startsWith('.')) seen.add(path.posix.join(path.posix.dirname(file), specifier));
 		}
 	}
 	return seen;
@@ -207,12 +202,21 @@ function listFiles(dir) {
 }
 
 /**
- * Every specifier a module imports that isn't a relative path, read from the parsed module so an
- * import named in a comment or a string doesn't count.
+ * Every specifier a module imports that isn't a relative path.
  * @param {string} file
  * @returns {string[]}
  */
 export function bareImports(file) {
+	return importSpecifiers(file).filter((specifier) => !specifier.startsWith('.'));
+}
+
+/**
+ * Every specifier a module imports or re-exports from, read from the parsed module so an import
+ * named in a comment or a string doesn't count.
+ * @param {string} file
+ * @returns {string[]}
+ */
+function importSpecifiers(file) {
 	/** @type {string[]} */
 	const found = [];
 	const visit = (/** @type {any} */ node) => {
@@ -222,7 +226,7 @@ export function bareImports(file) {
 			node.type
 		);
 		const specifier = isImport && node.source?.type === 'Literal' ? node.source.value : null;
-		if (typeof specifier === 'string' && !specifier.startsWith('.')) found.push(specifier);
+		if (typeof specifier === 'string') found.push(specifier);
 		for (const value of Object.values(node)) visit(value);
 	};
 	visit(parseAst(readFileSync(file, 'utf8')));
