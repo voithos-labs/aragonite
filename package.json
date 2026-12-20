@@ -185,7 +185,7 @@
 		"esm-env": "^1.2.2"
 	},
 	"peerDependencies": {
-		"svelte": "^5.29.0"
+		"svelte": "^5.57.0"
 	},
 	"peerDependenciesMeta": {
 		"svelte": {
