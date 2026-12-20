@@ -5,7 +5,8 @@
  * document bytes as they run.
  */
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 import type { NodeView } from '../core/node-views';
 import type { MarkAt, MarkPaint, Paint, PaintContext } from './paint';
 import type { PluginView } from '../plugin-view';
@@ -73,7 +74,7 @@ export function createPaintSource<B extends PaintedBlock>(deps: PaintSourceDeps<
 	// Inside a derived, where a listener that writes state would throw, so it waits for the flush.
 	function reportLater(error: PaintError): void {
 		if (queued.push(error) > 1) return;
-		void tick().then(() => {
+		void rendered().then(() => {
 			const errors = queued;
 			queued = [];
 			for (const each of errors) deps.report(each);

@@ -1,6 +1,7 @@
 /** A block list's child-component refs, and scrolling a child into the mounted range before
  *  reading its ref. */
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 
 /** One block list's child-component refs, reached only through these accessors. Neither is
  *  reactive; `revealChildOrWait` is how a caller waits for a child to mount. */
@@ -96,5 +97,5 @@ export async function revealChildOrWait<T>(
 	if (opts.slots.get(index) || !opts.isInWindow(index)) return;
 	// Inside it the mount flush is at most one tick away; an entry still empty after it means a
 	// failed render left `bind:this` unset.
-	await tick();
+	await rendered();
 }

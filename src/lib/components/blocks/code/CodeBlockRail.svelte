@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { neverACommand } from '../../../browser/composition';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import {
 		CODE_COPY_LABEL,
 		CODE_COPIED_LABEL,
@@ -159,7 +160,7 @@
 				maxHeight: MAX_POPOUT_HEIGHT
 			};
 		}
-		void tick().then(() => {
+		void rendered().then(() => {
 			// `preventScroll`: the gutter is already on screen, and a scroll here would arrive
 			// as a real scroll event on the repositioning path below.
 			inputEl?.focus({ preventScroll: true });
@@ -224,7 +225,7 @@
 	// Only for keyboard travel: the highlight must stay on screen as it moves. Opening does
 	// not call this: the menu opens at row 0, which is already in view.
 	function scrollActiveIntoView(): void {
-		void tick().then(() => {
+		void rendered().then(() => {
 			listEl?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
 		});
 	}

@@ -31,7 +31,8 @@
 </script>
 
 <script lang="ts">
-	import { getAllContexts, getContext, mount, tick, unmount, untrack } from 'svelte';
+	import { getAllContexts, getContext, mount, unmount, untrack } from 'svelte';
+	import { rendered } from '../../rendered';
 	import { on } from 'svelte/events';
 	import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 	import type { BlockComponent } from '../../block-component';
@@ -360,7 +361,7 @@
 				if (!made.save || !mountedOn.stamp?.live) return destroyDrawing(made);
 				// Read now: once the render is done, the props belong to a destroyed component.
 				const at = { path: myPath, node };
-				void tick().then(() => {
+				void rendered().then(() => {
 					if (stays(at)) saveOf(made);
 					destroyDrawing(made);
 				});

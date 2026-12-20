@@ -9,7 +9,8 @@
 	 * build order. A dependency named further down is reached through an arrow, which runs only
 	 * once the component has mounted.
 	 */
-	import { setContext, tick, onMount, onDestroy, untrack } from 'svelte';
+	import { setContext, onMount, onDestroy, untrack } from 'svelte';
+	import { rendered } from '../rendered';
 	import '../styles/editor.css';
 	import type { BlockComponent } from '../block-component';
 	import type { AnyBlockKind, Document } from '../core/nodes';
@@ -534,7 +535,7 @@
 		// Clear first: Svelte skips the DOM write on a ===-equal assignment, which drops
 		// the second of two identical announcements.
 		editAnnouncement = '';
-		await tick();
+		await rendered();
 		editAnnouncement = message;
 	};
 
@@ -561,7 +562,7 @@
 		const version = contentVersion.read();
 		if (version === notifiedVersion) return; // the mount run announces nothing
 		notifiedVersion = version;
-		void tick().then(() => {
+		void rendered().then(() => {
 			searchState.documentChanged();
 		});
 	});
@@ -1085,7 +1086,7 @@
 		getPresentationMode: reading.mode,
 		announce: async (label) => {
 			kindAnnouncement = '';
-			await tick();
+			await rendered();
 			kindAnnouncement = label;
 		}
 	});

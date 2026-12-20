@@ -4,7 +4,7 @@
  * over that text measures once, a tick later, against the rendered result.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 
 export interface TextMoves {
 	/** Calls `measure` after text inside `host`, or inside a block it holds, may have moved;
@@ -35,7 +35,7 @@ export function createTextMoves(): TextMoves {
 		due.add(watcher);
 		if (flushQueued) return;
 		flushQueued = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			flushQueued = false;
 			const run = [...due];
 			due.clear();

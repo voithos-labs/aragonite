@@ -5,7 +5,7 @@
  * never changes and raw offsets survive it (the preview-inline-affinity e2e requirement).
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../../rendered';
 import type { InlineNode } from '../../../core/nodes';
 import type { NodeView } from '../../../core/node-views';
 import { inlineDescendants } from '../../../core/inline';
@@ -156,7 +156,7 @@ export function createConstructReveal(deps: ConstructRevealDeps): ConstructRevea
 		foldRecheckQueued = true;
 		void (async () => {
 			try {
-				await tick();
+				await rendered();
 			} finally {
 				foldRecheckQueued = false;
 			}

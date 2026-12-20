@@ -2,7 +2,7 @@
  *  window unmounted has no entry, so a caller falls back to the node's own ids. */
 
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import type { NodeView } from '../core/node-views';
 import type { BlockListState } from './block-list-state.svelte';
 
@@ -43,7 +43,7 @@ async function reportContestedClaim(
 	loser: BlockListState,
 	winner: BlockListState
 ): Promise<void> {
-	await tick();
+	await rendered();
 	if (getStateForNode(node) !== winner) return;
 	if (loser.innerBlockRefs.every((ref) => ref === undefined)) return;
 	devWarn(

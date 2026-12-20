@@ -186,7 +186,16 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'windowing -> invariants',
 	'windowing -> perf',
 	'windowing -> schema',
-	'windowing -> tree-operations'
+	'windowing -> tree-operations',
+	'block-lists -> rendered.ts',
+	'caret -> rendered.ts',
+	'components -> rendered.ts',
+	'decorations -> rendered.ts',
+	'editor-actions -> rendered.ts',
+	'editor-view.ts -> rendered.ts',
+	'inline-menu -> rendered.ts',
+	'selection -> rendered.ts',
+	'windowing -> rendered.ts'
 ];
 
 /** Pairs joined only by `import type` or `export type`. */

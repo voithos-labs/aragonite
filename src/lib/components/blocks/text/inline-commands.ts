@@ -4,7 +4,7 @@
  * runs through. A command waits for a shown source to be written, then writes as its own undo step.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../../rendered';
 import type { NodeView } from '../../../core/node-views';
 import type { ContentRange } from '../../../core/inline';
 import {
@@ -132,7 +132,9 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 		);
 		if (!write.admitted) return;
 		// The write may have escaped a byte inside the toggled span, so the far edge is mapped too.
-		void tick().then(() => deps.setSelection(write.caret, write.storedOffset(toggled.newSelEnd)));
+		void rendered().then(() =>
+			deps.setSelection(write.caret, write.storedOffset(toggled.newSelEnd))
+		);
 	}
 
 	function enterLinkCard(selection: RawRange | null): void {
@@ -148,7 +150,7 @@ export function createInlineCommands(deps: InlineCommandsDeps): InlineCommands {
 	function afterSourceCommit(run: () => void, offset = deps.cursor.getRaw() ?? 0): void {
 		if (!deps.widgets.isRevealing()) return run();
 		const fold = deps.widgets.foldRevealBeforeMutation(offset);
-		void (fold?.settled ?? tick()).then(run);
+		void (fold?.settled ?? rendered()).then(run);
 	}
 
 	function perform(id: CommandId, write: () => void, offset: number): void {

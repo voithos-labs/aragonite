@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { setContext, getContext, untrack, tick } from 'svelte';
+	import { setContext, getContext, untrack } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import type { CellPosition, TableAxisAction, TableContext } from '../../../action-contracts';
 	import {
 		CURSOR_END,
@@ -100,7 +101,7 @@
 	// a focusout fired mid-reconcile never mutates state inside the render.
 	let caretCell = $state<{ rowIdx: number; colIdx: number } | null>(null);
 	function mirrorCaretCell(): void {
-		void tick().then(() => {
+		void rendered().then(() => {
 			caretCell = focusedCell;
 		});
 	}
@@ -308,7 +309,7 @@
 				height: el.offsetHeight
 			};
 		};
-		void tick().then(measure);
+		void rendered().then(measure);
 		return observeResize(el, measure);
 	});
 
@@ -386,7 +387,7 @@
 		if (!menu) return;
 		const { target, clipboardSel: held, editorRange } = menu;
 		menu = null;
-		await tick();
+		await rendered();
 		const path = [...myPath, target.rowIdx, target.colIdx];
 		if (held && held.start !== held.end && !editorRange) {
 			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };

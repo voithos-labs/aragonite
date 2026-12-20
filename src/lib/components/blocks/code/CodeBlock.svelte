@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import { type BlockComponent } from '../../../block-component';
 	import type { NodeView } from '../../../core/node-views';
 	import type { CodeRunRequest } from '../../../host-hooks';
@@ -228,7 +228,7 @@
 	});
 	$effect(() =>
 		controller.onTypingBurstEnd(() => {
-			if (colours.stale()) void tick().then(() => colours.stale() && repaintWhenReady());
+			if (colours.stale()) void rendered().then(() => colours.stale() && repaintWhenReady());
 		})
 	);
 
@@ -323,7 +323,7 @@
 			!steppedIn;
 		// Deferred past the commit's own caret placement, which focuses this block a second time
 		// and would blur a picker opened on the first. A bare fence is completed before it opens.
-		void tick().then(async () => {
+		void rendered().then(async () => {
 			if (!isStillCode()) return;
 			const completion = bareFenceCompletion();
 			if (completion) await completeOnArrival(completion);
@@ -398,7 +398,7 @@
 		// The caret goes through the pending field the render effect reads: a bare `focus()` after
 		// a tick races the commit's re-render, which replaces every child and loses the caret.
 		el?.focus({ preventScroll: true });
-		void tick().then(() => {
+		void rendered().then(() => {
 			if (!isStillCode()) return;
 			// Read the body after the commit lands: a new language lengthens the opener, so an
 			// offset taken before the commit would put the caret inside the info string.
@@ -681,7 +681,7 @@
 		void writeCode(completion.text, completion.caretAfter, 'complete-fence');
 		if (infoString === '' && !readOnly && !languageOffered) {
 			languageOffered = true;
-			void tick().then(() => {
+			void rendered().then(() => {
 				autoOpenLanguage = true;
 			});
 		}

@@ -494,6 +494,9 @@ const RULES: FileRule[] = [
 	{
 		id: "G4.558 shipped source never calls Svelte's flushSync",
 		matches: callsSvelteFlush,
+		allowed: {
+			'src/lib/rendered.ts': 'the flush runs after a microtask, so never inside an update'
+		},
 		reason:
 			"Svelte's `flushSync` inside the host's update can lose the host's own `{#if}` branches; put what must be in place as the component renders (`DrawnSlot.svelte`), or `await tick()`",
 		hits: [

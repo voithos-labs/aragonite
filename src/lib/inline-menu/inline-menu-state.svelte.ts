@@ -4,7 +4,7 @@
  * from the live leaf after every edit and caret move, so nothing here can address bytes that moved.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { isProseKind } from '../core/inline';
 import { resolvedInlineContent } from '../core/inline/inline-cache';
 import type { DocumentView, NodeView } from '../core/node-views';
@@ -347,7 +347,7 @@ export function createInlineMenuState(deps: InlineMenuStateDeps): InlineMenuStat
 		primeBaseline();
 		if (scheduled) return;
 		scheduled = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			scheduled = false;
 			evaluate();
 		});

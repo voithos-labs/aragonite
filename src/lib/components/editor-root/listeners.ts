@@ -3,7 +3,7 @@
  * teardown. `onRoot` and `removeAll` keep every add paired with its remove.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import { isModifiedClick, type PressTracker } from '../../activation-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { readNativeSelection } from '../../browser/selection-read';
@@ -215,7 +215,7 @@ export function installEditorFocusAnnouncer(deps: {
 		const to = event.relatedTarget;
 		if ((to instanceof Node && deps.root.contains(to)) || pending) return;
 		pending = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			pending = false;
 			const active = document.activeElement;
 			if (active instanceof Node && deps.root.contains(active)) return;

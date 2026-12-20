@@ -4,7 +4,7 @@
  * One per editor, built in `Editor.svelte`. See `docs/design/virtual-rendering.md` § Keeping the
  * page still while heights change.
  */
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { UserScrollport } from './scroll-ancestors';
@@ -117,7 +117,7 @@ export interface ScrollOwner {
 }
 
 /** `measureSoon` for a mount without the editor: nothing else to read alongside. */
-export const measureAfterTick = (run: () => void): void => void tick().then(run);
+export const measureAfterTick = (run: () => void): void => void rendered().then(run);
 
 export interface ScrollOwnerDeps {
 	/** The element the editor scrolls, or null before the root mounts. */
@@ -221,7 +221,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	async function settle(token: Token, path: number[]): Promise<void> {
 		for (let turn = 1; ; turn++) {
 			const seen = roundsOpened;
-			await tick();
+			await rendered();
 			if (token.superseded || (roundsOpened === seen && !open)) return;
 			if (turn > SETTLE_TURNS) {
 				devWarn('scroll', `a placement still compensating after ${SETTLE_TURNS} flushes`, { path });
@@ -294,7 +294,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0, placed };
 		open = round;
 		roundsOpened++;
-		void tick().then(() => {
+		void rendered().then(() => {
 			if (open === round) closeRound();
 		});
 	}
@@ -400,7 +400,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		},
 		watchSize: (el, onHeight) => sizes.watch(el, onHeight),
 		measureSoon(run) {
-			if (soon.size === 0) void tick().then(measureQueued);
+			if (soon.size === 0) void rendered().then(measureQueued);
 			soon.add(run);
 		},
 		place(path, { block, hold, show }) {
@@ -442,7 +442,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			const p = writable();
 			const before = p?.scrollTop() ?? 0;
 			return async () => {
-				await tick();
+				await rendered();
 				// Native anchoring can't undo a max-scroll clamp, so this writes in host mode too.
 				writeScroll(() =>
 					!p || placement !== null || p.scrollTop() === before ? null : { top: before }

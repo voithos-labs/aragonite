@@ -5,7 +5,7 @@
  * lands as a paste of its data where a click at the drop point puts the caret.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { emitClipboardError, type EditorEvents } from '../editor-events';
 import {
 	dropCarries,
@@ -151,7 +151,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		if (moved) noteEditorDrag(null);
 		at.place();
 		// A block that shows its source on arrival takes focus a tick after the caret lands.
-		void tick()
+		void rendered()
 			.then(() => deps.pasteEntry.dropAt(clip))
 			.then((landed) => landed && moved?.())
 			.catch((error) => emitClipboardError(deps.events, { error }));

@@ -4,7 +4,7 @@
  * the block into view. One per editor, built in `Editor.svelte`; nothing else scrolls for a landing.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { CURSOR_START, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
@@ -182,7 +182,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	}
 
 	async function showGap(): Promise<void> {
-		await tick();
+		await rendered();
 		// A live gap caret holds focus on its proxy, the box around the boundary.
 		const proxy = document.activeElement;
 		if (!deps.selectionState.gapCaret || !(proxy instanceof HTMLElement)) return;
@@ -415,7 +415,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		mount: (path, opts) => descendTo(deps.root, path, { ...opts, current: at(generation) }),
 		followArrival(path) {
 			// A block showing its source on arrival focuses a tick after the move hands it the caret.
-			void tick().then(() => showArrival(path));
+			void rendered().then(() => showArrival(path));
 		},
 		showGap,
 		showSelectionEnd,
