@@ -23,19 +23,25 @@ const TRANSFORM_INPUTS = [
 	...workspacePackages().map(({ dir }) => `${dir}/package.json`)
 ];
 
+// `SVELTE_ASYNC=1` compiles with Svelte's async mode, the only mode from Svelte 6 on.
+const svelteAsync = process.env.SVELTE_ASYNC === '1';
+
 const keyCacheOnTransformInputs: Plugin = {
 	name: 'aragonite:key-cache-on-transform-inputs',
 	configureVitest({ defineCacheKeyGenerator }) {
 		const inputs = TRANSFORM_INPUTS.map((file) =>
 			existsSync(file) ? readFileSync(file, 'utf8') : ''
 		).join('\n');
-		defineCacheKeyGenerator(() => inputs);
+		defineCacheKeyGenerator(() => `${inputs}\nasync=${svelteAsync}`);
 	}
 };
 
 export default defineConfig({
 	plugins: [
-		svelte({ configFile: false, compilerOptions: { hmr: false } }),
+		svelte({
+			configFile: false,
+			compilerOptions: { hmr: false, ...(svelteAsync ? { experimental: { async: true } } : {}) }
+		}),
 		keyCacheOnTransformInputs
 	],
 	resolve: {
