@@ -4,6 +4,7 @@
  * grace, so the pointer can travel from the word onto the menu. The keyboard route opens at once.
  */
 
+import type { MarkAt } from '@voithos-labs/aragonite/plugin';
 import type { Misspelling } from './words';
 
 /** How long the pointer rests on a word before its menu opens, unless the plugin is told. */
@@ -21,10 +22,13 @@ export interface SpellHoverTiming {
 export interface SpellMenuHandle {
 	isOpen(): boolean;
 	close(): void;
+	/** Hands the menu the caret's arrows and Enter, which a hover's menu leaves to the caret. */
+	takeKeys(): void;
 }
 
 export interface SpellHoverDeps {
-	open(misspelling: Misspelling, anchor: DOMRect): SpellMenuHandle | null;
+	/** `at` is the mark handler's own, which tells the editor how the menu was asked for. */
+	open(misspelling: Misspelling, at: MarkAt): SpellMenuHandle | null;
 	/** Whether another menu is showing, which a hover never replaces. */
 	menusOpen(): boolean;
 	/** Whether a range is selected, where the selection toolbar is the spelling's home. */
@@ -34,12 +38,12 @@ export interface SpellHoverDeps {
 }
 
 export interface SpellHover {
-	/** The pointer came onto a misspelled word, whose rect is `anchor`. */
-	hover(misspelling: Misspelling, anchor: DOMRect): void;
+	/** The pointer came onto a misspelled word, handed `at`. */
+	hover(misspelling: Misspelling, at: MarkAt): void;
 	/** The pointer left the word. */
 	left(): void;
-	/** The keyboard asked for the word's menu. */
-	activate(misspelling: Misspelling, anchor: DOMRect): void;
+	/** The keyboard asked for the word's menu: a hover's menu showing there takes its keys. */
+	activate(misspelling: Misspelling, at: MarkAt): void;
 	/** The pointer left the open menu: it closes after the grace, unless a hover takes it back. */
 	menuLeft(): void;
 	/** Another menu opened, which ends the rest: that menu closing opens nothing. */
@@ -70,27 +74,27 @@ export function createSpellHover(deps: SpellHoverDeps, timing: SpellHoverTiming 
 	const showing = (misspelling: Misspelling): boolean =>
 		!!menu?.isOpen() && !!shown && sameWord(shown, misspelling);
 
-	function open(misspelling: Misspelling, anchor: DOMRect): void {
+	function open(misspelling: Misspelling, at: MarkAt): void {
 		cancelOpen();
 		cancelClose();
 		// Back onto the word whose menu is showing (from the menu, say): nothing to reopen.
 		if (showing(misspelling)) return;
 		if (deps.menusOpen() && !menu?.isOpen()) return;
 		menu?.close();
-		menu = deps.open(misspelling, anchor);
+		menu = deps.open(misspelling, at);
 		shown = menu ? misspelling : null;
 	}
 
 	// Both timers are wall-clock, allowed by the timer scan: how long the pointer rests, and how
 	// long its travel from the word to the menu takes.
-	function openAfterRest(misspelling: Misspelling, anchor: DOMRect): void {
+	function openAfterRest(misspelling: Misspelling, at: MarkAt): void {
 		cancelClose();
 		if (showing(misspelling)) return;
 		cancelOpen();
 		opening = setTimeout(() => {
 			opening = null;
 			if (deps.rangeSelected()) return;
-			open(misspelling, anchor);
+			open(misspelling, at);
 		}, openMs);
 	}
 
@@ -110,7 +114,10 @@ export function createSpellHover(deps: SpellHoverDeps, timing: SpellHoverTiming 
 			cancelOpen();
 			if (menu?.isOpen()) closeAfterGrace();
 		},
-		activate: open,
+		activate(misspelling, at) {
+			open(misspelling, at);
+			if (showing(misspelling)) menu!.takeKeys();
+		},
 		menuLeft() {
 			if (menu?.isOpen()) closeAfterGrace();
 		},

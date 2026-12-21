@@ -50,6 +50,9 @@ export interface KeyClaimsDeps extends KeyFocusDeps, Pick<RangeKeyReads, 'bytes'
 	searchOpen(): boolean;
 	/** An open block menu, context menu or link card, which holds a focus trap. */
 	menusOpen(): boolean;
+	/** An open menu that steps and picks on the caret's keys, which rows a resting pointer
+	 *  opened don't. */
+	menusTakeKeys(): boolean;
 	/** An open menu, the crop or a toolbar flyout, which closes on Escape wherever the caret is. */
 	menuTakesEscape(): boolean;
 	/** The rows under the caret, which step and pick on their keys before any block sees them. */
@@ -198,7 +201,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 
 	/** An open menu reads its keys unmodified, Shift+Tab aside. */
 	function menuTakes(e: KeyboardEvent, keys: ReadonlySet<string>): boolean {
-		return deps.menusOpen() && !e.ctrlKey && !e.metaKey && !e.altKey && keys.has(e.key);
+		return deps.menusTakeKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && keys.has(e.key);
 	}
 
 	/** Where a keystroke lands, read off the DOM as its handlers would meet it. */

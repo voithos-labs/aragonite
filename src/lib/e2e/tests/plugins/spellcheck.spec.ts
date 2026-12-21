@@ -40,6 +40,22 @@ async function addTset(page: Page): Promise<void> {
 	await expect(page.locator(WAVE)).toHaveCount(1);
 }
 
+/** Clicks inside `tset` and rests there until its card shows; where the click left the caret. */
+async function restInTset(page: Page, editor: EditorPage): Promise<number> {
+	const { x, y } = await wordPoint(page, 'tset');
+	await page.mouse.click(x, y);
+	await expect(page.getByRole('menuitem').first()).toHaveText('test');
+	return (await editor.bridge.getSelectionPaths())!.focus.offset;
+}
+
+/** Binds the editor's `decorations.activateAtCaret` to Alt+Enter, the card's keyboard route. */
+function bindActivate(page: Page): Promise<void> {
+	return page.evaluate(
+		(command) => (window as any).__test.setKeybindings([{ chord: 'Alt+Enter', command }]),
+		'decorations.activateAtCaret'
+	);
+}
+
 async function open(
 	page: Page,
 	query: '?spell=on' | '?spell=bare' | `?spell=on&${string}`,
@@ -228,6 +244,63 @@ test.describe('the waves and the hover card', () => {
 		await editor.bridge.waitForSourceEquals('This is a test of speling.\n');
 	});
 
+	// The click leaves the pointer resting in the word, so its card opens over the caret's line.
+	const LINES = 'This is a tset of speling.\n\nA second line.\n';
+	const CARET_KEYS = [
+		{
+			keys: ['Enter'],
+			lands: async (editor: EditorPage, at: number) => {
+				await editor.bridge.waitForSourceEquals(`${LINES.slice(0, at)}\n\n${LINES.slice(at)}`);
+				expect((await editor.bridge.getSelectionPaths())!.focus).toEqual({ path: [1], offset: 0 });
+			}
+		},
+		{
+			keys: ['ArrowDown'],
+			lands: async (editor: EditorPage) => {
+				await expect
+					.poll(async () => (await editor.bridge.getSelectionPaths())!.focus.path)
+					.toEqual([1]);
+				expect(await editor.bridge.getSource()).toBe(LINES);
+			}
+		},
+		{
+			keys: ['ArrowDown', 'Enter'],
+			lands: async (editor: EditorPage) => {
+				await editor.bridge.waitForBlockCount(3);
+				const [first, ...rest] = (await editor.bridge.getSource()).split('\n\n');
+				expect([first, rest.join('')]).toEqual(['This is a tset of speling.', 'A second line.\n']);
+			}
+		}
+	];
+	for (const { keys, lands } of CARET_KEYS) {
+		test(`a card the pointer opened leaves ${keys.join(' then ')} to the caret`, async ({
+			page
+		}) => {
+			const editor = await open(page, '?spell=on', LINES, 2);
+			const at = await restInTset(page, editor);
+			for (const key of keys) await page.keyboard.press(key);
+			await lands(editor, at);
+		});
+	}
+
+	test('Escape closes a card the pointer opened and goes no further', async ({ page }) => {
+		const editor = await open(page, '?spell=on', TEXT, 2);
+		await page.evaluate(() => {
+			const heard = ((window as any).__escapes = [] as string[]);
+			const note = (where: string) => (e: KeyboardEvent) => e.key === 'Escape' && heard.push(where);
+			document.addEventListener('keydown', note('document'));
+			document
+				.querySelector<HTMLElement>('.editor')!
+				.addEventListener('keydown', note('editor root'));
+		});
+		const at = await restInTset(page, editor);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		expect(await editor.bridge.getSource()).toBe(TEXT);
+		expect((await editor.bridge.getSelectionPaths())!.focus).toEqual({ path: [0], offset: at });
+		expect(await page.evaluate(() => (window as any).__escapes)).toEqual([]);
+	});
+
 	test('a right-click menu ends the rest, so Escape leaves no card under the pointer', async ({
 		page
 	}) => {
@@ -238,12 +311,11 @@ test.describe('the waves and the hover card', () => {
 		await expect(page.getByRole('menu')).toHaveCount(0);
 	});
 
-	test('the keyboard opens the rows from the caret, and Escape closes them', async ({ page }) => {
+	test('the keyboard opens the rows from the caret, its keys pick, and Escape closes them', async ({
+		page
+	}) => {
 		const editor = await open(page, '?spell=on', TEXT, 2);
-		await page.evaluate(
-			(command) => (window as any).__test.setKeybindings([{ chord: 'Alt+Enter', command }]),
-			'decorations.activateAtCaret'
-		);
+		await bindActivate(page);
 		await editor.focusBlock(0, TEXT.indexOf('tset') + 2);
 		await page.keyboard.press('Alt+Enter');
 		await expect(page.getByRole('menuitem').first()).toHaveText('test');
@@ -251,6 +323,24 @@ test.describe('the waves and the hover card', () => {
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('menu')).toHaveCount(0);
 		expect(await editor.bridge.getSource()).toBe(TEXT);
+
+		await page.keyboard.press('Alt+Enter');
+		const second = await page.getByRole('menuitem').nth(1).textContent();
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals(`This is a ${second!.trim()} of speling.\n`);
+	});
+
+	test('the chord over a card the pointer opened hands that card the keys', async ({ page }) => {
+		const editor = await open(page, '?spell=on', TEXT, 2);
+		await bindActivate(page);
+		await restInTset(page, editor);
+		const second = await page.getByRole('menuitem').nth(1).textContent();
+		await page.keyboard.press('Alt+Enter');
+		await expect(page.getByRole('menu')).toHaveCount(1);
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals(`This is a ${second!.trim()} of speling.\n`);
 	});
 
 	test('the word being typed stays plain until the caret leaves it', async ({ page }) => {

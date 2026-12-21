@@ -17,7 +17,7 @@ import type { Draft } from './drafts';
 import type { Block, Doc } from './doc-view';
 import type { BlockRewrite, PasteRewrite } from './paste-rewrite';
 import type { Selection, SelectionInput } from './selection-read';
-import type { BlockPaint, Paint, PaintContext } from '../decorations/paint';
+import type { BlockPaint, MarkAt, Paint, PaintContext } from '../decorations/paint';
 import type { CodeHighlighter } from './code-highlighter';
 import type { Inline } from './inline-type';
 import type { MarkerPair } from './marker-pair-maker';
@@ -140,15 +140,15 @@ export interface Editor {
 	/** Types a caret menu's trigger and `query` at the caret and opens it there, even where a typed
 	 *  trigger wouldn't; false, writing nothing, away from prose or for a menu not listed here. */
 	openMenu<R>(menu: CaretMenu<R>, query?: string): boolean;
-	/** Opens an action's rows over `range` just under `anchor`'s rect (or at its point), following the
-	 *  range through a scroll, taking no focus; any edit, Escape or a press elsewhere closes it. */
+	/** Opens an action's rows over `range` just under `anchor`, taking no focus; Escape or a press
+	 *  elsewhere closes them. Under a hover's `at` they leave the caret its keys until `takeKeys()`. */
 	openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
-		anchor: DOMRect | { readonly x: number; readonly y: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number } | MarkAt,
 		/** Told true as the pointer comes onto the menu and false as it leaves, for a hover card. */
 		pointer?: (inside: boolean) => void
-	): { readonly isOpen: boolean; close(): void };
+	): { readonly isOpen: boolean; close(): void; takeKeys(): void };
 	/** A write in the document's bytes, committed as one undo step now or after a wait; a plugin's
 	 *  is refused as `off` once the plugin is. */
 	edit(): Draft;
