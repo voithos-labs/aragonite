@@ -33,7 +33,7 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - A file over the frame's right half: the box takes the drag tint, a line stands at the frame's
   right edge, a tick stands between the first two dots, and the arrows hide. Over the left half:
   the line at the left edge, the tick before the first dot. Over the title line, its dots and its
-  `+`: the same
+  `+`: the same. The line runs the picture's height, from the frame's top to its foot
 - Moved off the carousel: every cue goes
 - Over an empty carousel: an accent line under its hint, and the box keeps its height (no frame
   opens under the drag)
@@ -42,6 +42,7 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 
 - A slow import: the picture, dimmed, stands in the frame, a ring stands among the dots, and the
   caption says "Adding n.png…"; the bytes don't change until it lands, then the frame shows it
+- The waiting picture stands alone: the slide the frame showed before doesn't show through it
 - A dropped picture waits the same way
 - Typing in `After` while it waits: the letters stay where typed, and the caret stays after them
   when the picture lands. The same on the carousel's title line, and after the picture of the
@@ -82,3 +83,7 @@ editor holds its import, and the carousel can't see it.
 - A drop on the dots or the `+` landed after the shown slide, and in source mode a drop was read
   across the stacked slides: the editor read the title row only under its own text and the strip
   only sideways, and no row dropped on the carousel's own chrome or in source mode
+- The waiting picture was laid at half opacity over the slide shown, so the two pictures blended;
+  the wait rows checked the picture's source and the caption, never what the frame looked like
+- The frame's box stood 4px above the picture, taking the drop line up into the title line; the
+  cue rows checked which edge held the line, not where it ran

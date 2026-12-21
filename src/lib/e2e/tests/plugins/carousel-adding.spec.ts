@@ -248,6 +248,11 @@ test.describe('the cue while a picture is dragged over', () => {
 		await drag.over(await pointIn(page, [1, 1], 0.75));
 		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'right', tick: 1 });
 		expect(await arrowShows(page, 'next')).toBe(false);
+		// The line runs the picture's height, not up into the title line.
+		const line = (await page.locator('.carousel-edge').boundingBox())!;
+		const slide = (await page.locator("[data-block-path='[1,1]']").boundingBox())!;
+		expect(Math.abs(line.y - slide.y)).toBeLessThanOrEqual(1);
+		expect(Math.abs(line.y + line.height - (slide.y + slide.height))).toBeLessThanOrEqual(1);
 		await drag.over(await pointIn(page, [1, 1], 0.25));
 		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
 		// The whole title line is the first slot, the dots and the `+` drawn over it included.
@@ -354,6 +359,27 @@ test.describe('the wait, and a failed import', () => {
 		await expect(page.locator('img.carousel-waiting')).toHaveCount(0);
 		await expectShown(page, 1);
 		await expect.poll(() => caption(page)).toBe('Picture 2 of 4, N');
+	});
+
+	test('the waiting picture stands alone: the slide shown before it is covered', async ({
+		page
+	}) => {
+		await open(page);
+		await setResponses(page, [{ markdown: N, hold: true }]);
+		await pickFiles(page, ['n.png']);
+		await called(page, 1);
+		await expect(page.locator('img.carousel-waiting')).toHaveCount(1);
+		// With the dimmed picture hidden, what's left is behind it: one wash, or the slide showing through.
+		await page.addStyleTag({ content: 'img.carousel-waiting { visibility: hidden }' });
+		const frame = (await page.locator('.carousel-frame').boundingBox())!;
+		const pixel = (x: number, y: number) =>
+			page.screenshot({
+				clip: { x: frame.x + frame.width * x, y: frame.y + frame.height * y, width: 2, height: 2 },
+				animations: 'disabled'
+			});
+		const [middle, top] = [await pixel(0.5, 0.5), await pixel(0.5, 0.04)];
+		expect(middle.equals(top), 'the slide shown before shows through the wait').toBe(true);
+		await releaseImport(page);
 	});
 
 	test('a dropped picture waits too', async ({ page }) => {

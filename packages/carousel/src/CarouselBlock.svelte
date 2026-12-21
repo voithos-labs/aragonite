@@ -309,7 +309,7 @@
 			{/if}
 		</p>
 	{:else if layout === 'strip'}
-		<div class="carousel-frame">
+		<div class="carousel-frame" class:waiting={!!pending}>
 			{#if pending}
 				<img class="carousel-waiting" src={pending.urls[0]} alt="" />
 				<span class="carousel-progress"></span>
@@ -548,7 +548,7 @@
 		position: absolute;
 		left: 0;
 		right: 0;
-		bottom: calc(0.875em * 1.6 + 4px);
+		bottom: calc(0.875em * 1.6);
 		aspect-ratio: 3 / 2;
 		pointer-events: none;
 	}
@@ -629,7 +629,13 @@
 		right: 2px;
 	}
 
-	/* The wait: the person's own picture, dimmed, with a thin line moving along the frame's foot. */
+	/* The wait: the person's own picture, dimmed, with a thin line moving along the frame's foot.
+	   The wash is see-through, so the page colour under it hides the slide the frame covers. */
+	.carousel-frame.waiting {
+		border-radius: var(--md-image-radius);
+		background:
+			linear-gradient(var(--color-bg-secondary), var(--color-bg-secondary)), var(--color-bg);
+	}
 	.carousel-waiting {
 		position: absolute;
 		inset: 0;
@@ -637,7 +643,6 @@
 		height: 100%;
 		object-fit: contain;
 		border-radius: var(--md-image-radius);
-		background: var(--color-bg-secondary);
 		opacity: 0.5;
 		filter: saturate(0.6);
 	}
