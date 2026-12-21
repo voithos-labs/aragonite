@@ -113,6 +113,8 @@ describe('the keys of rows openRows opens', () => {
 		}
 	);
 
+	// Miss-analysis for the field: the claims row focused a control only, so the field route's own
+	// read of the open menus was never asked under a card the pointer opened.
 	it.each([
 		{ at: 'a control', focused: '.editor-tail-row', paint: undefined },
 		{ at: 'a field', focused: '.block-host input', paint: fieldInProse }

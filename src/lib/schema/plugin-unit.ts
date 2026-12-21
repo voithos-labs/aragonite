@@ -140,8 +140,8 @@ export interface Editor {
 	/** Types a caret menu's trigger and `query` at the caret and opens it there, even where a typed
 	 *  trigger wouldn't; false, writing nothing, away from prose or for a menu not listed here. */
 	openMenu<R>(menu: CaretMenu<R>, query?: string): boolean;
-	/** Opens an action's rows under `anchor`, taking no focus, until Escape or a press elsewhere. They
-	 *  take Enter and the arrows from the caret, except under a hover's `at` before `takeKeys()`. */
+	/** Opens an action's rows under `anchor`, taking no focus, until Escape or a press elsewhere;
+	 *  they take ArrowUp, ArrowDown and Enter, though under a hover's `at` not until `takeKeys()`. */
 	openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
