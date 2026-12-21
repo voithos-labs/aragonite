@@ -63,7 +63,7 @@ setup(editor) {
 }
 ```
 
-A mark's handlers each get a `MarkAt`: `range`, the mark's bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on, and `rects`, every rect the mark paints. `hover`, `activate` and `click` work as in [Interactive marks](#interactive-marks-click-hover-and-the-keyboard) below. Hand the same function over each time you paint: a fresh closure makes every mark look new, and the editor measures it again.
+A mark's handlers each get a `MarkAt`: `range`, the mark's bytes in the document as the handler runs, `anchor`, the rect the pointer or the caret is on, `rects`, every rect the mark paints, and `handler`, which handler it was handed to. Hand a hover's `at` to `editor.openRows` and the rows leave the caret its keys. `hover`, `activate` and `click` work as in [Interactive marks](#interactive-marks-click-hover-and-the-keyboard) below. Hand the same function over each time you paint: a fresh closure makes every mark look new, and the editor measures it again.
 
 A paint that throws keeps the block's last paint and reports a `PluginError` once, with `doing: 'paint'`, until the block changes or you repaint.
 
