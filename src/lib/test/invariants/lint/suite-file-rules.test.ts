@@ -711,8 +711,6 @@ const SVELTE_WAITS = ['tick', 'settled', 'flushSync'];
 // A test may flush its own mount at once: it runs on the test's stack, never inside an update.
 const TEST_WAITS = ['tick', 'settled'];
 
-const AWAITS_SVELTE_TICK =
-	'a file the owner keeps untouched for now: its one `tick` import becomes `rendered` in its own change';
 const svelteImport = (names: string) => `import { ${names} } from ${quoted("'", 'svelte')};`;
 
 const ONE_WAIT: FileRule = {
@@ -722,10 +720,7 @@ const ONE_WAIT: FileRule = {
 	matches: (file) => takesFromSvelte(file, TEST_CODE(file) ? TEST_WAITS : SVELTE_WAITS),
 	allowed: {
 		[SOURCE.rendered]:
-			"the one home of a flush: it runs from the wait's own microtask, never on an update's stack",
-		'src/lib/components/blocks/editable/editable-surface.ts': AWAITS_SVELTE_TICK,
-		'src/lib/browser/clipboard.ts': AWAITS_SVELTE_TICK,
-		'src/lib/caret/drawn-caret.svelte.ts': AWAITS_SVELTE_TICK
+			"the one home of a flush: it runs from the wait's own microtask, never on an update's stack"
 	},
 	reason:
 		"await `rendered()` (`src/lib/rendered.ts`), or `settleEditor` in a test: Svelte's `tick` and `settled` wait a frame or a timer in async mode, and a `flushSync` on an update's stack can drop the host's own `{#if}` branches",

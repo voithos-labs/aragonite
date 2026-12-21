@@ -19,6 +19,7 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'browser -> invariants',
 	'browser -> perf',
 	'browser -> presentation-mode.ts',
+	'browser -> rendered.ts',
 	'caret -> browser',
 	'caret -> core',
 	'caret -> debug',
