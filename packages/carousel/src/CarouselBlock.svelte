@@ -295,14 +295,17 @@
 			{#if failure || waits.length}
 				{@render note()}
 				{#if waits.length}<span class="carousel-progress"></span>{/if}
+			{:else if adds}
+				No pictures yet. Drop or paste some, or <button
+					type="button"
+					class="carousel-text"
+					onclick={() => picker?.click()}
+				>
+					add pictures
+				</button>.
 			{:else}
-				No pictures yet. Drop or paste some{#if adds}, or <button
-						type="button"
-						class="carousel-text"
-						onclick={() => picker?.click()}
-					>
-						add pictures
-					</button>{/if}.
+				<!-- With no image import a dropped or pasted file does nothing, so the hint offers neither. -->
+				No pictures yet.
 			{/if}
 		</p>
 	{:else if layout === 'strip'}

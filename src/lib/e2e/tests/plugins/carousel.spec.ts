@@ -248,7 +248,8 @@ test.describe('the carousel on touch', () => {
 		page
 	}) => {
 		await page.setViewportSize({ width: 375, height: 800 });
-		await openCarousel(page, 'Before\n\n:::carousel\n\n:::\n\nAfter\n');
+		// With an image import the hint is the long sentence, the one a phone column wraps.
+		await openCarousel(page, 'Before\n\n:::carousel\n\n:::\n\nAfter\n', 'live', true);
 		const [title, hint, box] = await Promise.all(
 			["[data-block-path='[1,0]']", '.carousel-empty', '.carousel'].map((s) =>
 				page.locator(s).boundingBox()
@@ -275,8 +276,8 @@ test.describe('the carousel empty, ungrouped, in source mode and on paper', () =
 					box.querySelector('.carousel-empty')?.textContent?.replace(/\s+/g, ' ').trim()
 				];
 			});
-			// The seed has no image import, so the hint offers no button to add pictures with.
-			expect(hints).toEqual(['Title', 'No pictures yet. Drop or paste some.']);
+			// The seed has no image import, so a dropped or pasted file does nothing: the hint offers none.
+			expect(hints).toEqual(['Title', 'No pictures yet.']);
 			expect(await carouselState(page)).toMatchObject({ layout: 'empty', dots: 0, caption: null });
 			await expect(page.locator('.carousel-frame')).toHaveCount(0);
 		});

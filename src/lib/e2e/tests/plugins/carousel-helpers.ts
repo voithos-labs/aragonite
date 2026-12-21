@@ -23,10 +23,11 @@ export const manySlides = (count: number) =>
 export async function openCarousel(
 	page: Page,
 	source = carouselDoc(),
-	mode: 'live' | 'source' | 'reading' = 'live'
+	mode: 'live' | 'source' | 'reading' = 'live',
+	hook = false
 ): Promise<PluginsPage> {
 	const editor = new PluginsPage(page);
-	await editor.gotoPlugins('carousel');
+	await editor.gotoPlugins(hook ? 'carousel&imagePaste=on' : 'carousel');
 	await editor.loadContent(source);
 	await editor.setPresentationMode(mode);
 	await editor.waitForRenderFlush();
