@@ -24,8 +24,8 @@ export interface MarkAt {
 	readonly range: { readonly from: number; readonly to: number };
 	readonly anchor: DOMRect;
 	readonly rects: readonly DOMRect[];
-	/** Which handler it was handed to. Rows `openRows` opens under a hover's `at` leave the caret its
-	 *  keys; core always sets it. */
+	/** Which handler it was handed to, always set by the editor. Rows `openRows` opens under a hover's
+	 *  `at` leave Enter and the arrows to the caret. */
 	readonly handler?: 'hover' | 'activate' | 'click';
 }
 

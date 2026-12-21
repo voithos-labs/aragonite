@@ -99,7 +99,7 @@ The card can open from the caret too. Bind the editor's `decorations.activateAtC
 const keybindings = [{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }];
 ```
 
-In the right-click menu and the card the chord opens, the arrow keys and Enter pick a row. The card your pointer opens leaves them to your typing, and the chord hands them to it. Escape closes any of them without writing anything.
+In the right-click menu and the card the chord opens, the up and down arrows and Enter pick a row. The card your pointer opens leaves them to your typing, until you press the chord with the caret in that word. Escape closes any of them without writing anything.
 
 ### Your own menu
 
