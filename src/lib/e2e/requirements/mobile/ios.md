@@ -18,6 +18,10 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
   Safari draws no handles and shows no menu of its own), the editor draws its two handles, and
   its toolbar is the only menu. Safari writes its word back just after the press ends, and that
   write is adopted, not left standing.
+  - Every long-press row holds once more when the page took nothing (no range in the block, no
+    menu of either kind), and logs it as `ios re-hold`; a second miss fails the row as before.
+  - Miss-analysis: each row trusted one hold, and a loaded Simulator delivered it as a tap twice
+    (a caret, or nothing), which the toolbar row then read as "the toolbar showed no Copy".
 - a long press beside a range across blocks ends it: a long press on a word below a range across
   the first two leaves that word as the editor's range, painted in its own block alone, with the
   same handles and menu. Safari ends a long press with a late `pointerup`, which must not clear

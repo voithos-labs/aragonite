@@ -318,13 +318,31 @@ async function setRange(ctx) {
 }
 
 // A long press on block `index`'s first word, then what it left: the page's state and Safari's menu.
+// A loaded Simulator can deliver the hold as a tap, so one that took nothing is held once more.
 async function pressWord(ctx, index, name) {
 	const at = await webToNative(ctx, index);
 	if (!at) return { reasons: [`no native element for block ${index}`] };
 	const box = await webBox(ctx, index);
-	await holdAt(ctx, at(box.left + 20, box.mid));
-	await ctx.screenshot(name).catch(() => {});
-	return { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx) };
+	let pressed;
+	for (let holds = 1; holds <= 2; holds++) {
+		await holdAt(ctx, at(box.left + 20, box.mid));
+		await ctx.screenshot(name).catch(() => {});
+		pressed = { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx), holds };
+		if (holds === 2 || pressTookHold(pressed, index)) break;
+		console.log(`ios re-hold: ${name}: the hold left ${JSON.stringify(pressed.after.editor)}`);
+	}
+	return pressed;
+}
+
+// Whether the page took the hold as one: a range inside block `index`, or any menu at all.
+function pressTookHold({ after, menu }, index) {
+	const { editor } = after;
+	const range =
+		!!editor &&
+		editor.anchor.path[0] === index &&
+		editor.focus.path[0] === index &&
+		JSON.stringify(editor.anchor) !== JSON.stringify(editor.focus);
+	return range || menu.length > 0 || after.menus.length > 0;
 }
 
 // What a long press leaves: the word as the editor's range at `path` (a cell's, inside a table),
