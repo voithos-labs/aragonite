@@ -37,6 +37,7 @@
 		onPick,
 		onPointer,
 		onClose,
+		takesKeys,
 		menuPresence
 	}: {
 		x: number;
@@ -48,6 +49,8 @@
 		onPick: (id: string) => void;
 		onPointer?: (inside: boolean) => void;
 		onClose: () => void;
+		/** Whether ArrowUp, ArrowDown and Enter go to the menu rather than the caret. */
+		takesKeys: boolean;
 		menuPresence: MenuPresence;
 	} = $props();
 
@@ -97,7 +100,7 @@
 			e.stopImmediatePropagation();
 		};
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (neverACommand(e)) return;
+			if (!takesKeys || neverACommand(e)) return;
 			if (e.altKey || e.ctrlKey || e.metaKey) return;
 			const open = flyout;
 			const children = open ? (items[open.row].children ?? []) : [];
@@ -142,7 +145,7 @@
 	class="md-menu block-menu"
 	role="menu"
 	aria-label={label}
-	{@attach menuPresence.track(dismiss, { edits: true })}
+	{@attach menuPresence.track(dismiss, { edits: true, takesKeys: () => takesKeys })}
 	{@attach place.attach}
 	style:left="{place.left}px"
 	style:top="{place.top}px"

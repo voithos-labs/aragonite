@@ -372,11 +372,12 @@ function createHandlers(deps: PaintSourceDeps<PaintedBlock>) {
 	const activates = new WeakMap<object, MarkHandler<'onActivate'>>();
 	const clicks = new WeakMap<object, MarkHandler<'onClick'>>();
 
-	const at = (dec: MarkDecoration, anchor: DOMRect, rects: readonly DOMRect[]): MarkAt => ({
-		range: rangeOf(deps.blockAt(dec.path), dec),
-		anchor,
-		rects
-	});
+	const at = (
+		handler: NonNullable<MarkAt['handler']>,
+		dec: MarkDecoration,
+		anchor: DOMRect,
+		rects: readonly DOMRect[]
+	): MarkAt => ({ range: rangeOf(deps.blockAt(dec.path), dec), anchor, rects, handler });
 	// A throw is the plugin's, reported naming it.
 	function guarded(doing: string, run: () => void): void {
 		try {
@@ -396,7 +397,7 @@ function createHandlers(deps: PaintSourceDeps<PaintedBlock>) {
 						hovers,
 						hover,
 						() => (dec, seen) =>
-							guarded('hover', () => hover(seen && at(dec, seen.anchor, seen.rects)))
+							guarded('hover', () => hover(seen && at('hover', dec, seen.anchor, seen.rects)))
 					),
 				onActivate:
 					activate &&
@@ -405,7 +406,7 @@ function createHandlers(deps: PaintSourceDeps<PaintedBlock>) {
 						activate,
 						() =>
 							(dec, { anchor }) =>
-								guarded('activate', () => activate(at(dec, anchor, deps.rectsOf(dec))))
+								guarded('activate', () => activate(at('activate', dec, anchor, deps.rectsOf(dec))))
 					),
 				onClick:
 					click &&
@@ -415,7 +416,7 @@ function createHandlers(deps: PaintSourceDeps<PaintedBlock>) {
 						() => (dec, event) =>
 							guarded('click', () => {
 								const rects = deps.rectsOf(dec);
-								click(at(dec, rectUnder(rects, event), rects), event);
+								click(at('click', dec, rectUnder(rects, event), rects), event);
 							})
 					)
 			} as MarkInteractions;

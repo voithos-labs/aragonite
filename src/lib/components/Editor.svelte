@@ -119,7 +119,13 @@
 	import { aroundRender } from '../around-render.svelte';
 	import { createFocusAttribution } from './editor-root/focus.svelte';
 	import { createRootGestures } from './editor-root/gestures';
-	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
+	import {
+		createRootMenus,
+		UNOPENED_ROWS,
+		type BlockMenuModel,
+		type OpenRows
+	} from './editor-root/menus';
+	import type { MarkAt } from '../decorations/paint';
 	import { createSelectionActions } from './editor-root/selection-actions';
 	import type { SelectionAction } from '../schema/selection-action';
 	import { createFocusedSurface } from './editor-root/focused-surface';
@@ -1785,7 +1791,7 @@
 		root: () => editorEl,
 		searchBarEnabled: () => searchBar,
 		searchOpen: () => searchState.isOpen,
-		menusOpen: () => menuPresence.isOpen,
+		menusTakeKeys: () => menuPresence.takesKeys,
 		menuTakesEscape: () => menuPresence.takesEscape,
 		inlineMenu,
 		opensLinkCard: (e) => opensLinkCard(e, linkCard, getDoc(), commands),
@@ -1929,19 +1935,26 @@
 	export function openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
-		anchor: DOMRect | { readonly x: number; readonly y: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number } | MarkAt,
 		pointer?: (inside: boolean) => void
 	): OpenRows {
-		if (asking.refuses('openRows')) return { isOpen: false, close() {} };
+		if (asking.refuses('openRows')) return UNOPENED_ROWS;
 		const group = selectionActions.over(action, { from: range.from, to: range.to });
-		if (!group) return { isOpen: false, close() {} };
-		// Just under a rect, clear of a mark drawn along its bottom edge.
-		const point =
-			'bottom' in anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: anchor.x, y: anchor.y };
+		if (!group) return UNOPENED_ROWS;
+		const point = rowsPoint('rects' in anchor ? anchor.anchor : anchor);
 		// Pinned to the block holding the range, so the rows follow it through a scroll.
 		const path = documentRead.pathAt(group.captured.range.from);
 		const block = (path && getBlockElByPath(path)) ?? editorEl ?? document.body;
-		return rootMenus.openGroup(group, point, block, pointer);
+		// Rows a resting pointer opened leave the caret its keys; anything else was asked for.
+		const hovered = 'rects' in anchor && anchor.handler === 'hover';
+		return rootMenus.openGroup(group, point, block, { takesKeys: !hovered, pointer });
+	}
+
+	// Just under a rect, clear of a mark drawn along its bottom edge.
+	function rowsPoint(anchor: DOMRect | { readonly x: number; readonly y: number }) {
+		return 'bottom' in anchor
+			? { x: anchor.left, y: anchor.bottom + 4 }
+			: { x: anchor.x, y: anchor.y };
 	}
 
 	/** The plugins the editor runs: the list as written, its plugin values with their definitions
@@ -2248,6 +2261,7 @@
 			label={blockMenu.label}
 			onPick={blockMenu.pick}
 			onPointer={blockMenu.pointer}
+			takesKeys={blockMenu.takesKeys}
 			onClose={() => swapMenu(null)}
 			{menuPresence}
 		/>

@@ -7,10 +7,15 @@ import {
 	type SpellMenuHandle
 } from '#packages/spellcheck/src/hover.js';
 import type { Misspelling } from '#packages/spellcheck/src/words.js';
+import type { MarkAt } from '#lib/plugin.js';
 
 const word: Misspelling = { from: 4, to: 8, word: 'tset' };
 const other: Misspelling = { from: 12, to: 19, word: 'speling' };
-const rect = (x: number) => ({ left: x, top: 10, right: x + 30, bottom: 30 }) as DOMRect;
+const at = (x: number): MarkAt => ({
+	range: { from: 4, to: 8 },
+	anchor: { left: x, top: 10, right: x + 30, bottom: 30 } as DOMRect,
+	rects: []
+});
 
 function harness(
 	state: { menus?: boolean; range?: boolean; onMenu?: boolean } = {},
@@ -18,16 +23,18 @@ function harness(
 ) {
 	const opened: { word: string; x: number }[] = [];
 	const closed: string[] = [];
+	const taken: string[] = [];
 	let live: SpellMenuHandle | null = null;
-	const open = vi.fn((m: Misspelling, anchor: DOMRect): SpellMenuHandle => {
-		opened.push({ word: m.word, x: anchor.left });
+	const open = vi.fn((m: Misspelling, where: MarkAt): SpellMenuHandle => {
+		opened.push({ word: m.word, x: where.anchor.left });
 		let isOpen = true;
 		const handle = {
 			isOpen: () => isOpen,
 			close: () => {
 				if (isOpen) closed.push(m.word);
 				isOpen = false;
-			}
+			},
+			takeKeys: () => void taken.push(m.word)
 		};
 		live = handle;
 		return handle;
@@ -43,10 +50,10 @@ function harness(
 	);
 	// The pointer settles on the word: hover, then the rest the menu waits for.
 	const rest = (m: Misspelling, x: number) => {
-		hoverer.hover(m, rect(x));
+		hoverer.hover(m, at(x));
 		vi.advanceTimersByTime(HOVER_OPEN_MS);
 	};
-	return { hoverer, opened, closed, rest, isOpen: () => !!live?.isOpen() };
+	return { hoverer, opened, closed, taken, rest, isOpen: () => !!live?.isOpen() };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -55,7 +62,7 @@ afterEach(() => vi.useRealTimers());
 describe('createSpellHover', () => {
 	it('opens the menu once the pointer has rested on the word, not before', () => {
 		const h = harness();
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(HOVER_OPEN_MS - 1);
 		expect(h.opened).toEqual([]);
 		vi.advanceTimersByTime(1);
@@ -64,7 +71,7 @@ describe('createSpellHover', () => {
 
 	it('a pointer that passes over the word opens nothing', () => {
 		const h = harness();
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(HOVER_OPEN_MS / 2);
 		h.hoverer.left();
 		vi.advanceTimersByTime(HOVER_OPEN_MS);
@@ -75,7 +82,7 @@ describe('createSpellHover', () => {
 		const h = harness();
 		h.rest(word, 40);
 		h.hoverer.left();
-		h.hoverer.hover(other, rect(120));
+		h.hoverer.hover(other, at(120));
 		vi.advanceTimersByTime(HOVER_OPEN_MS - 1);
 		expect(h.opened).toHaveLength(1);
 		vi.advanceTimersByTime(1);
@@ -112,7 +119,7 @@ describe('createSpellHover', () => {
 		h.rest(word, 40);
 		h.hoverer.left();
 		vi.advanceTimersByTime(HOVER_GRACE_MS / 2);
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(HOVER_OPEN_MS);
 		expect(h.isOpen()).toBe(true);
 		expect(h.opened).toHaveLength(1);
@@ -125,7 +132,7 @@ describe('createSpellHover', () => {
 		const selecting = harness({ range: true });
 		selecting.rest(word, 40);
 		expect(selecting.opened).toEqual([]);
-		selecting.hoverer.activate(word, rect(40));
+		selecting.hoverer.activate(word, at(40));
 		expect(selecting.opened).toEqual([{ word: 'tset', x: 40 }]);
 	});
 
@@ -133,7 +140,7 @@ describe('createSpellHover', () => {
 	it('another menu opening ends the rest, so its closing before the rest is up opens nothing', () => {
 		const state = { menus: false };
 		const h = harness(state);
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(HOVER_OPEN_MS / 4);
 		state.menus = true;
 		h.hoverer.menuOpened();
@@ -148,14 +155,22 @@ describe('createSpellHover', () => {
 	it('the keyboard route on the word whose menu shows keeps that menu', () => {
 		const h = harness();
 		h.rest(word, 40);
-		h.hoverer.activate(word, rect(40));
+		h.hoverer.activate(word, at(40));
 		expect(h.opened).toHaveLength(1);
 		expect(h.closed).toEqual([]);
 	});
 
+	it('the keyboard route on the word whose menu a hover showed hands that menu the keys', () => {
+		const h = harness();
+		h.rest(word, 40);
+		expect(h.taken).toEqual([]);
+		h.hoverer.activate(word, at(40));
+		expect(h.taken).toEqual(['tset']);
+	});
+
 	it('rests 400 ms before opening and gives the pointer 300 ms to reach the menu', () => {
 		const h = harness();
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(399);
 		expect(h.opened).toEqual([]);
 		vi.advanceTimersByTime(1);
@@ -169,7 +184,7 @@ describe('createSpellHover', () => {
 
 	it('a given rest and grace replace the two defaults', () => {
 		const h = harness({}, { openDelay: 100, closeDelay: 50 });
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(99);
 		expect(h.opened).toEqual([]);
 		vi.advanceTimersByTime(1);
@@ -183,7 +198,7 @@ describe('createSpellHover', () => {
 
 	it('a rest of zero opens as soon as the pointer settles', () => {
 		const h = harness({}, { openDelay: 0 });
-		h.hoverer.hover(word, rect(40));
+		h.hoverer.hover(word, at(40));
 		vi.advanceTimersByTime(0);
 		expect(h.opened).toHaveLength(1);
 	});
@@ -192,7 +207,7 @@ describe('createSpellHover', () => {
 		'a rest of %s is no delay at all, so the default stands',
 		(openDelay) => {
 			const h = harness({}, { openDelay });
-			h.hoverer.hover(word, rect(40));
+			h.hoverer.hover(word, at(40));
 			vi.advanceTimersByTime(HOVER_OPEN_MS - 1);
 			expect(h.opened).toEqual([]);
 			vi.advanceTimersByTime(1);
@@ -204,7 +219,7 @@ describe('createSpellHover', () => {
 		const h = harness();
 		h.rest(word, 40);
 		h.hoverer.left();
-		h.hoverer.hover(other, rect(120));
+		h.hoverer.hover(other, at(120));
 		h.hoverer.dispose();
 		expect(h.isOpen()).toBe(false);
 		vi.advanceTimersByTime(HOVER_OPEN_MS + HOVER_GRACE_MS);
