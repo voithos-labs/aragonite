@@ -1,6 +1,8 @@
 // The probe host's own state: two promises the test holds and releases by hand while the person
 // types, and what the editor's `edit` event last reported. The test drives it through `window.__host`.
 
+import { untrack } from 'svelte';
+
 export const SOURCE = [
 	'A claim[^1] and another[^two].',
 	'',
