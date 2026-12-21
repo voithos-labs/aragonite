@@ -5,6 +5,10 @@ an Android emulator with Chrome and Gboard. Every tap, swipe and key is a touch 
 the page connection only seeds the document and reads the result. Each bullet's name before the
 colon is the row's key, and `mobile-rows-lockstep.test.ts` holds the two lists to each other.
 
+If the page hears nothing from a tap on Gboard (no keydown, no beforeinput), the tap never got
+there, so the row taps it once more and its summary line says so. A second one in the same run
+fails the row as the device's.
+
 ## Keyboard
 
 - types a word through Gboard: a tap puts the caret at the end of a paragraph, and tapping
@@ -109,3 +113,22 @@ Gboard's `q` is tapped. Gboard must stay up, and the letter lands where a typed 
   drag or an undo leaves it, keeps Gboard up, and `q` takes its place between the two paragraphs.
   - Miss-analysis: the divider probe found the keyboard closing and judged nothing, so no row was
     red; focus on the editor root, which is no editable, takes Gboard down.
+
+## Live mode
+
+Live mode hides formatting marks, so `a **b** c` shows as `a b c`. Each row taps a caret into the
+lead line so Gboard is up, taps right after a formatted run's last letter, and presses Gboard's
+Delete. When Delete empties a run, its delimiters may stay (`a **** c`) or go (`a  c`), and these
+rows don't pick a side: each one prints every step's bytes, what the line shows, the input types
+Gboard sent, whether the page could cancel them and the selection they arrived over, one line a
+step. A row fails if the caret missed, a press never ran, or the page never heard it.
+
+- Gboard's Delete empties a one-letter bold run: Delete after the `b` of `a **b** c`, then `q`.
+- Gboard's Delete twice through a bold word: Delete twice after `bo` in `a **bo** c`, then `q`.
+  The one to read first: its log says whether Gboard's Delete arrives as a plain delete
+  (`deleteContentBackward`) or as a composition (`insertCompositionText`, then `compositionend`).
+- Gboard's Delete empties a code run: Delete after the `b` of ``a `b` c``, then `q`.
+- Gboard's Delete held through a sentence with a bold word: Delete held for four seconds from the
+  end of `the **bold** word here`. It also fails unless the line ends empty (or gone, if the hold
+  ran on into the lead line) with no `*` left. The log shows each repeat's input type and any
+  write that left an empty `****`.
