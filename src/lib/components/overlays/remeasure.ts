@@ -11,7 +11,7 @@ import {
 	nearestScrollContainer
 } from '../../windowing/scroll-ancestors';
 import { observeResize } from '../../windowing/observe-resize';
-import { measureAfterTick } from '../../windowing/scroll-owner';
+import { measureAfterRender } from '../../windowing/scroll-owner';
 import type { TextMoves } from './text-moves';
 
 export function wireOverlayRemeasure(opts: {
@@ -31,7 +31,7 @@ export function wireOverlayRemeasure(opts: {
 
 	// Queued, not now: a read between two mounting blocks' writes forces a layout per block.
 	let live = true;
-	(opts.measureSoon ?? measureAfterTick)(() => live && measure());
+	(opts.measureSoon ?? measureAfterRender)(() => live && measure());
 
 	const scrollEl =
 		firstScrollableDescendant(el) ?? (editorRoot ? nearestScrollContainer(el, editorRoot) : null);

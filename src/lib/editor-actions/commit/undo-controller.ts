@@ -5,7 +5,7 @@
  */
 
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Document } from '../../core/nodes';
 import type { EditorSelection, Landing } from '../../selection/primitives';
 import type { LandOptions } from '../../selection/caret-landing';
@@ -322,7 +322,7 @@ export function createUndoController(
 		});
 		// A refused write lands nothing, while a discarded no-op still lands.
 		if (outcome === 'refused' || outcome === 'failed') return false;
-		await tick();
+		await rendered();
 		// Awaited, so the promise every caller holds means "the caret is placed". No rollback on a
 		// throw: the commit succeeded and the tree is correct, so it is reported and the next runs.
 		try {

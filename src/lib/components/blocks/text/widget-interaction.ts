@@ -5,7 +5,7 @@
  * with the shared pipeline.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../../rendered';
 import type { BlockEditActions, ContentWrite, FocusActions } from '../../../action-contracts';
 import type { AnyInlineKind, InlineNode } from '../../../core/nodes';
 import type { NodeView } from '../../../core/node-views';
@@ -219,7 +219,7 @@ export async function replaceSelectedWidget(
 	deps.selection.clearWidget();
 	await written;
 	// The render that places the caret, so a caller awaiting the insert finds the caret there.
-	await tick();
+	await rendered();
 }
 
 export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInteraction {
@@ -328,11 +328,11 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		if (caret === null) {
 			// The rebuild would collapse a range over the block, whose raw offsets still hold.
 			if (span) void restoreRangeInBlock(span);
-			return { caret: deps.cursor.getRaw() ?? 0, settled: tick() };
+			return { caret: deps.cursor.getRaw() ?? 0, settled: rendered() };
 		}
 		foldParkedCaret = caret;
 		deps.setPendingCursor(caret);
-		return { caret, settled: tick() };
+		return { caret, settled: rendered() };
 	}
 
 	/** The live selection in raw offsets, when it is a range with both ends inside this block. */
@@ -344,7 +344,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 	}
 
 	async function restoreRangeInBlock(span: { start: number; end: number }): Promise<void> {
-		await tick();
+		await rendered();
 		const el = deps.getEl();
 		if (el) deps.caretWriter.selectRawRange(el, span.start, span.end);
 	}
@@ -363,7 +363,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		return !inSource(live.start) && !inSource(live.end);
 	}
 
-	// The escape is re-checked after a tick: entering a cross-block selection clears the browser
+	// The escape is re-checked a render later: entering a cross-block selection clears the browser
 	// selection before its flag is set. A close leaves `foldCheckQueued`, which outlives it.
 	let foldCheckQueued = false;
 	function foldRevealIfSelectionEscaped(): void {
@@ -371,7 +371,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		foldCheckQueued = true;
 		void (async () => {
 			try {
-				await tick();
+				await rendered();
 			} finally {
 				foldCheckQueued = false;
 			}

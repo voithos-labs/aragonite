@@ -1,7 +1,7 @@
 // What the image overlay writes and reads: the popover's field edits, a resize, a removal, and
 // dropping a selected widget whose bytes are gone. Every write goes through the inline range write.
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
@@ -189,7 +189,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		}
 		// The overlay finds the widget by the bytes its element names, so the move waits for the
 		// block to render the write.
-		void tick().then(() => {
+		void rendered().then(() => {
 			selection.followWidgetEdit(shift.paragraphPath, shift.editEnd, shift.delta);
 			dropSelectionIfStale();
 		});

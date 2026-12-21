@@ -20,7 +20,7 @@ import { runClipboardCut, shownSelectionArm, takeCopy, type ClipboardArm } from 
 /**
  * What hiding a shown source hands back to the edit that triggered it. A commit that changes
  * the block's kind takes the structural path, whose completion is a promise, so an edit waits
- * on `settled` rather than on a tick that happens to outlast it.
+ * on `settled` rather than on a render that happens to outlast it.
  */
 export interface RevealFold {
 	/** The committed caret offset: where the edit left the caret. */

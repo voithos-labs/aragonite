@@ -103,7 +103,7 @@ export type CrossBlockMutationContext = Pick<
 
 /**
  * Removes what the live range covers and puts `insertion` where that leaves the caret. Every await
- * is a tick, so a composition's removal and its caret both land before the IME writes.
+ * is a microtask, so a composition's removal and its caret both land before the IME writes.
  */
 export async function replaceRange(
 	ctx: CrossBlockMutationContext,

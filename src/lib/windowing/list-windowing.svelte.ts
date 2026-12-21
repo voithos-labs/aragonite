@@ -3,7 +3,8 @@
  * and mounted range, read against the editor's one scroll container in this list's coordinates.
  * See `docs/design/virtual-rendering.md` § Nesting.
  */
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 import { HeightModel } from './height-model';
 import type { HeightOracle } from './height-estimator';
 import type { ScrollportReader } from './scrollport';
@@ -101,7 +102,7 @@ export interface ListWindowing {
 	targetTopOf(index: number): TargetTop | null;
 	/** A scripted `scrollTop` write fires no `scroll` event in time, so the window re-reads it. */
 	syncScrollTop(): void;
-	/** Scroll this list so child `index` is inside the mounted range; resolves after a tick. */
+	/** Scroll this list so child `index` is inside the mounted range; resolves once it renders. */
 	revealChild(index: number): Promise<void>;
 	/** Whether `index` is in the mounted range; read after `revealChild` so a wait for the mount
 	 *  gives up instead of hanging when the scroll didn't bring it in (VR-5). */
@@ -483,7 +484,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			if (index >= 1 && deps.isCollapsed?.()) return;
 			deps.scroll.scrollToMount([...deps.getParentPath(), index]);
 			win.syncScrollTop();
-			await tick();
+			await rendered();
 		},
 		isInWindow,
 		dispose() {

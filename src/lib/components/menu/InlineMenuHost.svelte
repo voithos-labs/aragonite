@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { neverACommand } from '../../browser/composition';
-	import { tick } from 'svelte';
+	import { rendered } from '../../rendered';
 	import { INLINE_MENU_LABEL } from '../../a11y-strings';
 	import type { EditorEvents } from '../../editor-events';
 	import { warnIfForeignRuntime } from '../../foreign-runtime';
@@ -62,9 +62,9 @@
 		void view?.end;
 		void view?.items;
 		place();
-		// The `edit` event fires before the leaf re-renders the bytes; the rects are current a
-		// tick later.
-		const unsubscribe = events.on('edit', () => void tick().then(place));
+		// The `edit` event fires before the leaf re-renders the bytes; the rects are current once
+		// it has.
+		const unsubscribe = events.on('edit', () => void rendered().then(place));
 		window.addEventListener('scroll', place, true);
 		window.addEventListener('resize', place);
 		return () => {

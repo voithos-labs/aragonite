@@ -445,12 +445,22 @@ function withoutStyles(file: SourceFile): string {
 		: file.code;
 }
 
+const SVELTE_WAITS = String.raw`\b(?:tick|settled|flushSync)\b`;
+const NAMED_SVELTE_WAIT = new RegExp(
+	String.raw`(?:import|export)\s*\{[^}]*${SVELTE_WAITS}[^}]*\}\s*from\s*['"]svelte['"]`
+);
+
 // Svelte's own, named or through a namespace; React's `flushSync` flushes only React's roots.
-function callsSvelteFlush(file: SourceFile): boolean {
-	if (/import\s*\{[^}]*\bflushSync\b[^}]*\}\s*from\s*['"]svelte['"]/.test(file.code)) return true;
+function importsSvelteWait(file: SourceFile): boolean {
+	if (NAMED_SVELTE_WAIT.test(file.code)) return true;
 	const namespace = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/.exec(file.code);
-	return !!namespace && new RegExp(`\\b${namespace[1]}\\s*\\.\\s*flushSync\\b`).test(file.code);
+	return (
+		!!namespace && new RegExp(String.raw`\b${namespace[1]}\s*\.\s*${SVELTE_WAITS}`).test(file.code)
+	);
 }
+
+const AWAITS_SVELTE_TICK =
+	'a file the owner keeps untouched for now: its one `tick` import becomes `rendered` in its own change';
 
 const RULES: FileRule[] = [
 	{
@@ -492,18 +502,32 @@ const RULES: FileRule[] = [
 		]
 	},
 	{
-		id: "G4.558 shipped source never calls Svelte's flushSync",
-		matches: callsSvelteFlush,
+		id: 'G4.4 the one wait is rendered(): no tick, settled or flushSync from svelte',
+		// The bundled plugins can't import the editor's wait until the plugin entry exports it.
+		population: notUnder('packages/'),
+		matches: importsSvelteWait,
+		allowed: {
+			[SOURCE.rendered]:
+				"the one home of a flush: it runs from the wait's own microtask, never on an update's stack",
+			'src/lib/components/blocks/editable/editable-surface.ts': AWAITS_SVELTE_TICK,
+			'src/lib/browser/clipboard.ts': AWAITS_SVELTE_TICK,
+			'src/lib/caret/drawn-caret.svelte.ts': AWAITS_SVELTE_TICK
+		},
 		reason:
-			"Svelte's `flushSync` inside the host's update can lose the host's own `{#if}` branches; put what must be in place as the component renders (`DrawnSlot.svelte`), or `await tick()`",
+			"await `rendered()` (`src/lib/rendered.ts`): Svelte's `tick` and `settled` wait a frame or a timer in async mode, and a `flushSync` on an update's stack can drop the host's own `{#if}` branches",
+		reaches: [SOURCE.rendered],
 		hits: [
-			"import { flushSync } from 'svelte';",
+			"import { tick } from 'svelte';",
+			"import { onMount, settled } from 'svelte';",
 			'import { mount, flushSync as flush } from "svelte";',
+			"export { tick } from 'svelte';",
+			"import * as svelte from 'svelte';\nawait svelte.tick();",
 			"import * as svelte from 'svelte';\nsvelte.flushSync();"
 		],
 		misses: [
 			"import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));",
-			"import * as svelte from 'svelte';\nawait svelte.tick();"
+			"import { untrack, type Snippet } from 'svelte';\nconst ticks = 0;",
+			"import { rendered } from '../rendered';\nawait rendered();"
 		]
 	},
 	{

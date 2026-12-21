@@ -13,7 +13,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.1 | `createBlockListState` takes getters, never values | L |
 | G4.2 | The render path computes inline content, never reads the cache | L |
 | G4.3 | Every container passes the conformance kit, and its declarations resolve | harness |
-| G4.4 | No timing hacks for sequencing | L |
+| G4.4 | No timing hacks for sequencing; the one wait is `rendered()` | L |
 | G4.5 | No synthetic `KeyboardEvent` in editor runtime source | L |
 | G4.6 | Editor CSS and tokens live where the ownership rules say | L |
 | G4.7 | A render memo keys on every input its built DOM embeds | D·N |
@@ -281,7 +281,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
 | G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
-| G4.558 | Shipped source never calls Svelte's `flushSync` | L |
+| G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
 
 ### The entries
@@ -292,7 +292,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.3 · Container conformance kit.** The kit plus declaration sanity: `unwrapRole` strategies resolve, `rebuildRaw` runs. Built-ins are swept registry-derived, and `check` derives a `container()` type's fixtures from its sample (`testing/container-shape.ts`). Cells: `src/lib/testing/container-conformance.ts`, and the built-in sweep's own (an op over two scopes, the declaration check) in `src/lib/test/invariants/builtin-container-cells.ts` · `container-conformance.test.ts` (built-ins), `check/container-shape.test.ts`, `container-cell-guards.test.ts` (two cells shown failing).
 
-**G4.4 · No timing hacks.** No timing primitive is used for sequencing; `await tick()` is the one wait. `lint/file-rules.test.ts` holds a closed allowlist, each with its reason: the rAF throttles and placements (autoscroll, the pointer session, the drag handle, a size watch's start, the drawn caret's paint, G4.143), the undo debounce, the occurrence plugin's typing pause, the regex scan deadline, `check`'s wait bound and one-macrotask turn. Unit tests follow the same rule (`lint/suite-file-rules.test.ts`): wait with `settleEditor`, fake timers or `vi.waitFor`, never by flushing a macrotask.
+**G4.4 · No timing hacks.** `await rendered()` (`src/lib/rendered.ts`) is the one wait. One row of `lint/file-rules.test.ts` rejects `tick`, `settled` or `flushSync` from `svelte` elsewhere in the library (`tick` waits a frame in async mode; the flush is G4.558's), listing the three files still on `tick`. Another holds a closed timer allowlist with reasons: rAF throttles and placements, the undo debounce, the occurrence plugin's typing pause, the regex deadline, `check`'s wait bound and turn. Unit tests (`lint/suite-file-rules.test.ts`) wait with `settleEditor`, fake timers or `vi.waitFor`.
 
 **G4.5 · No synthetic keyboard events.** No synthetic `KeyboardEvent` in editor runtime source. `lint/file-rules.test.ts`.
 
@@ -825,6 +825,6 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
 
-**G4.558 · No forced Svelte flush.** Shipped source never calls Svelte's `flushSync`. Called inside the host app's update, it can drop the app's own `{#if}` branches (Svelte 5.58.1 on). Whatever must be in place when a call returns gets placed while the component renders, the way a drawn block's `<Slot>` does with a raw snippet (`components/drawn-block/DrawnSlot.svelte`); the rest waits with `await tick()`. React's `flushSync` flushes only React, so it passes. `lint/file-rules.test.ts`; `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
+**G4.558 · Retired upward.** No flush runs on an update's stack, where Svelte's `flushSync` can drop the host app's own `{#if}` branches (Svelte 5.58.1 on). It runs only in `src/lib/rendered.ts`, from the wait's own microtask, and G4.4's import row holds that. What must be in place when a call returns is placed while the component renders (`components/drawn-block/DrawnSlot.svelte`). React's `flushSync` flushes only React, so it passes. `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
 
 **G4.569 · Only a chord pends a format.** A key that empties a run takes its format with it, whichever route emptied it (`live-mode.md` § 4.3), so a call that toggles a pending mark outside the chord's command and the caret memory fails. The edge delete can't reach one at all: its dispatch is handed no pending marks. `lint/file-rules.test.ts`.

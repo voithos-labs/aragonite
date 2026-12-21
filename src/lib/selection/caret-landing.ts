@@ -4,7 +4,7 @@
  * the block into view. One per editor, built in `Editor.svelte`; nothing else scrolls for a landing.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { CURSOR_START, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
@@ -162,11 +162,11 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 	/** The only place a landing writes a scroll position. `caret` measures the position that must
 	 *  show in the block, the browser's caret unless the caller says otherwise; with none, the block. */
-	async function bringIntoView(
+	function bringIntoView(
 		leafPath: readonly number[],
 		reveal: RevealPolicy,
 		caret: (el: HTMLElement) => DOMRectReadOnly | null = caretLine
-	): Promise<void> {
+	): void {
 		const scroll = deps.scroll;
 		if (reveal === 'mount' || !scroll) return;
 		const el = deps.getBlockElByPath([...leafPath]);
@@ -182,7 +182,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	}
 
 	async function showGap(): Promise<void> {
-		await tick();
+		await rendered();
 		// A live gap caret holds focus on its proxy, the box around the boundary.
 		const proxy = document.activeElement;
 		if (!deps.selectionState.gapCaret || !(proxy instanceof HTMLElement)) return;
@@ -205,12 +205,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		const focus = deps.selectionState.focus;
 		if (!focus) {
 			const leaf = nativeFocusLeaf();
-			if (leaf) await bringIntoView(leaf, 'into-view');
+			if (leaf) bringIntoView(leaf, 'into-view');
 			return;
 		}
 		const end = deps.selectionState.cellLandingFor(focus);
 		await descendTo(deps.root, end.path, { current: at(generation) });
-		await bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
+		bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
 		// The caret stays in the block the range began in, whose keys serve the range, until a far end
 		// windows that block out. Then an end with text takes it, so a composition has somewhere to go.
 		const node = blockNodeAt(deps.getDoc(), end.path);
@@ -291,7 +291,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			const opened = component.openBreak?.(lines) ?? false;
 			assertInvariant('open-lines-reopened', () => checkOpenLinesReopened(lines, opened));
 		}
-		await bringIntoView(target.leafPath, reveal);
+		bringIntoView(target.leafPath, reveal);
 		if (reading) {
 			assertInvariant('reading-landing-leaves-no-caret', () =>
 				checkReadingLandingLeavesNoCaret(
@@ -351,7 +351,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			placeWithoutScrolling(() =>
 				focusWithoutCaret(readingTarget, readingCaret.path, readingCaret.offset)
 			);
-			await bringIntoView(mountPath, reveal);
+			bringIntoView(mountPath, reveal);
 			return mounted ? 'applied' : 'unplaced';
 		}
 		const placed = placeWithoutScrolling(() =>
@@ -384,14 +384,14 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		);
 		if (route === 'collapsed' && placed) {
 			assertInvariant('restored-caret-focus', () => {
-				// A block drawn in place of its text isn't asked: one opens its source a tick later,
+				// A block drawn in place of its text isn't asked: one opens its source a render later,
 				// and block math's restore is a known gap.
 				const root = deps.getEditorRoot();
 				if (root && drawnWithoutText(root, mountPath)) return null;
 				return checkRestoredCaretFocus(deps.getBlockBoxByPath(mountPath));
 			});
 		}
-		await bringIntoView(mountPath, reveal);
+		bringIntoView(mountPath, reveal);
 		return mounted && placed ? 'applied' : 'unplaced';
 	}
 
@@ -414,8 +414,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 		mount: (path, opts) => descendTo(deps.root, path, { ...opts, current: at(generation) }),
 		followArrival(path) {
-			// A block showing its source on arrival focuses a tick after the move hands it the caret.
-			void tick().then(() => showArrival(path));
+			// A block showing its source on arrival focuses a render after the move hands it the caret.
+			void rendered().then(() => showArrival(path));
 		},
 		showGap,
 		showSelectionEnd,
