@@ -194,6 +194,7 @@ When a job you've never heard of fails your PR, this is the table to search. The
 | `consumer-smoke` | The packed library installs, type-checks, builds and hydrates in `examples/consumer`, inside its size budget | `node scripts/smoke/consumer-smoke.mjs` |
 | `adapter-smoke` | One browser test set passes in each framework wrapper's example app. The release PR runs every app, as `adapter-suite`. | `node scripts/smoke/adapter-smoke.mjs --per-pr`, or without the flag for every app |
 | `template-smoke`, `plugin-check` | The plugin template builds and passes its own checks, and so does every bundled plugin. | `node scripts/smoke/template-smoke.mjs` |
+| `svelte-host` | An app built with Svelte still draws its own `{#if}` blocks beside a plugin's drawn block, on the oldest and the newest Svelte the peer range admits. It runs weekly and by hand and is never required, so a new Svelte release can't red your PR. | `node scripts/smoke/svelte-host-smoke.mjs`, or with a Svelte version, a range or `floor` as its argument |
 | `emoji-table` | The committed emoji table is the generated one | `node scripts/vendor/verify-emoji-table.mjs` |
 | `e2e-webkit-macos` | The e2e suite on WebKit on macOS, the nearest a runner gets to Safari. Nightly, and on pull requests to main. | `npm run test:e2e:webkit` on a Mac |
 | `android`, `ios` | Typing through a phone's own keyboard | None locally. Not required checks, and a green means one keyboard on one browser build. |
