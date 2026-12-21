@@ -12,7 +12,8 @@ modes.
 
 ## User interactions
 
-- A divider focused whole at the end of an untitled callout, Mod+X then Mod+V: the document comes back
+- A divider focused whole as the only block of a flush untitled callout, Mod+X then Mod+V: the divider
+  comes back a blank line off both colon lines, as any block landed in a box that holds nothing
 - A divider focused whole after a table of contents, Mod+X then Mod+V: the document comes back
 
 ## Miss-analysis
