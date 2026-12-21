@@ -265,7 +265,7 @@
 	<!-- The item paints its own selection box: it renders no BlockHost, so a range that
 		 holds it whole has nothing else to draw one over its marker and its content. -->
 	<SelectionOverlay path={myPath} delegatesPainting />
-	<!-- A list item is the reorder unit, so its inner BlockList keeps `reorderable={false}` and
+	<!-- A list item is the reorder unit, so its inner BlockList keeps `reordersFrom={null}` and
 		 the paragraph inside gets no handle; a lone item shows none either. -->
 	{#if showsHandle}
 		<BlockDragHandle />

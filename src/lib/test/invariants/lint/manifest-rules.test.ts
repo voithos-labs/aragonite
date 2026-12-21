@@ -63,6 +63,10 @@ const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
 		handoff: 'paste(clip)',
 		why: 'a menu’s Paste reads the system clipboard and hands the read to the paste entry it aimed at its press'
 	},
+	'src/routes/test/plugins/strip/strip-plugin.ts': {
+		handoff: 'editor.importImages(',
+		why: 'the harness strip’s `+` reads the files a picker chose and hands them to the host’s image import, which lands them as a paste lands its pictures'
+	},
 	'src/lib/selection/selection-drop.ts': {
 		handoff: 'pasteEntry.dropAt(clip)',
 		why: 'a drop from outside the editor reads its data once, puts the caret where a click there puts it, and hands the read to the paste entry'

@@ -36,6 +36,7 @@ import {
 	type GapCaretSelection
 } from './gap-caret';
 import { blockFacts } from '../schema/block-facts';
+import { titleRows } from '../schema/doc-view';
 import { getContentRange, structuralSuffix } from '../core/inline';
 import type { Held, Range } from '../range-edit/edit-range';
 import type { SpliceCaret } from '../action-contracts';
@@ -442,8 +443,8 @@ export function holdRange(
 	};
 }
 
-/** The boundary `gap` names, held by the first byte of the block after it and, should that block
- *  go, by the end of the block before it: a block written or removed at the boundary keeps it. */
+/** The boundary `gap` names, held by the block after it, else the block before it, else, inside a
+ *  box with no block on that side, the box itself: a block written or removed there keeps it. */
 export function holdBoundary(
 	bytes: DocumentBytes,
 	{ parentPath, index }: GapCaretPosition
@@ -457,26 +458,61 @@ export function holdBoundary(
 		const at = node && byteOfEnd(doc, layout, { path, offset: side ? displayLength(node.raw) : 0 });
 		return at == null ? null : { path, at, side };
 	});
-	if (!sides.some(Boolean)) return null;
+	// A byte inside the box's opening marker, which a write taking the box whole covers.
+	const edge =
+		parentPath.length > 0 && parent?.children && !sides.every(Boolean)
+			? byteOfEnd(doc, layout, { path: parentPath, offset: 1 })
+			: null;
+	if (!sides.some(Boolean) && edge == null) return null;
+	const atEnd = !sides[0];
 	let held: HeldBytes | null = bytes.hold();
+	const pointAt = (at: number) => {
+		const now = held!.now({ from: at, to: at });
+		const read = now && rangeRead(bytes, [], () => now);
+		const leaf = read && documentByteMap(read.measured).leafAt(now.from);
+		return leaf && read && { path: leaf.path, doc: read.measured.doc };
+	};
 	return {
 		now() {
 			if (!held || held.stale) return null;
 			for (const end of sides) {
-				const at = end && held.now({ from: end.at, to: end.at });
-				const read = at && rangeRead(bytes, [], () => at);
-				const leaf = read && documentByteMap(read.measured).leafAt(at.from);
+				const leaf = end && pointAt(end.at);
 				if (!leaf || leaf.path.length < end.path.length) continue;
 				const path = leaf.path.slice(0, end.path.length);
 				return { parentPath: path.slice(0, -1), index: path[path.length - 1] + end.side };
 			}
-			return null;
+			const inBox = edge != null && pointAt(edge);
+			const box =
+				inBox && inBox.path.length > parentPath.length && inBox.path.slice(0, parentPath.length);
+			const children = box && blockNodeAt(inBox.doc, box)?.children;
+			return children ? { parentPath: box, index: atEnd ? children.length : 0 } : null;
 		},
 		release() {
 			held?.end();
 			held = null;
 		}
 	};
+}
+
+/** The boundary before child `slot` of the container at `path`, counted as `Block.children` counts
+ *  them, its title row left out; null where it has no such slot. Only this pair adds that row. */
+export function slotGap(
+	doc: DocumentView,
+	path: readonly number[],
+	slot: number
+): GapCaretPosition | null {
+	const node = blockNodeAt(doc, path);
+	if (!node?.children || !Number.isInteger(slot) || slot < 0) return null;
+	// A list's children are items and a table's rows, so no block lands among them as one.
+	if (['items', 'rows', 'cells'].includes(blockFacts(node.kind).lines)) return null;
+	const index = slot + titleRows(node);
+	return index > node.children.length ? null : { parentPath: [...path], index };
+}
+
+/** The slot `gap` stands at, as `slotGap` counts it. */
+export function slotOfGap(doc: DocumentView, gap: GapCaretPosition): number {
+	const node = blockNodeAt(doc, gap.parentPath);
+	return gap.index - (node ? titleRows(node) : 0);
 }
 
 /** The byte an end stands at; a cell end's is its row's, which a row short of cells has too. */

@@ -18,7 +18,8 @@ import { isGridDescriptor, tryGetBlockKindDescriptor } from '../schema/block-kin
 
 export interface ReorderDragOverlay {
 	setGhost(g: { clientX: number; clientY: number; label: string } | null): void;
-	setLine(l: { left: number; top: number; width: number } | null): void;
+	/** A line across the gap, or down it where `height` is given (a strip's children sit side by side). */
+	setLine(l: { left: number; top: number; width: number; height?: number } | null): void;
 }
 
 export interface ReorderDragContext {
@@ -86,6 +87,9 @@ function startSession(
 	// The container this unit moves within (null at top level). Marked for the drag's
 	// duration so a move confined to it reads as intentional, not broken.
 	const scopeEl = scopeBox(group);
+	// Declared, not read off boxes: one child alone can't show which way its siblings run.
+	const parent = blockNodeAt(ctx.getDoc(), fromPath.slice(0, -1));
+	const sideways = !!parent && tryGetBlockKindDescriptor(parent.kind)?.layout === 'strip';
 
 	let dropTo: number | null = null;
 
@@ -105,24 +109,29 @@ function startSession(
 		const sibs = siblings();
 		// rawR is the original index to drop before; removing the dragged item shifts later indices
 		// down one, so a downward drop is adjusted to land where the line showed.
-		let rawR = sibs.length ? sibs[sibs.length - 1].index + 1 : fromIndex! + 1;
-		let line = sibs.length
-			? {
-					left: sibs[sibs.length - 1].rect.left,
-					top: sibs[sibs.length - 1].rect.bottom,
-					width: sibs[sibs.length - 1].rect.width
-				}
-			: null;
+		const last = sibs.at(-1);
+		let rawR = last ? last.index + 1 : fromIndex! + 1;
+		let line = last ? lineAt(last.rect, true) : null;
 		for (const s of sibs) {
-			if (clientY < s.rect.top + s.rect.height / 2) {
+			const before = sideways
+				? clientX < s.rect.left + s.rect.width / 2
+				: clientY < s.rect.top + s.rect.height / 2;
+			if (before) {
 				rawR = s.index;
-				line = { left: s.rect.left, top: s.rect.top, width: s.rect.width };
+				line = lineAt(s.rect, false);
 				break;
 			}
 		}
 		dropTo = rawR <= fromIndex! ? rawR : rawR - 1;
 		ctx.overlay.setGhost({ clientX, clientY, label });
 		if (line) ctx.overlay.setLine(line);
+	}
+
+	/** The line at the start or the end edge of `rect`, across a stack or down a strip. */
+	function lineAt(rect: DOMRect, end: boolean) {
+		if (sideways)
+			return { left: end ? rect.right : rect.left, top: rect.top, width: 2, height: rect.height };
+		return { left: rect.left, top: end ? rect.bottom : rect.top, width: rect.width };
 	}
 
 	return {

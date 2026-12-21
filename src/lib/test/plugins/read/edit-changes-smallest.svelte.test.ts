@@ -29,6 +29,7 @@ import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { makeSearchReplace, scanCompiled } from '#lib/test/harness/search-replace.js';
 import { makeReorderHarness } from '../../editor-actions/reorder-harness';
 import { rangeContext } from '../../selection/cross-block/range-context';
+import { boxOf, reorderingBoxes } from '../fixtures/reordering-boxes';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -233,6 +234,17 @@ describe('G1.347 the gestures a peer meets most', () => {
 		expect(moved.changes).toEqual([
 			{ from: 1, to: 6, insert: '' },
 			{ from: 10, to: 10, insert: '2. a\n' }
+		]);
+	});
+
+	it("reports a `:::` box's body child moved by its chord out and back in", async () => {
+		const box = (body: string[]) => boxOf(':::slides T', ':::', body);
+		const { m, during } = await listened(`${box(['one', 'two', 'three'])}\n`, [reorderingBoxes]);
+		const [moved] = await during(() => pressKeyAt(m, [0, 2], 0, { key: 'ArrowUp', altKey: true }));
+		expect(m.source()).toBe(`${box(['two', 'one', 'three'])}\n`);
+		expectExact(moved, m.source(), [
+			{ from: 13, to: 13, insert: 'two\n\n' },
+			{ from: 17, to: 22, insert: '' }
 		]);
 	});
 

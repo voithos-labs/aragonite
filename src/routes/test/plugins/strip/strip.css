@@ -19,3 +19,7 @@
 	position: sticky;
 	left: 0;
 }
+/* The drag cue: the box a dragged picture would land in. */
+.strip-box[data-drag-slot] .block-list {
+	outline: 2px solid #0969da;
+}

@@ -132,6 +132,7 @@
 	} from './editor-root/geometry';
 	import { createSelectionAnnouncer } from '../selection/selection-announcer';
 	import { createKindCue } from './kind-cue.svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
 		installEditorFocusAnnouncer,
@@ -179,6 +180,8 @@
 		installPluginList,
 		reportWords,
 		type BlockType,
+		type ImportPlace,
+		type ImportTicket,
 		type InstalledPlugin,
 		type PluginError,
 		type PluginList
@@ -540,8 +543,12 @@
 
 	// One element each for the whole editor, so dragging costs nothing per mounted block.
 	let reorderGhost = $state<{ clientX: number; clientY: number; label: string } | null>(null);
-	let reorderLine = $state<{ left: number; top: number; width: number } | null>(null);
+	let reorderLine = $state<{ left: number; top: number; width: number; height?: number } | null>(
+		null
+	);
 	let dropCaret = $state<DropCaretRect | null>(null);
+	// Keyed by the box's path, so a drag over one box redraws no other.
+	const dragSlots = new SvelteMap<string, number>();
 
 	$effect(() => {
 		const dispose = events.on('edit', (e) => {
@@ -996,6 +1003,8 @@
 		view: editorView,
 		pluginEvents: () => pluginEvents,
 		blockAt: (at) => blockAt(at),
+		importsImages: () => rootPaste.importsImages(),
+		importImages: (files, place) => importImages(files, place),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
 		units: () => units,
@@ -1182,7 +1191,8 @@
 		kindCue,
 		textMoves,
 		readingFocus,
-		containerChords
+		containerChords,
+		dragSlot: (path) => dragSlots.get(path.join()) ?? null
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -1284,7 +1294,11 @@
 				isReadOnly: () => effectiveMode === 'reading',
 				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
 				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
-				pasteEntry: rootPaste
+				pasteEntry: rootPaste,
+				setDragSlot(at) {
+					dragSlots.clear();
+					if (at) dragSlots.set(at.path.join(), at.slot);
+				}
 			}),
 			installRangeDrag({
 				editorRoot: root,
@@ -1804,6 +1818,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
+	const importsImages = $derived(!!onPasteImage);
 	export {
 		pluginList as plugins,
 		mode,
@@ -1811,6 +1826,7 @@
 		inserts,
 		currentDoc as doc,
 		currentSelection as selection,
+		importsImages,
 		rootElement as element
 	};
 
@@ -1904,6 +1920,10 @@
 
 	export function repaint(blocks?: readonly Block[]): void {
 		repaintPlugin(null, blocks);
+	}
+
+	export function importImages(files: readonly File[], place: ImportPlace): ImportTicket {
+		return rootPaste.importImages(files, documentRead.pathOf(place.into), place.slot);
 	}
 
 	export function openRows(
@@ -2096,6 +2116,9 @@
 		get selection() {
 			return pluginSelection();
 		},
+		get importsImages() {
+			return importsImages;
+		},
 		get element() {
 			return rootElement;
 		},
@@ -2111,7 +2134,8 @@
 		openRows,
 		blockAt,
 		select,
-		repaint
+		repaint,
+		importImages
 	} satisfies EditorInstance);
 
 	/* -------------------------------------------------------------------------- */
@@ -2205,7 +2229,7 @@
 		slots={blockRefSlots}
 		parentPath={[]}
 		window={topWindowing.window}
-		reorderable={true}
+		reordersFrom={0}
 	/>
 	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
@@ -2289,6 +2313,7 @@
 		<div
 			class="reorder-line"
 			style="left:{reorderLine.left}px;top:{reorderLine.top}px;width:{reorderLine.width}px"
+			style:height={reorderLine.height && `${reorderLine.height}px`}
 		></div>
 	{/if}
 	{#if dropCaret}

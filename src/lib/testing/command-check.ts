@@ -401,6 +401,7 @@ function standInDraw(stage: Stage): TextDrawContext & ContainerDrawContext & Box
 		title: null,
 		closed: false,
 		setClosed: () => {},
+		drag: null,
 		leave: () => {},
 		focusWhole: () => {}
 	};

@@ -179,6 +179,8 @@ export interface EditorServices {
 	readingFocus: ReadingFocus;
 	/** The chords the containers around a block take, which each block's keydown runs last. */
 	containerChords: ContainerChords;
+	/** The slot pictures dragged over the box at `path` would land at, or null; a tracked read. */
+	dragSlot(path: readonly number[]): number | null;
 }
 
 /** Host-supplied render/behavior policies. The getter members read live editor state
