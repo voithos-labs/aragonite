@@ -157,6 +157,23 @@ test.describe('a paste at a caret in a box that takes children', () => {
 	});
 });
 
+test.describe('a picture pasted in a box that holds nothing', () => {
+	const FLUSH = box('T').replace('T\n\n:::', 'T\n:::');
+	// [row, the box, the caret]: each lands a blank line off both of the box's lines.
+	const ROWS: [string, string, [number[], number | 'start' | 'end']][] = [
+		['on its blank slide', box('T'), [[1, 1], 0]],
+		['at its title’s end', box('T'), [[1, 0], 'end']],
+		['at the title’s end of a box with no child', FLUSH, [[1, 0], 'end']]
+	];
+	for (const [name, doc, [path, offset]] of ROWS)
+		test(name, async ({ page }) => {
+			const editor = await open(page, doc);
+			await editor.focusBlockAtPath(path, offset as number);
+			await pastePictures(page, [N]);
+			await expect.poll(() => editor.bridge.getSource()).toBe(box('T', N));
+		});
+});
+
 test.describe('every paste route lands a picture’s Markdown at a slide’s end as a slide', () => {
 	const at = [1, 1];
 	const ROUTES: [string, (editor: PluginsPage) => Promise<unknown>][] = [

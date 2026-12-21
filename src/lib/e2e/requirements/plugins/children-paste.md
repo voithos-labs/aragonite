@@ -25,6 +25,9 @@ and no to plain text. The harness holds the first import until the spec releases
 - (a) `QQQ` typed at the caret meanwhile: `QQQ` joins A, the picture is a new slide after it
 - (b) Backspace meanwhile, which selects A: a new slide after A
 - A picture pasted on the empty slide Enter made: it fills that slide
+- A picture pasted in a box that holds nothing (on its blank slide, at its title's end, or in a box
+  with no child at all): it stands a blank line off both of the box's lines. Miss-analysis: every
+  row pasted into a box that already had children, so no row saw the landing written flush.
 - Plain text pasted at A's end stays in A's line
 - A selected picture is replaced, not joined to
 
