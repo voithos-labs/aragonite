@@ -311,6 +311,24 @@ describe('when paint fails', () => {
 	);
 });
 
+describe('what a mark handler gets', () => {
+	// Miss-analysis: no row read which handler an `at` came from, which is how rows a hover opens
+	// know to leave the caret its keys.
+	it('hands each handler an `at` naming that handler', async () => {
+		const named: (string | undefined)[] = [];
+		const note = (at: MarkAt | null) => void (at && named.push(at.handler));
+		const paint = (block: Block): Paint[] =>
+			firstWord(block).map((mark) => ({ ...mark, hover: note, activate: note, click: note }));
+		const { m } = await painted('one\n', paint);
+		const dec = marksAt(m, [0])[0].dec;
+		const anchor = new DOMRect();
+		dec.interactive?.onHover?.(dec, { anchor, rects: [anchor] });
+		dec.interactive?.onActivate?.(dec, { anchor });
+		dec.interactive?.onClick?.(dec, new MouseEvent('click'));
+		expect(named).toEqual(['hover', 'activate', 'click']);
+	});
+});
+
 // Miss-analysis: the three guards below were rows of the whole-document sources only, never of the
 // paint route that replaced them.
 describe('what paint never sees', () => {

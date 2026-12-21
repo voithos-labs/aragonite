@@ -1,9 +1,20 @@
 <!--
   Where a `svelteBlock` component puts one of the editor's elements: the block's text or its
-  children. The element stays the editor's; the slot only holds it.
+  children. The element stays the editor's; the slot only holds it, from the moment it renders.
 -->
 <script module lang="ts">
+	import { createRawSnippet } from 'svelte';
+
 	export const SLOT_CONTEXT = Symbol('drawn-slot');
+
+	// A raw snippet's `setup` runs as the slot renders, not in an effect, so `mount` returns with the
+	// element placed and the editor forces no flush on the host's update.
+	const holder = createRawSnippet((element: () => HTMLElement) => ({
+		render: () => '<div style="display: contents"></div>',
+		setup(host) {
+			host.append(element());
+		}
+	}));
 </script>
 
 <script lang="ts">
@@ -23,12 +34,6 @@
 	);
 </script>
 
-{#if element}
-	<div
-		style="display: contents"
-		{@attach (host) => {
-			// A move would blur the text if it already sits here.
-			if (element.parentNode !== host) host.append(element);
-		}}
-	></div>
-{/if}
+{#key element}
+	{#if element}{@render holder(element)}{/if}
+{/key}

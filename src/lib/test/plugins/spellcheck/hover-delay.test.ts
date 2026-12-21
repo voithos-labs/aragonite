@@ -40,7 +40,8 @@ async function waveOver(options: Partial<SpellcheckOptions>) {
 			get isOpen() {
 				return open;
 			},
-			close: () => void (open = false)
+			close: () => void (open = false),
+			takeKeys: () => {}
 		};
 	});
 	const dispose = setup!(editor);

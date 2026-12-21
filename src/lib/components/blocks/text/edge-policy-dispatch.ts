@@ -15,7 +15,6 @@ import { getContentRange, structuralSuffix } from '../../../core/inline';
 import { getInlineWidgetEditing } from '../../../core/inline/inline-widgets';
 import { isBlankText, trimTrailingLineEnding } from '../../../core/lines';
 import { type RawOffset } from '../../../core/coordinate-spaces';
-import type { BlockPendingMarks } from '../../../caret/pending-marks';
 import { keptBlockText, hidesBlockPrefix, type EditedBlock } from '../../../browser/block-text';
 import { reachableRawBounds, visibleWalkText } from '../../../browser/offsets';
 import { markerPrefixOf, hidingScreenOf } from '../../../browser/painted';
@@ -103,8 +102,6 @@ export interface EdgePolicyDispatchDeps {
 	/** Reading mode: the decoration-widget and marker-prefix branches do nothing at all, and the
 	 *  widget branch writes nothing, though it still selects. */
 	isReading: () => boolean;
-	/** The block's pending marks, where a press that unwraps a construct pends the kinds it took. */
-	pendingMarks: BlockPendingMarks;
 	/** The editor's caret writer, which selects a decoration widget whole. */
 	caretWriter: CaretWriter;
 }
@@ -269,9 +266,6 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	function applyEdgeDeletion(deletion: EdgeDeletion): void {
 		if ('swallow' in deletion) return;
 		writeDisplay(deletion.raw, deletion.caret, 'construct-delete');
-		// Pended after the write, since the write clears pending marks; the caret has not moved, so
-		// the format waits for the next insertion (live-mode.md § 4.4).
-		for (const kind of deletion.unwrappedMarks) deps.pendingMarks.toggle(kind);
 	}
 
 	/** A typed byte the block writes itself: over a range through the join rules, at a caret as an

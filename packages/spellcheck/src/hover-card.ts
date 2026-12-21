@@ -27,13 +27,18 @@ export function createHoverCard(
 
 	const card = createSpellHover(
 		{
-			open(misspelling, anchor) {
+			open(misspelling, at) {
 				onCard = false;
-				const rows = editor.openRows(action, misspelling, anchor, (inside) => {
+				const rows = editor.openRows(action, misspelling, at, (inside) => {
 					onCard = inside;
 					if (!inside) card.menuLeft();
 				});
-				return rows.isOpen ? { isOpen: () => rows.isOpen, close: () => rows.close() } : null;
+				if (!rows.isOpen) return null;
+				return {
+					isOpen: () => rows.isOpen,
+					close: () => rows.close(),
+					takeKeys: () => rows.takeKeys()
+				};
 			},
 			menusOpen: () => menusOpen,
 			rangeSelected() {
@@ -48,12 +53,12 @@ export function createHoverCard(
 	return {
 		hover(at) {
 			const word = at && wordAt(editor, at.range.from);
-			if (at && word) card.hover(word, at.anchor);
+			if (at && word) card.hover(word, at);
 			else card.left();
 		},
 		activate(at) {
 			const word = wordAt(editor, at.range.from);
-			if (word) card.activate(word, at.anchor);
+			if (word) card.activate(word, at);
 		},
 		dispose: () => card.dispose()
 	};

@@ -48,8 +48,9 @@ export interface KeyClaimsDeps extends KeyFocusDeps, Pick<RangeKeyReads, 'bytes'
 	root(): HTMLElement | undefined;
 	searchBarEnabled(): boolean;
 	searchOpen(): boolean;
-	/** An open block menu, context menu or link card, which holds a focus trap. */
-	menusOpen(): boolean;
+	/** An open menu that reads keys of its own (a menu's arrows and Enter, a card's focus trap),
+	 *  which rows a resting pointer opened don't. */
+	menusTakeKeys(): boolean;
 	/** An open menu, the crop or a toolbar flyout, which closes on Escape wherever the caret is. */
 	menuTakesEscape(): boolean;
 	/** The rows under the caret, which step and pick on their keys before any block sees them. */
@@ -169,7 +170,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 	function fieldTakes(e: KeyboardEvent, el: Element, path: number[] | null) {
 		if (textKeyRole(e) !== null) return true;
 		if (path && deps.containerChords.takes(e, path)) return true;
-		if (deps.menusOpen() && FIELD_MENU_KEYS.has(e.key)) return true;
+		if (deps.menusTakeKeys() && FIELD_MENU_KEYS.has(e.key)) return true;
 		return !!el.closest('[data-link-card]') && deps.opensLinkCard(e);
 	}
 
@@ -198,7 +199,7 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 
 	/** An open menu reads its keys unmodified, Shift+Tab aside. */
 	function menuTakes(e: KeyboardEvent, keys: ReadonlySet<string>): boolean {
-		return deps.menusOpen() && !e.ctrlKey && !e.metaKey && !e.altKey && keys.has(e.key);
+		return deps.menusTakeKeys() && !e.ctrlKey && !e.metaKey && !e.altKey && keys.has(e.key);
 	}
 
 	/** Where a keystroke lands, read off the DOM as its handlers would meet it. */

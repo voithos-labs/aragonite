@@ -95,6 +95,17 @@ export function rewrittenPaste(
 
 const isRewritten = (clip: PastedClip): clip is RewrittenClip => clip.asksRewrites !== true;
 
+/** Whether container type `kind` takes `text`, read as blocks, as children. */
+export const takesAsChildren = (
+	kind: string,
+	text: string,
+	activation: PluginActivation,
+	grammar: GrammarView
+): boolean =>
+	!!activation.contributions?.takesChildren(kind, () =>
+		activation.contributions!.pastedReader(readPaste(text, grammar)).doc()
+	);
+
 /** A paste's text read as the blocks of a document of its own. */
 const readPaste = (text: string, grammar: GrammarView) =>
 	readBlocks(text, { grammar, scope: 'document' });

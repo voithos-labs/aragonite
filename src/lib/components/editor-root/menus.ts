@@ -66,6 +66,9 @@ export interface BlockMenuModel {
 	closed?: () => void;
 	/** Told as the pointer comes onto the menu (true) and leaves it (false). */
 	pointer?: (inside: boolean) => void;
+	/** Whether the menu takes ArrowUp, ArrowDown and Enter from the caret: false for rows a resting
+	 *  pointer opened, which leave the caret every key but Escape. */
+	takesKeys: boolean;
 }
 
 export interface RootMenusDeps {
@@ -123,19 +126,25 @@ export interface RootMenus {
 	onRootContextMenu(event: MouseEvent): void;
 	/** Opens the editor's menu with one action's rows at `point`, following `anchorEl` through a
 	 *  scroll; the handle reads whether it's still open. */
-	openGroup(
-		group: ActionGroup,
-		point: Point,
-		anchorEl: Element,
-		pointer?: (inside: boolean) => void
-	): OpenRows;
+	openGroup(group: ActionGroup, point: Point, anchorEl: Element, opens: MenuOpening): OpenRows;
+}
+
+/** How a menu opens: whether it takes the caret's keys, and who hears the pointer on it. */
+export interface MenuOpening {
+	takesKeys: boolean;
+	pointer?: (inside: boolean) => void;
 }
 
 /** What `openRows` hands back. */
 export interface OpenRows {
 	readonly isOpen: boolean;
 	close(): void;
+	/** The person asked for the rows after all: they take ArrowUp, ArrowDown and Enter from now on. */
+	takeKeys(): void;
 }
+
+/** The handle of rows that never opened. */
+export const UNOPENED_ROWS: OpenRows = Object.freeze({ isOpen: false, close() {}, takeKeys() {} });
 
 const EDIT_LINK = 'link.edit';
 
@@ -193,13 +202,19 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		label: string,
 		build: (rows: ActionRows) => MenuEntry[],
 		pick: (id: string, at: readonly number[] | null) => void,
-		block?: HeldRange | null,
-		pointer?: (inside: boolean) => void
+		block: HeldRange | null,
+		{ takesKeys, pointer }: MenuOpening
 	): OpenRows {
 		let model: BlockMenuModel | null = null;
 		const ours = () => model !== null && deps.currentMenu()?.closed === model.closed;
 		const close = () => void (ours() && deps.setMenu(null));
-		const redraw = () => void (ours() && deps.setMenu({ ...model!, items: build(rows) }));
+		// The stored model stays the one on screen, so late rows and handed-over keys keep each other.
+		const show = (change: Partial<BlockMenuModel>) => {
+			if (!ours()) return;
+			model = { ...model!, ...change };
+			deps.setMenu(model);
+		};
+		const redraw = () => show({ items: build(rows) });
 		const rows = deps.actions.rows(groups, redraw, close);
 		model = {
 			...point,
@@ -216,14 +231,16 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				rows.closed();
 				block?.release();
 			},
-			pointer
+			pointer,
+			takesKeys
 		};
 		deps.setMenu(model);
 		return {
 			get isOpen() {
 				return ours();
 			},
-			close
+			close,
+			takeKeys: () => void (model?.takesKeys || show({ takesKeys: true }))
 		};
 	}
 
@@ -231,7 +248,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		group: ActionGroup,
 		point: Point,
 		anchorEl: Element,
-		pointer?: (inside: boolean) => void
+		opens: MenuOpening
 	): OpenRows {
 		return showMenu(
 			point,
@@ -241,7 +258,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			(rows) => rows.entries(),
 			() => {},
 			null,
-			pointer
+			opens
 		);
 	}
 
@@ -378,7 +395,9 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			if (row && withInsert) void deps.insertBelow(rowMarkdown(row));
 		};
 		const groups = deps.actions.atSelection();
-		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(deps.bytes, path));
+		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(deps.bytes, path), {
+			takesKeys: true
+		});
 	}
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
@@ -432,6 +451,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			anchor: anchorOn(host, point),
 			items,
 			label: BLOCK_ACTIONS_LABEL,
+			takesKeys: true,
 			pick: (id) => {
 				const at = shown?.now()?.start.path;
 				deps.setMenu(null);

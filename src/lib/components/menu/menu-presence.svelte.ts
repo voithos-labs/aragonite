@@ -31,6 +31,8 @@ export interface MenuTrackOptions {
 	/** Elements a press on is not outside the menu: the button that toggles it, the panel a
 	 *  flyout hangs off. */
 	inside?: () => readonly (Element | null | undefined)[];
+	/** Whether the menu takes the caret's arrows and Enter now; a menu that doesn't say does. */
+	takesKeys?: () => boolean;
 }
 
 export interface MenuPresence {
@@ -38,6 +40,9 @@ export interface MenuPresence {
 	readonly isOpen: boolean;
 	/** Whether a press of Escape now goes to a menu, an uncounted one included. */
 	readonly takesEscape: boolean;
+	/** Whether an open menu takes the caret's arrows and Enter, which rows a resting pointer
+	 *  opened don't. */
+	readonly takesKeys: boolean;
 	/** Attach to a menu's root element with the menu's own close. */
 	track(close: MenuClose, opts?: MenuTrackOptions): Attachment;
 	/** As `track`, for a popover that hangs off chrome which itself steps aside on `menuChange`:
@@ -56,7 +61,9 @@ export const MENU_OPENED_IN_READING = 'menu-opened-in-reading';
 interface OpenMenu {
 	close: MenuClose;
 	el: Element;
+	counted: boolean;
 	inside?: () => readonly (Element | null | undefined)[];
+	takesKeys?: () => boolean;
 }
 
 export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
@@ -106,7 +113,13 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 
 	function attach(close: MenuClose, opts: MenuTrackOptions | undefined, counted: boolean) {
 		return (el: Element) => {
-			const menu: OpenMenu = { close, el, inside: opts?.inside };
+			const menu: OpenMenu = {
+				close,
+				el,
+				counted,
+				inside: opts?.inside,
+				takesKeys: opts?.takesKeys
+			};
 			// Untracked, or the attachment would depend on the count it writes and rerun forever.
 			untrack(() => {
 				if (open.length === 0) listen();
@@ -133,6 +146,9 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 		},
 		get takesEscape() {
 			return open.length > 0;
+		},
+		get takesKeys() {
+			return open.some((menu) => menu.counted && (menu.takesKeys?.() ?? true));
 		},
 		track: (close, opts) => attach(close, opts, true),
 		trackUncounted: (close, opts) => attach(close, opts, false),

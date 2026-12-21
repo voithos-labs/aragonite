@@ -14,21 +14,22 @@ const AT: MarkAt = { range: { from: 0, to: 4 }, anchor, rects: [] };
 
 /** An editor holding the one word `tset`, whose `openRows` hands back a menu the test can close. */
 function cardOverEditor() {
-	const opened: { range: unknown; pointer?: (inside: boolean) => void }[] = [];
+	const opened: { range: unknown; at: unknown; pointer?: (inside: boolean) => void }[] = [];
 	let open = false;
 	const text = { kind: 'text', from: 0, to: 4, text: 'tset', children: [], is: () => false };
 	const editor = {
 		blockAt: () => ({ pieces: [text] }),
 		selection: null,
 		on: () => () => {},
-		openRows(_action: SelectionAction, range: unknown, _anchor: unknown, pointer?: () => void) {
-			opened.push({ range, pointer });
+		openRows(_action: SelectionAction, range: unknown, at: unknown, pointer?: () => void) {
+			opened.push({ range, at, pointer });
 			open = true;
 			return {
 				get isOpen() {
 					return open;
 				},
-				close: () => void (open = false)
+				close: () => void (open = false),
+				takeKeys: () => {}
 			};
 		}
 	} as unknown as Editor;
@@ -36,11 +37,12 @@ function cardOverEditor() {
 }
 
 describe('the hover card', () => {
-	it('opens the rows over the word once the pointer rests on it', () => {
+	// The hover's own `at`, not its rect, is what tells the editor a resting pointer opened the rows.
+	it('opens the rows over the word under the hover’s `at` once the pointer rests on it', () => {
 		const { card, opened } = cardOverEditor();
 		card.hover(AT);
 		vi.advanceTimersByTime(HOVER_OPEN_MS);
-		expect(opened.map((o) => o.range)).toEqual([{ from: 0, to: 4, word: 'tset' }]);
+		expect(opened.map((o) => [o.range, o.at])).toEqual([[{ from: 0, to: 4, word: 'tset' }, AT]]);
 	});
 
 	it('stays while the pointer is on it, and closes after the grace once the pointer leaves it', () => {

@@ -17,6 +17,7 @@ import { spliceChildren } from '#lib/tree-operations/children.js';
 import { getStateForNode, isUnmountedBlockListState } from '#lib/block-lists/state-registry.js';
 import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
 import type { Block } from '#lib/schema/doc-view.js';
+import type { ImportTicket } from '#lib/schema/plugin-unit.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
 import { createDocPaints } from './doc-paints';
@@ -362,6 +363,9 @@ interface ImagePasteCall {
 let imagePasteResponses: ImagePasteResponse[] = [];
 const imagePasteCalls: ImagePasteCall[] = [];
 let releaseHeldImport: (() => void) | null = null;
+// The error the hook threw last, so a spec can tell the `error` event hands that same object on.
+let lastRejection: Error | null = null;
+let importTicket: ImportTicket | null = null;
 
 /** A harness page's `onPasteImage`, on for `?imagePaste=on`: the prop is fixed at mount, so the
  *  opt-in is a URL flag and each image's response is swapped behind the one hook. */
@@ -378,7 +382,7 @@ async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 		bytes: image.blob.size
 	});
 	if (response.hold) await new Promise<void>((resolve) => (releaseHeldImport = resolve));
-	if (response.reject) throw new Error('harness image import rejected');
+	if (response.reject) throw (lastRejection = new Error('harness image import rejected'));
 	return response.markdown ?? null;
 }
 
@@ -445,6 +449,12 @@ export function installTestProbes({
 		});
 
 	// The plugin each `error` event names, from mount on, so a spec counts one failure's reports.
+	const clipboardErrors: { message: string; hooks: boolean }[] = [];
+	editor.__test.getEventChannel().on('error', (e: { origin: string; error: unknown }) => {
+		if (e.origin !== 'clipboard') return;
+		const message = (e.error as Error)?.message ?? String(e.error);
+		clipboardErrors.push({ message, hooks: e.error === lastRejection });
+	});
 	const errorPlugins: (string | null)[] = [];
 	editor.__test.getEventChannel().on('error', (e: { context?: { plugin?: string } }) => {
 		errorPlugins.push(e.context?.plugin ?? null);
@@ -636,7 +646,8 @@ export function installTestProbes({
 		// makes it: viewport coordinates the app read off its own element.
 		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
-		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		insertMarkdown: (md: string, below = false): Promise<boolean> =>
+			editor.insertMarkdown(md, below ? { placement: 'below' } : undefined),
 		recordsWrites: (): boolean => editor.__test.recordsWrites(),
 		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
 		// are further changes the same draft writes.
@@ -692,6 +703,27 @@ export function installTestProbes({
 				imagePasteResponses = [];
 				imagePasteCalls.length = 0;
 				releaseHeldImport = null;
+				clipboardErrors.length = 0;
+			},
+			// Each clipboard `error` since the reset, and whether it carried the hook's own throw.
+			errors: () => [...clipboardErrors],
+			importsImages: (): boolean => editor.importsImages,
+			// `editor.importImages` into the block at `path`, files made here by name and type.
+			importImages: (path: number[], slot: number, files: { name: string; type: string }[]) => {
+				const into = blockAtPath(editor.doc.blocks, path)!;
+				const made = files.map(({ name, type }) => new File(['x'], name, { type }));
+				importTicket = editor.importImages(made, { into, slot });
+			},
+			importSlot: (): number | null => importTicket?.slot() ?? null,
+			// The settled ticket's files by name, in its three outcomes.
+			importSettled: async () => {
+				const outcome = await importTicket!.settled;
+				const names = (files: readonly File[]) => files.map((file) => file.name);
+				return {
+					landed: names(outcome.landed),
+					declined: names(outcome.declined),
+					failed: names(outcome.failed)
+				};
 			}
 		},
 		// ── Paint probe (with `?paint=on`: the probe plugin's paint and its repaint) ────

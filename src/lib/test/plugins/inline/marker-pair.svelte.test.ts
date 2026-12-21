@@ -313,7 +313,7 @@ describe('a key beside a side', () => {
 
 	it('takes the character the user sees, never the side', () => {
 		for (const caret of [2, 7]) {
-			expect(del(PAIR, caret)).toEqual({ raw: 'a{>>c}text{<<c} z', caret: 1, unwrappedMarks: [] });
+			expect(del(PAIR, caret)).toEqual({ raw: 'a{>>c}text{<<c} z', caret: 1 });
 		}
 		for (const caret of [2, 7]) {
 			expect(del(PAIR, caret, 'forward')).toMatchObject({ raw: 'a {>>c}ext{<<c} z' });
@@ -323,8 +323,7 @@ describe('a key beside a side', () => {
 	it('empties the pair and keeps both sides', () => {
 		expect(del('a {>>c}t{<<c} z', 8)).toEqual({
 			raw: 'a {>>c}{<<c} z',
-			caret: 7,
-			unwrappedMarks: []
+			caret: 7
 		});
 	});
 

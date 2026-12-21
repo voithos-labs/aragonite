@@ -449,6 +449,13 @@ function withoutStyles(file: SourceFile): string {
 		: file.code;
 }
 
+// Svelte's own, named or through a namespace; React's `flushSync` flushes only React's roots.
+function callsSvelteFlush(file: SourceFile): boolean {
+	if (/import\s*\{[^}]*\bflushSync\b[^}]*\}\s*from\s*['"]svelte['"]/.test(file.code)) return true;
+	const namespace = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/.exec(file.code);
+	return !!namespace && new RegExp(`\\b${namespace[1]}\\s*\\.\\s*flushSync\\b`).test(file.code);
+}
+
 const RULES: FileRule[] = [
 	{
 		id: 'G4.4 no timing hacks for sequencing',
@@ -486,6 +493,21 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'clearTimeout(id);\ncancelAnimationFrame(raf);\nlet t: ReturnType<typeof setTimeout> | null = null;'
+		]
+	},
+	{
+		id: "G4.558 shipped source never calls Svelte's flushSync",
+		matches: callsSvelteFlush,
+		reason:
+			"Svelte's `flushSync` inside the host's update can lose the host's own `{#if}` branches; put what must be in place as the component renders (`DrawnSlot.svelte`), or `await tick()`",
+		hits: [
+			"import { flushSync } from 'svelte';",
+			'import { mount, flushSync as flush } from "svelte";',
+			"import * as svelte from 'svelte';\nsvelte.flushSync();"
+		],
+		misses: [
+			"import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));",
+			"import * as svelte from 'svelte';\nawait svelte.tick();"
 		]
 	},
 	{
@@ -835,6 +857,22 @@ const RULES: FileRule[] = [
 			'const history = getContext<HistoryActions>(HISTORY_KEY);\n' +
 				"export const HISTORY_KEY = Symbol('history-actions');"
 		]
+	},
+	{
+		id: 'G4.569 a pending mark is promised by a format chord alone',
+		matches: /\bpendingMarks\b[\w.()\s]*?\.toggle\s*\(/,
+		allowed: {
+			'src/lib/components/blocks/text/inline-commands.ts': 'the format chord at a collapsed caret',
+			'src/lib/caret/caret-memory.ts': 'the caret memory, where the chord’s toggle lands'
+		},
+		reason:
+			'a key that empties a run takes its format with it on every route (live-mode.md § 4.3), so only a chord may promise a format to the next letter',
+		hits: [
+			'deps.pendingMarks.toggle(kind)',
+			'surface.pendingMarks .toggle( format )',
+			'caretMemory.pendingMarks.forBlock(block).toggle(kind)'
+		],
+		misses: ['deps.pendingMarks.end()', 'const marks = caretMemory.pendingMarks.forBlock(block);']
 	},
 	{
 		id: 'an edit reaches the live region only through a commit’s announcement',
@@ -3165,11 +3203,11 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 	'src/lib/caret/drawn-caret.svelte.ts :: caretMedia': {
 		branches: 1,
 		reason:
-			'with no media queries (no DOM, or jsdom) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
+			'with no media queries (no DOM, or the unit suites’ page) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
 	},
 	'src/lib/debug/input-recorder.ts :: environment': {
 		branches: 1,
-		reason: 'with no media queries (jsdom) a recording names its pointer `none`'
+		reason: 'with no media queries (the unit suites’ page) a recording names its pointer `none`'
 	},
 	'src/lib/testing/command-check.ts :: drawnCommand': {
 		branches: 1,

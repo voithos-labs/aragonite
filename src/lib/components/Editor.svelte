@@ -127,7 +127,13 @@
 	import { aroundRender } from '../around-render.svelte';
 	import { createFocusAttribution } from './editor-root/focus.svelte';
 	import { createRootGestures } from './editor-root/gestures';
-	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
+	import {
+		createRootMenus,
+		UNOPENED_ROWS,
+		type BlockMenuModel,
+		type OpenRows
+	} from './editor-root/menus';
+	import type { MarkAt } from '../decorations/paint';
 	import { createSelectionActions } from './editor-root/selection-actions';
 	import type { SelectionAction } from '../schema/selection-action';
 	import { createFocusedSurface } from './editor-root/focused-surface';
@@ -140,6 +146,7 @@
 	} from './editor-root/geometry';
 	import { createSelectionAnnouncer } from '../selection/selection-announcer';
 	import { createKindCue } from './kind-cue.svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
 	import {
 		installEditorFocusAnnouncer,
@@ -187,6 +194,8 @@
 		installPluginList,
 		reportWords,
 		type BlockType,
+		type ImportPlace,
+		type ImportTicket,
 		type InstalledPlugin,
 		type PluginError,
 		type PluginList
@@ -549,8 +558,12 @@
 
 	// One element each for the whole editor, so dragging costs nothing per mounted block.
 	let reorderGhost = $state<{ clientX: number; clientY: number; label: string } | null>(null);
-	let reorderLine = $state<{ left: number; top: number; width: number } | null>(null);
+	let reorderLine = $state<{ left: number; top: number; width: number; height?: number } | null>(
+		null
+	);
 	let dropCaret = $state<DropCaretRect | null>(null);
+	// Keyed by the box's path, so a drag over one box redraws no other.
+	const dragSlots = new SvelteMap<string, number>();
 
 	$effect(() => {
 		const dispose = events.on('edit', (e) => {
@@ -1010,6 +1023,8 @@
 		view: editorView,
 		pluginEvents: () => pluginEvents,
 		blockAt: (at) => blockAt(at),
+		importsImages: () => rootPaste.importsImages(),
+		importImages: (files, place) => importImages(files, place),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
 		units: () => units,
@@ -1197,7 +1212,8 @@
 		kindCue,
 		textMoves,
 		readingFocus,
-		containerChords
+		containerChords,
+		dragSlot: (path) => dragSlots.get(path.join()) ?? null
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -1299,7 +1315,11 @@
 				isReadOnly: () => effectiveMode === 'reading',
 				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
 				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
-				pasteEntry: rootPaste
+				pasteEntry: rootPaste,
+				setDragSlot(at) {
+					dragSlots.clear();
+					if (at) dragSlots.set(at.path.join(), at.slot);
+				}
 			}),
 			installRangeDrag({
 				editorRoot: root,
@@ -1793,7 +1813,7 @@
 		root: () => editorEl,
 		searchBarEnabled: () => searchBar,
 		searchOpen: () => searchState.isOpen,
-		menusOpen: () => menuPresence.isOpen,
+		menusTakeKeys: () => menuPresence.takesKeys,
 		menuTakesEscape: () => menuPresence.takesEscape,
 		inlineMenu,
 		opensLinkCard: (e) => opensLinkCard(e, linkCard, getDoc(), commands),
@@ -1826,6 +1846,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
+	const importsImages = $derived(!!onPasteImage);
 	export {
 		pluginList as plugins,
 		mode,
@@ -1833,6 +1854,7 @@
 		inserts,
 		currentDoc as doc,
 		currentSelection as selection,
+		importsImages,
 		rootElement as element
 	};
 
@@ -1930,22 +1952,33 @@
 		repaintPlugin(null, blocks);
 	}
 
+	export function importImages(files: readonly File[], place: ImportPlace): ImportTicket {
+		return rootPaste.importImages(files, documentRead.pathOf(place.into), place.slot);
+	}
+
 	export function openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
-		anchor: DOMRect | { readonly x: number; readonly y: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number } | MarkAt,
 		pointer?: (inside: boolean) => void
 	): OpenRows {
-		if (asking.refuses('openRows')) return { isOpen: false, close() {} };
+		if (asking.refuses('openRows')) return UNOPENED_ROWS;
 		const group = selectionActions.over(action, { from: range.from, to: range.to });
-		if (!group) return { isOpen: false, close() {} };
-		// Just under a rect, clear of a mark drawn along its bottom edge.
-		const point =
-			'bottom' in anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: anchor.x, y: anchor.y };
+		if (!group) return UNOPENED_ROWS;
+		const point = rowsPoint('rects' in anchor ? anchor.anchor : anchor);
 		// Pinned to the block holding the range, so the rows follow it through a scroll.
 		const path = documentRead.pathAt(group.captured.range.from);
 		const block = (path && getBlockElByPath(path)) ?? editorEl ?? document.body;
-		return rootMenus.openGroup(group, point, block, pointer);
+		// Rows a resting pointer opened leave the caret its keys; anything else was asked for.
+		const hovered = 'rects' in anchor && anchor.handler === 'hover';
+		return rootMenus.openGroup(group, point, block, { takesKeys: !hovered, pointer });
+	}
+
+	// Just under a rect, clear of a mark drawn along its bottom edge.
+	function rowsPoint(anchor: DOMRect | { readonly x: number; readonly y: number }) {
+		return 'bottom' in anchor
+			? { x: anchor.left, y: anchor.bottom + 4 }
+			: { x: anchor.x, y: anchor.y };
 	}
 
 	/** The plugins the editor runs: the list as written, its plugin values with their definitions
@@ -2121,6 +2154,9 @@
 		get selection() {
 			return pluginSelection();
 		},
+		get importsImages() {
+			return importsImages;
+		},
 		get element() {
 			return rootElement;
 		},
@@ -2136,7 +2172,8 @@
 		openRows,
 		blockAt,
 		select,
-		repaint
+		repaint,
+		importImages
 	} satisfies EditorInstance);
 
 	/* -------------------------------------------------------------------------- */
@@ -2230,7 +2267,7 @@
 		slots={blockRefSlots}
 		parentPath={[]}
 		window={topWindowing.window}
-		reorderable={true}
+		reordersFrom={0}
 	/>
 	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
@@ -2249,6 +2286,7 @@
 			label={blockMenu.label}
 			onPick={blockMenu.pick}
 			onPointer={blockMenu.pointer}
+			takesKeys={blockMenu.takesKeys}
 			onClose={() => swapMenu(null)}
 			{menuPresence}
 		/>
@@ -2314,6 +2352,7 @@
 		<div
 			class="reorder-line"
 			style="left:{reorderLine.left}px;top:{reorderLine.top}px;width:{reorderLine.width}px"
+			style:height={reorderLine.height && `${reorderLine.height}px`}
 		></div>
 	{/if}
 	{#if dropCaret}

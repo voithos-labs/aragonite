@@ -287,6 +287,10 @@
 			return closedNow();
 		},
 		setClosed,
+		get drag() {
+			const slot = dragSlot();
+			return slot === null ? null : { slot };
+		},
 		leave(edge, x) {
 			if (!box || !target) return;
 			box.leave(edge, x === undefined ? null : editorXOf(target, x));
@@ -296,6 +300,7 @@
 
 	const read = () =>
 		services ? services.read.blockOf(node, myPath) : makeBlock(node, DETACHED_READING, null);
+	const dragSlot = () => (container && services?.dragSlot(myPath)) ?? null;
 	const NO_ANSWERS: readonly string[] = Object.freeze([]);
 
 	// ── Mount, update, destroy ────────────────────────────────────────────────
@@ -417,7 +422,7 @@
 		const mode = editorDoc.reading.mode();
 		return {
 			written: [node.raw, typed],
-			shown: [myPath.join(), mode, policies.theme(), focused(), closedNow()]
+			shown: [myPath.join(), mode, policies.theme(), focused(), closedNow(), dragSlot()]
 		};
 	}
 

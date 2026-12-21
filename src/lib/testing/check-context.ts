@@ -369,11 +369,17 @@ function standIn(
 		},
 		claims: () => false,
 		openMenu: asked('openMenu', () => false),
-		openRows: asked('openRows', () => ({ isOpen: false, close() {} })),
+		openRows: asked('openRows', () => ({ isOpen: false, close() {}, takeKeys() {} })),
 		edit: () => tracked(drafts.edit()),
 		blockAt: (at) => read.blockAt(at),
 		select: asked('select', async () => false),
-		repaint: () => {}
+		repaint: () => {},
+		// A checked editor has no host, so no image import: every file is declined.
+		importsImages: false,
+		importImages: (files) => ({
+			slot: () => null,
+			settled: Promise.resolve({ landed: [], declined: files.slice(), failed: [] })
+		})
 	};
 	return {
 		editor,

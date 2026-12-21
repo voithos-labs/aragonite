@@ -1,10 +1,21 @@
 /**
  * A `:::strip` container whose drawing lays its children side by side in a scroll-snap strip, one
- * at a time, under its title row. Its children all stay mounted (`windows: false`) and its height
- * is the type's own. Dev and e2e harness only.
+ * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
+ * its height is the type's own. Its `+` hands the pictures picked to the host's import, after the
+ * last child. A paste or a drop of pictures, or of blocks that aren't prose, lands as children, and
+ * a picture dragged over it tints the box. Its `:::stack` twin takes children the same way with them
+ * stacked, drawn by the editor. Dev and e2e harness only.
  */
 
-import { colonLines, container, definePlugin, type ContainerDrawContext } from '#lib/plugin.js';
+import {
+	colonLines,
+	container,
+	definePlugin,
+	type Block,
+	type ContainerDrawContext,
+	type Doc
+} from '#lib/plugin.js';
+import { isBlankText } from '#lib/plugin/grammar.js';
 
 type ColonData = { name: string };
 
@@ -24,17 +35,67 @@ export const stripPlugin = definePlugin({
 				sample: ':::strip T\n\none\n\ntwo\n\n:::\n',
 				insert: { none: 'a test block type' },
 				joins: false,
-				windows: false,
+				layout: 'strip',
+				reorders: true,
 				height: (_block, metrics) => metrics.lineHeight + STRIP_FRAME,
-				draw: (_block, ctx) => drawStrip(ctx)
+				takesChildren,
+				draw: (block, ctx) => drawStrip(block, ctx)
+			}),
+			container<ColonData>({
+				name: 'stack',
+				label: 'Stack',
+				lines: colonLines({ names: ['stack'], title: { label: 'Stack title' } }),
+				sample: ':::stack T\n\none\n\ntwo\n\n:::\n',
+				insert: { none: 'a test block type' },
+				joins: false,
+				takesChildren
 			})
 		]
 	})
 });
 
-function drawStrip(ctx: ContainerDrawContext) {
+const takesChildren = (pasted: Doc) =>
+	pasted.blocks.every((block) => !block.prose || isPicture(block));
+
+/** A line holding pictures and nothing else but spaces. */
+const isPicture = (block: Block) =>
+	block.pieces.some((piece) => piece.kind === 'image') &&
+	block.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));
+
+function drawStrip(block: Block, ctx: ContainerDrawContext) {
 	const dom = document.createElement('div');
 	dom.className = 'strip-box';
-	dom.append(ctx.children);
-	return { dom };
+	const add = document.createElement('button');
+	add.className = 'strip-add';
+	add.type = 'button';
+	add.contentEditable = 'false';
+	add.ariaLabel = 'Add pictures';
+	add.textContent = '+';
+	const pick = document.createElement('input');
+	pick.type = 'file';
+	pick.accept = 'image/*';
+	pick.multiple = true;
+	pick.hidden = true;
+	add.addEventListener('click', () => pick.click());
+	pick.addEventListener('change', () => {
+		const files = [...(pick.files ?? [])];
+		pick.value = '';
+		if (files.length) ctx.editor.importImages(files, { into: block, slot: block.children.length });
+	});
+	dom.append(add, pick, ctx.children);
+	// The cue is the slot a dragged picture would land at; the count shows a spec what redrew.
+	let updates = 0;
+	const cue = () => {
+		if (ctx.drag) dom.dataset.dragSlot = String(ctx.drag.slot);
+		else delete dom.dataset.dragSlot;
+	};
+	cue();
+	return {
+		dom,
+		update(next: Block) {
+			block = next;
+			dom.dataset.updates = String(++updates);
+			cue();
+		}
+	};
 }

@@ -22,7 +22,8 @@ the place declines the paste.
 - an image pasted over `one` in `alpha one two` while the person clicks into `alpha` and types `Q`:
   it replaces `one`
 - the block menu's Paste at the caret after `alpha `, while the host writes a paragraph above before
-  the clipboard answers `PASTED`: `PASTED` lands after `alpha `, under the new paragraph
+  the clipboard answers `PASTED`: `PASTED` lands after `alpha `, under the new paragraph (on macOS,
+  which selects the word under a right-click, `PASTED` replaces `beta`)
 - the block menu's Paste over `one` in `alpha one two`, while the host writes `XX` at the start:
   `XXalpha PASTED two`
 - Replace with clipboard on a rule focused whole, while the host writes a paragraph at the rule's
@@ -50,7 +51,9 @@ the place declines the paste.
   and no caret comes back
 - an image and the block menu's Paste waiting together at one caret, released in either order with
   nothing done: neither landing is the person's act, so the caret ends after the last to land;
-  with a letter typed between the two, it stays after the letter
+  with a letter typed between the two, it stays after the letter (on macOS the right-click that
+  opens the menu selects `beta`, so the Paste replaces it, and the image lands in front of
+  `PASTED` in either order)
 - a host's `insertMarkdown` from its own button, which holds focus, over a range across blocks:
   the caret lands after the insert, in the editor, as it does with no wait
 
@@ -105,3 +108,6 @@ the place declines the paste.
   draft.
 - A peer's `applyChanges` during the wait read as the person acting, so the caret stayed in front of
   the image. The caret rows wrote only through a host draft, whose sniff named drafts alone.
+- The menu's rows at a caret expected the right-click to keep the caret, which macOS does not: it
+  selects the word under the press. They merged on Linux runs alone; only the macOS nightly opens
+  a menu there.

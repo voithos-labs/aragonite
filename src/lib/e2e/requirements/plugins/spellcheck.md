@@ -45,8 +45,19 @@ user added gets one row there instead, "Remove from dictionary", where the host 
   word, press Escape, keep the pointer still past the rest, and no menu shows. Miss-analysis: the
   one Escape row checked the instant the menu closed, which an 800 ms rest always outlasted; the
   400 ms rest opened the card under it in Firefox on CI
-- the keyboard opens the rows from the caret, and Escape closes them: with
+- the keyboard opens the rows from the caret, its keys pick, and Escape closes them: with
   `decorations.activateAtCaret` bound to a chord, the chord in the word opens its suggestions
-  alone; Escape closes them, writing nothing
+  alone; Escape closes them, writing nothing; the chord again, then ArrowDown and Enter, writes
+  the second suggestion
+- the chord over a card the pointer opened hands that card the keys: rest in the word until the
+  card shows, press the chord, then ArrowDown and Enter: the second suggestion, from the same card
+- a card the pointer opened leaves the caret's keys to the caret: click in `tset` and rest until
+  the card shows; Enter breaks the line where the click left the caret, ArrowDown moves the caret
+  to the next line with the bytes unchanged, and ArrowDown then Enter breaks that line, leaving the
+  word as it was. Miss-analysis: no row pressed a key while a card the pointer opened showed: every
+  key row opened its menu by right-click or the chord, and the header row that met it never
+  checked its arrow run landed
+- Escape closes a card the pointer opened and goes no further: the bytes and the caret stay, and
+  neither the editor's root nor the document hears the key
 - the word being typed stays plain until the caret leaves it: the space after the word brings its
   wave

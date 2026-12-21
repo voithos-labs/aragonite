@@ -36,7 +36,7 @@ export const CATALOG: Readonly<Record<string, readonly [string, Load]>> = {
 	'clojure-repl': ['', () => import('highlight.js/lib/languages/clojure-repl')],
 	cmake: ['cmake.in', () => import('highlight.js/lib/languages/cmake')],
 	coffeescript: ['coffee cson iced', () => import('highlight.js/lib/languages/coffeescript')],
-	coq: ['', () => import('highlight.js/lib/languages/coq')],
+	coq: ['rocq', () => import('highlight.js/lib/languages/coq')],
 	cos: ['cls', () => import('highlight.js/lib/languages/cos')],
 	cpp: ['cc c++ h++ hpp hh hxx cxx', () => import('highlight.js/lib/languages/cpp')],
 	crmsh: ['crm pcmk', () => import('highlight.js/lib/languages/crmsh')],
@@ -134,6 +134,7 @@ export const CATALOG: Readonly<Record<string, readonly [string, Load]>> = {
 		() => import('highlight.js/lib/languages/objectivec')
 	],
 	ocaml: ['ml', () => import('highlight.js/lib/languages/ocaml')],
+	odin: ['odinlang', () => import('highlight.js/lib/languages/odin')],
 	openscad: ['scad', () => import('highlight.js/lib/languages/openscad')],
 	oxygene: ['', () => import('highlight.js/lib/languages/oxygene')],
 	parser3: ['', () => import('highlight.js/lib/languages/parser3')],

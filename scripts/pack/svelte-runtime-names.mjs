@@ -2,6 +2,7 @@
 // `runtime/svelte` subpaths export, so a separately built plugin finds its runtime in the editor's
 // one embedded copy of Svelte. The names are read off the compiler's output for those sources.
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { VERSION, compile, compileModule } from 'svelte/compiler';
 import { parseAst, transformWithOxc } from 'vite';
@@ -13,11 +14,17 @@ export const PREBUILT_COMPILER_OPTIONS = /** @type {const} */ ({
 	discloseVersion: false
 });
 
-/** The Svelte modules a prebuilt plugin may import, each with the core subpath that stands in for it. */
+/** The Svelte modules a prebuilt plugin may import, each with the core subpath that stands in for it.
+ *  A module that names no subpath of its own is imported for its side effect by the one it shares. */
 export const RUNTIME_SUBPATHS = /** @type {const} */ ({
 	svelte: '@voithos-labs/aragonite/runtime/svelte',
-	'svelte/internal/client': '@voithos-labs/aragonite/runtime/svelte/internal/client'
+	'svelte/internal/client': '@voithos-labs/aragonite/runtime/svelte/internal/client',
+	'svelte/internal/init-operations': '@voithos-labs/aragonite/runtime/svelte/internal/client'
 });
+
+const ownSubpath = (/** @type {string} */ module) =>
+	RUNTIME_SUBPATHS[/** @type {keyof typeof RUNTIME_SUBPATHS} */ (module)] ===
+	`@voithos-labs/aragonite/runtime/${module}`;
 
 /**
  * Every runtime name the `.svelte`, `.svelte.ts` and `.ts` files under `dirs` import once compiled,
@@ -26,7 +33,9 @@ export const RUNTIME_SUBPATHS = /** @type {const} */ ({
  * @returns {Promise<{ names: Record<keyof typeof RUNTIME_SUBPATHS, Set<string>>, unsupported: Set<string> }>}
  */
 export async function runtimeNamesUsedBy(dirs) {
-	const names = { svelte: new Set(), 'svelte/internal/client': new Set() };
+	const names = /** @type {Record<keyof typeof RUNTIME_SUBPATHS, Set<string>>} */ (
+		Object.fromEntries(Object.keys(RUNTIME_SUBPATHS).map((module) => [module, new Set()]))
+	);
 	const unsupported = new Set();
 	for (const file of dirs.flatMap(sourceFiles)) {
 		for (const { source, imported } of svelteImports(await compiled(file))) {
@@ -47,10 +56,9 @@ export const SVELTE_VERSION = VERSION;
  * @returns {import('vite').Plugin}
  */
 export function runtimeEntriesExportWhatPluginsUse(pluginDirs) {
-	const sources = Object.keys(RUNTIME_SUBPATHS).map((module) => [
-		`src/lib/runtime/${module}.ts`,
-		module
-	]);
+	const sources = Object.keys(RUNTIME_SUBPATHS)
+		.filter(ownSubpath)
+		.map((module) => [`src/lib/runtime/${module}.ts`, module]);
 	/** @type {ReturnType<typeof runtimeNamesUsedBy> | undefined} */
 	let used;
 	return {
@@ -70,7 +78,39 @@ export function runtimeEntriesExportWhatPluginsUse(pluginDirs) {
 			const list = [...names[/** @type {keyof typeof names} */ (module)]].sort().join(', ');
 			const version =
 				module === 'svelte' ? `export const SVELTE_VERSION = ${JSON.stringify(VERSION)};\n` : '';
-			return `export { ${list} } from '${module}';\n${version}`;
+			const shared = Object.entries(RUNTIME_SUBPATHS)
+				.filter(([other, subpath]) => !ownSubpath(other) && subpath === RUNTIME_SUBPATHS[module])
+				.map(([other]) => `import '${other}';\n`)
+				.join('');
+			return `${shared}export { ${list} } from '${module}';\n${version}`;
+		}
+	};
+}
+
+/** Svelte's DOM setup, which each compiled component imports for its side effect. */
+const DOM_SETUP = 'svelte/internal/init-operations';
+const DOM_SETUP_ID = '\0aragonite-dom-setup';
+const SVELTE_OPERATIONS = path.join(
+	path.dirname(createRequire(import.meta.url).resolve('svelte/package.json')),
+	'src/internal/client/dom/operations.js'
+);
+
+/**
+ * Runs Svelte's DOM setup only where a DOM exists, the choice Svelte's `browser` and `default`
+ * conditions make, since the prebuilt is one build that browsers and Node both import.
+ * @returns {import('vite').Plugin}
+ */
+export function domSetupOnlyWithADom() {
+	return {
+		name: 'dom-setup-only-with-a-dom',
+		enforce: 'pre',
+		resolveId: (id) => (id === DOM_SETUP ? DOM_SETUP_ID : null),
+		load(id) {
+			if (id !== DOM_SETUP_ID) return null;
+			return (
+				`import { init_operations } from ${JSON.stringify(SVELTE_OPERATIONS)};\n` +
+				"if (typeof document !== 'undefined') init_operations();\n"
+			);
 		}
 	};
 }
