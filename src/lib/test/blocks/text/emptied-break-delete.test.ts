@@ -103,8 +103,8 @@ describe('live mode, a marked letter alone on the line under a break', () => {
 		if (!(await pressKey(el, { key: 'Backspace' })).defaultPrevented) await nativeBackspace(el);
 
 		expect(editor.source()).toBe('abc def\n');
-		// The unwrapped mark is pending too, so the next letter takes it back.
+		// The line stays open, so the letter writes the break back, plain since nothing pends.
 		await insertBy('hardware key', el, 'y');
-		expect(editor.source()).toBe('abc def\\\n*y*\n');
+		expect(editor.source()).toBe('abc def\\\ny\n');
 	});
 });

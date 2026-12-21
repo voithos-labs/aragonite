@@ -16,6 +16,7 @@ import {
 import { svelteBlock } from '#lib/components/drawn-block/svelte-block.svelte.js';
 import { check, isCheckFailure, type CheckReport, type Excuses } from '#lib/testing/check.js';
 import ShutControls from '#lib/test/plugins/fixtures/ShutControls.svelte';
+import BoundControls from '#lib/test/plugins/fixtures/BoundControls.svelte';
 import { mermaid } from '#packages/mermaid/src/index.js';
 
 async function reportOf(run: Promise<CheckReport>): Promise<CheckReport> {
@@ -94,6 +95,12 @@ describe('drawnCommand', () => {
 		);
 		expect(rowOf(report, 'opens/open')?.status).toBe('passed');
 		expect(opened).toBe(1);
+	});
+
+	// Miss: no fixture's control read an element its component binds, which lands after `draw` returns.
+	it('passes a command whose control reads an element its component binds', async () => {
+		const bound = boxes('bound', svelteBlock(BoundControls));
+		expect(rowOf(await reportOf(check(bound)), 'bound/open')?.status).toBe('passed');
 	});
 
 	it('fails a command whose promise rejects', async () => {

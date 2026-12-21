@@ -312,7 +312,6 @@
 				: undefined;
 		},
 		isReading: () => readOnly,
-		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
 
