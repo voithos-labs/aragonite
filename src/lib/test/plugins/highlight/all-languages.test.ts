@@ -5,6 +5,8 @@ import HighlightJS from 'highlight.js/lib/core';
 import { allLanguages } from '#packages/highlight/src/renderer/all-languages.js';
 import { defaultResolver } from '#packages/highlight/src/renderer/resolver.js';
 import { listLanguages } from '#packages/highlight/src/renderer.js';
+import { CATALOG } from '#packages/highlight/src/renderer/catalog.js';
+import { DEFAULT_LANGUAGES } from '#packages/highlight/src/renderer/default-languages.js';
 
 const spellingsOf = (languages: readonly { name: string; aliases?: readonly string[] }[]) =>
 	languages.flatMap((language) => [language.name, ...(language.aliases ?? [])]);
@@ -16,7 +18,10 @@ describe('allLanguages', () => {
 	}));
 
 	it('holds every other grammar highlight.js ships, each loading its own', async () => {
-		expect(entries.length).toBe(169);
+		const bundled = new Set(DEFAULT_LANGUAGES.map((language) => language.file ?? language.name));
+		const others = Object.keys(CATALOG).filter((file) => !bundled.has(file));
+		expect(entries.length).toBe(others.length);
+		expect(entries.length).toBeGreaterThan(150);
 		const nix = allLanguages.nix;
 		if (typeof nix === 'function') throw new Error('nix is a loader');
 		const grammar = (await nix.load()) as { default: (api: unknown) => { name: string } };
