@@ -400,6 +400,24 @@
 		border-radius: var(--md-image-radius);
 		background: var(--color-bg-secondary);
 	}
+	/* The strip clips the editor's left margin, so a slide's grip stands in the frame's top-left
+	   corner, on the page colour so it reads over a picture. */
+	.carousel[data-layout='strip']
+		:global(.block-list > .block-host:not(:first-child) > .block-drag-handle) {
+		left: 6px;
+		top: 6px;
+		bottom: auto;
+		height: 1.5rem;
+		width: 1.5rem;
+		z-index: 1;
+		border-radius: var(--radius-ui, 3px);
+		background: var(--color-bg);
+	}
+	.carousel[data-layout='strip']
+		:global(.block-list > .block-host:not(:first-child) > .block-drag-handle .grip) {
+		top: 50% !important;
+		justify-content: center;
+	}
 	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. */
 	.carousel[data-layout='strip'] :global(.block-list > .block-host > [data-picture-line]) {
 		text-align: center;
@@ -706,11 +724,10 @@
 		padding: 2px 0;
 		color: var(--md-placeholder-color);
 	}
+	/* Pulled up over the blank slide's one line, so a hint that wraps on a phone pushes the page
+	   down rather than running over the title. */
 	.carousel-empty.over {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
+		margin-top: calc(-1lh - 4px);
 		pointer-events: none;
 	}
 	.carousel.dragging .carousel-empty::after {

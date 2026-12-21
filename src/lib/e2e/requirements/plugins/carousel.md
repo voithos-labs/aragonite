@@ -30,6 +30,14 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 
 - A picture clicked: Finn's picture UI shows and the arrows stay hidden, even with the pointer over the frame
 - On a phone (touch, no hover): no arrows; a tapped dot still steps
+- On a phone column the empty hint wraps to two lines under the title and the box grows to hold it
+
+## Reordering slides
+
+- Alt+ArrowDown in the first slide trades it with the second; Alt+ArrowUp in the second trades it back. One undo puts each back
+- Alt+ArrowUp in the first slide, or Alt+ArrowDown in the last, moves the whole carousel past its neighbour; so does Alt+ArrowDown on the title line
+- The moved slide stays shown, with the caret in it
+- The pointer over a slide: its grip stands in the frame's top-left corner, where a pointer can take it (the strip clips the editor's left margin)
 
 ## Each mode
 
@@ -41,4 +49,6 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The caption kept a minimum height, not a height, so an empty caption drew 4px shorter than one with an alt and the page under it moved on a step; the row comparing the note's top before and after a step caught it before it shipped
 - The rule hiding the arrows over a selected picture was outweighed by the hover rule's selector, so they showed over Finn's resize pill; the first row read the arrows mid-fade and passed for the wrong reason, and only reading them with fades off, beside a control that shows them, went red
 - The print rule was outweighed by the strip's own, so paper got one picture; the row reading every slide's box under print media caught it
+- The empty hint was laid over the blank slide from the box's foot, so on a phone its second line ran up over the title; every empty row ran at the 900 px column
+- A slide's grip stood in the editor's left margin, which the strip clips, so no pointer could reach it; no row hovered a slide
 - A second press of the next arrow during a step stepped from the slide the strip was leaving, since the step's own scroll was read back as a swipe; every step row pressed once and waited
