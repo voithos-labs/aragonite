@@ -36,16 +36,19 @@ function resolve(name, value) {
 
 /** @param {{ doc: { text: string, blocks: unknown[] } }} editor */
 export function attach(editor) {
-	host.text = editor.doc.text;
-	host.blocks = host.base = editor.doc.blocks.length;
-	/** @type {any} */ (window).__host.editor = editor;
-	return /** @type {any} */ (editor).on(
-		'edit',
-		(/** @type {{ doc: { text: string, blocks: unknown[] } }} */ { doc }) => {
-			host.text = doc.text;
-			host.blocks = doc.blocks.length;
-		}
-	);
+	// Untracked, so the effect that attaches never re-runs on an edit and moves the base.
+	return untrack(() => {
+		host.text = editor.doc.text;
+		host.blocks = host.base = editor.doc.blocks.length;
+		/** @type {any} */ (window).__host.editor = editor;
+		return /** @type {any} */ (editor).on(
+			'edit',
+			(/** @type {{ doc: { text: string, blocks: unknown[] } }} */ { doc }) => {
+				host.text = doc.text;
+				host.blocks = doc.blocks.length;
+			}
+		);
+	});
 }
 
 if (typeof window !== 'undefined')

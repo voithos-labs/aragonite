@@ -111,8 +111,18 @@ async function snapshot(page: Page) {
 }
 
 /** One probe row: load, then every gesture, with `hover` between keys and `hold` across them. */
-async function row(page: Page, name: string, opts: { hold?: boolean; hover?: boolean }) {
-	const consoleLines: { type: string; name: string | null; text: string }[] = [];
+type Result = {
+	steps: Record<string, unknown>[];
+	consoleLines: { type: string; name: string | null; text: string }[];
+	threw?: string;
+};
+
+async function row(
+	page: Page,
+	name: string,
+	opts: { hold?: boolean; hover?: boolean },
+	{ steps, consoleLines }: Result
+) {
 	page.on('console', (m) => {
 		if (m.type() !== 'warning' && m.type() !== 'error') return;
 		const text = m.text();
@@ -129,9 +139,8 @@ async function row(page: Page, name: string, opts: { hold?: boolean; hover?: boo
 	await page.evaluate(() =>
 		(window as any).__host.editor.on('edit', () => (window as any).__hops.mark('edit'))
 	);
-	const steps: Record<string, unknown>[] = [];
 	steps.push({ step: 'load', ...(await snapshot(page)) });
-	if (name === 'load') return { steps, consoleLines };
+	if (name === 'load') return;
 
 	if (opts.hold) {
 		await page.evaluate(() => {
@@ -214,7 +223,6 @@ async function row(page: Page, name: string, opts: { hold?: boolean; hover?: boo
 		await settle(page);
 		steps.push({ step: 'resolved', ...(await snapshot(page)) });
 	}
-	return { steps, consoleLines };
 }
 
 function lateWrite(marks: Mark[]): boolean {
@@ -239,7 +247,14 @@ const ROWS = [
 for (const { name, opts } of ROWS) {
 	test(`probe row ${name}`, async ({ page }) => {
 		test.setTimeout(120_000);
-		const result = await row(page, name, opts);
+		const result: Result = { steps: [], consoleLines: [] };
+		try {
+			await row(page, name, opts, result);
+		} catch (error) {
+			result.threw = String(error).slice(0, 400);
+			const shown = await page.evaluate(() => document.body.innerText.slice(0, 300));
+			result.steps.push({ step: 'threw', shown });
+		}
 		appendFileSync(OUT!, JSON.stringify({ cell: CELL, row: name, ...result }) + '\n');
 	});
 }

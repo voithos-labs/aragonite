@@ -1,6 +1,5 @@
 <script>
 	// Default mode has no `await` in a derived, so the page's value settles from an effect instead.
-	import { onMount } from 'svelte';
 	import { Editor } from '@voithos-labs/aragonite/svelte';
 	import { footnotes } from '@voithos-labs/aragonite-footnotes';
 	import '@voithos-labs/aragonite/styles/editor-theme.css';
@@ -16,7 +15,8 @@
 	});
 	/** @type {any} */
 	let editor = $state();
-	onMount(() => attach(editor));
+	// An effect, not onMount: in async mode on Svelte 5.57 the page mounts before `bind:this` is set.
+	$effect(() => (editor ? attach(editor) : undefined));
 </script>
 
 <p data-testid="page-await">{pageValue}</p>
