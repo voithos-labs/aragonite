@@ -1777,7 +1777,6 @@
 		root: () => editorEl,
 		searchBarEnabled: () => searchBar,
 		searchOpen: () => searchState.isOpen,
-		menusOpen: () => menuPresence.isOpen,
 		menusTakeKeys: () => menuPresence.takesKeys,
 		menuTakesEscape: () => menuPresence.takesEscape,
 		inlineMenu,

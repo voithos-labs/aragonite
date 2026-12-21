@@ -78,6 +78,29 @@ describe('menu presence', () => {
 	);
 });
 
+describe("whether an open menu takes the caret's keys", () => {
+	it('a counted menu does unless it says otherwise, read live; an uncounted popover never does', () => {
+		const presence = presenceIn(false);
+		const seen = [presence.takesKeys];
+
+		let asked = false;
+		const card = mountMenu(presence, { takesKeys: () => asked });
+		seen.push(presence.takesKeys);
+		asked = true;
+		seen.push(presence.takesKeys);
+		card.unmount();
+
+		const el = document.body.appendChild(document.createElement('div'));
+		const detach = presence.trackUncounted(() => true)(el) as () => void;
+		seen.push(presence.takesKeys);
+		const menu = mountMenu(presence);
+		seen.push(presence.takesKeys);
+		menu.unmount();
+		detach();
+		expect(seen).toEqual([false, false, true, false, true]);
+	});
+});
+
 // Miss-analysis: each menu checked reading mode at its own open, and nothing caught one that forgot.
 describe('a menu opened in reading mode', () => {
 	it('closes at once and warns when its rows write', () => {

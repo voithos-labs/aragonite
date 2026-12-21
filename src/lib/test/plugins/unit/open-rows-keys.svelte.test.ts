@@ -2,7 +2,7 @@
 // Miss-analysis: every `openRows` row opened at a plain point and pressed no key, so the rows a
 // resting pointer opened took Enter from the caret and wrote a suggestion over the word.
 import { definePlugin } from '#lib/plugin.js';
-import type { MarkAt } from '#lib/plugin.js';
+import type { Block, MarkAt, Paint } from '#lib/plugin.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ActionRow, SelectionAction } from '#lib/schema/selection-action.js';
 import {
@@ -32,15 +32,24 @@ function twoRows(picked: string[], rows?: () => Promise<readonly ActionRow[]>): 
 	return { label: 'Word', rows: rows ?? (() => rowsNoting(picked)) };
 }
 
-async function mountWith(action: SelectionAction) {
+async function mountWith(action: SelectionAction, paint?: (block: Block) => Paint[]) {
 	const plugin = definePlugin({
 		name: 'acts',
 		version: '1.0.0',
 		editor: '*',
-		contributes: () => ({ selectionActions: [action] })
+		contributes: () => ({ selectionActions: [action], ...(paint && { paint }) })
 	});
 	return mountSettled({ source: 'abc def ghi\n', plugins: [plugin] });
 }
+
+/** A text field drawn in the paragraph: a field of the editor's own that no card holds. */
+const fieldInProse = (block: Block): Paint[] => [
+	{
+		type: 'widget',
+		at: block.from,
+		view: (target) => (target.append(document.createElement('input')), {})
+	}
+];
 
 /** A keydown from the page, where the menu reads its keys; the event, to read what took it. */
 function press(key: string): KeyboardEvent {
@@ -104,18 +113,27 @@ describe('the keys of rows openRows opens', () => {
 		}
 	);
 
-	it('editor.claims reads the same: an Enter at a focused control is taken only by rows that take keys', async () => {
-		const action = twoRows([]);
-		const m = await mountWith(action);
-		m.target.querySelector<HTMLElement>('.editor-tail-row')!.focus();
-		const claimsEnter = () => m.instance.claims(new KeyboardEvent('keydown', { key: 'Enter' }));
-		expect(claimsEnter()).toBe(false);
+	it.each([
+		{ at: 'a control', focused: '.editor-tail-row', paint: undefined },
+		{ at: 'a field', focused: '.block-host input', paint: fieldInProse }
+	])(
+		'editor.claims reads the same: an Enter at $at is taken only by rows that take keys',
+		async ({ focused, paint }) => {
+			const action = twoRows([]);
+			const m = await mountWith(action, paint);
+			m.target.querySelector<HTMLElement>(focused)!.focus();
+			expect(m.instance.__test.getKeyFocus(new KeyboardEvent('keydown')).at).toBe(
+				focused.endsWith('input') ? 'field' : 'control'
+			);
+			const claimsEnter = () => m.instance.claims(new KeyboardEvent('keydown', { key: 'Enter' }));
+			expect(claimsEnter()).toBe(false);
 
-		const open = m.instance.openRows(action, RANGE, atOf('hover'));
-		await m.settle();
-		expect(claimsEnter()).toBe(false);
-		open.takeKeys();
-		await m.settle();
-		expect(claimsEnter()).toBe(true);
-	});
+			const open = m.instance.openRows(action, RANGE, atOf('hover'));
+			await m.settle();
+			expect(claimsEnter()).toBe(false);
+			open.takeKeys();
+			await m.settle();
+			expect(claimsEnter()).toBe(true);
+		}
+	);
 });
