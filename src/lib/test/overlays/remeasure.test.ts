@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BlockComponent } from '#lib/block-component.js';
 import { wireOverlayRemeasure } from '#lib/components/overlays/remeasure.js';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 
 let resizeCallback: ResizeObserverCallback | null = null;
 
@@ -71,12 +71,12 @@ describe('wireOverlayRemeasure', () => {
 		expect(measure).toHaveBeenCalledTimes(1);
 	});
 
-	it('measures after the next tick without the editor to queue on', async () => {
+	it('measures after the next render without the editor to queue on', async () => {
 		const measure = vi.fn();
 		wireOverlayRemeasure({ ...mountParts(), blockRef: undefined, measure });
 
 		expect(measure).not.toHaveBeenCalled();
-		await tick();
+		await rendered();
 		expect(measure).toHaveBeenCalledTimes(1);
 	});
 
@@ -118,7 +118,7 @@ describe('wireOverlayRemeasure', () => {
 		drain();
 
 		textMoves.movedWithin(parts.el);
-		await tick();
+		await rendered();
 
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
@@ -131,7 +131,7 @@ describe('wireOverlayRemeasure', () => {
 		drain();
 		parts.editorRoot.dispatchEvent(new Event('scroll'));
 		textMoves.movedEverywhere();
-		await tick();
+		await rendered();
 
 		expect(measure).not.toHaveBeenCalled();
 		expect(resizeCallback).toBeNull();

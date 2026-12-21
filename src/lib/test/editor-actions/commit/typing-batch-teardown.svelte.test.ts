@@ -2,7 +2,8 @@
 // Typing's `edit` fires at the keystroke, so an editor that unmounts mid-batch has nothing left to
 // report: its pause timer must fire nothing and schedule nothing for the document it tore down.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -46,17 +47,17 @@ describe('an editor unmounted inside the typing pause', () => {
 		vi.useFakeTimers();
 
 		typeInFirstBlock(target, 'alpha!');
-		await tick();
+		await rendered();
 		const providedBeforeTeardown = provided.length;
 		expect(provided, 'the paint was never asked about the typing').toContain('alpha!\n');
 
 		void destroyMountedEditors();
 		flushSync();
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		vi.advanceTimersByTime(UNDO_DEBOUNCE_MS + 50);
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 
 		expect(inputs).toHaveLength(1);
 		expect(provided).toHaveLength(providedBeforeTeardown);
@@ -67,7 +68,7 @@ describe('an editor unmounted inside the typing pause', () => {
 		vi.useFakeTimers();
 
 		typeInFirstBlock(target, 'alpha!');
-		await tick();
+		await rendered();
 
 		expect(inputs).toHaveLength(1);
 

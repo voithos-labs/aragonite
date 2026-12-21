@@ -2,7 +2,7 @@
 // An `inline()` widget in a mounted editor: what its drawing gets and when it's told again, the
 // follow the editor runs on the host's click, `key`'s props, a class, and two editors on one page.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	blockHostAt,
 	destroyMountedEditors,
@@ -159,7 +159,7 @@ describe('an inline() widget in a mounted editor', () => {
 		const unlisted = mountEditor({ source: SOURCE, plugins: [] });
 		await listed.settle();
 		await unlisted.settle();
-		await tick();
+		await rendered();
 		expect(blockHostAt(listed, [1]).querySelector('[data-inline-widget]')).not.toBeNull();
 		expect(blockHostAt(unlisted, [1]).querySelector('[data-inline-widget]')).toBeNull();
 	});

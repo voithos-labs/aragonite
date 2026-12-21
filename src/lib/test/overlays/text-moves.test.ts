@@ -2,7 +2,7 @@
 // Miss-analysis: overlays re-measured only on scroll and resize, and no test moved text inside a
 // block whose box stayed the same size.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 
 afterEach(() => {
@@ -34,12 +34,12 @@ function blocks() {
 }
 
 describe('createTextMoves', () => {
-	it('measures the block holding the moved text and the containers around it, a tick later', async () => {
+	it('measures the block holding the moved text and the containers around it, a render later', async () => {
 		const b = blocks();
 
 		b.moves.movedWithin(b.text);
 		expect(b.measures.inner).not.toHaveBeenCalled();
-		await tick();
+		await rendered();
 
 		expect(b.measures.inner).toHaveBeenCalledTimes(1);
 		expect(b.measures.quote).toHaveBeenCalledTimes(1);
@@ -50,31 +50,31 @@ describe('createTextMoves', () => {
 		const b = blocks();
 
 		b.moves.movedWithin(b.quote);
-		await tick();
+		await rendered();
 
 		expect(b.measures.quote).toHaveBeenCalledTimes(1);
 		expect(b.measures.inner).toHaveBeenCalledTimes(1);
 		expect(b.measures.other).not.toHaveBeenCalled();
 	});
 
-	it('measures once per block however many moves land before the tick', async () => {
+	it('measures once per block however many moves land before the render', async () => {
 		const b = blocks();
 
 		b.moves.movedWithin(b.text);
 		b.moves.movedWithin(b.inner);
 		b.moves.movedEverywhere();
-		await tick();
+		await rendered();
 
 		expect(b.measures.inner).toHaveBeenCalledTimes(1);
 		expect(b.measures.other).toHaveBeenCalledTimes(1);
 	});
 
-	it('skips an overlay disposed before the tick', async () => {
+	it('skips an overlay disposed before the render', async () => {
 		const b = blocks();
 
 		b.moves.movedEverywhere();
 		b.disposers.other();
-		await tick();
+		await rendered();
 
 		expect(b.measures.other).not.toHaveBeenCalled();
 		expect(b.measures.inner).toHaveBeenCalledTimes(1);
@@ -87,12 +87,12 @@ describe('createTextMoves', () => {
 		b.other.append(img);
 
 		img.dispatchEvent(new Event('load'));
-		await tick();
+		await rendered();
 		img.dispatchEvent(new Event('error'));
-		await tick();
+		await rendered();
 		stop();
 		img.dispatchEvent(new Event('load'));
-		await tick();
+		await rendered();
 
 		expect(b.measures.other).toHaveBeenCalledTimes(2);
 		expect(b.measures.inner).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe('createTextMoves', () => {
 		const stop = b.moves.install(document.body);
 
 		fonts.dispatchEvent(new Event('loadingdone'));
-		await tick();
+		await rendered();
 		stop();
 		delete (document as { fonts?: unknown }).fonts;
 

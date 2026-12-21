@@ -24,12 +24,6 @@ function committedCalls(cell: MountedCell): unknown[][] {
 	return vi.mocked(cell.blockEdit.updateBlockContent).mock.calls.map((call) => call.slice(0, 6));
 }
 
-// The cut from `createClipboardHandlers` awaits before committing, so the commit lands several
-// microtasks after dispatch.
-async function settleCommit(cell: MountedCell): Promise<void> {
-	await settleEditor(() => committedCalls(cell).length > 0);
-}
-
 function dispatchCut(el: HTMLElement): Map<string, string> {
 	const store = new Map<string, string>();
 	const e = new Event('cut', { bubbles: true, cancelable: true });
@@ -56,7 +50,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		mounted.instance.setSelection(4, 11);
 
 		const clipboard = dispatchCut(mounted.el);
-		await settleCommit(mounted);
+		await settleEditor();
 
 		// The clipboard carries what the cut took, so a paste gives it back.
 		expect(clipboard.get('text/plain')).toBe('**ld** *i*');
@@ -69,7 +63,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		mounted.el.focus();
 
 		await mounted.ref().applyMenuClipboard!('cut', { start: 4, end: 11 });
-		await settleCommit(mounted);
+		await settleEditor();
 
 		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'authored', 'join-typing', 4, 4]]);
 	});
@@ -80,7 +74,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		mounted.instance.setSelection(4, 11);
 
 		const e = dispatchBeforeInput(mounted.el, 'insertText', 'X');
-		await settleCommit(mounted);
+		await settleEditor();
 
 		expect(e.defaultPrevented).toBe(true);
 		expect(committedCalls(mounted)).toEqual([[0, '**boX***t*', 'authored', 'join-typing', 4, 5]]);
@@ -92,7 +86,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		mounted.instance.setSelection(4, 11);
 
 		const e = dispatchBeforeInput(mounted.el, 'deleteContentBackward');
-		await settleCommit(mounted);
+		await settleEditor();
 
 		expect(e.defaultPrevented).toBe(true);
 		expect(committedCalls(mounted)).toEqual([[0, '**bo***t*', 'authored', 'join-typing', 4, 4]]);
@@ -108,7 +102,7 @@ describe('live mode: every cell cut crosses the join', () => {
 			mounted.instance.setSelection(5, 10);
 
 			const e = dispatchBeforeInput(mounted.el, 'deleteContentBackward');
-			await settleCommit(mounted);
+			await settleEditor();
 
 			expect(e.defaultPrevented).toBe(true);
 			expect(committedCalls(mounted)).toEqual([
@@ -123,7 +117,7 @@ describe('live mode: every cell cut crosses the join', () => {
 		mounted.instance.setSelection(9, 16);
 
 		dispatchCut(mounted.el);
-		await settleCommit(mounted);
+		await settleEditor();
 
 		expect(committedCalls(mounted)).toEqual([
 			[0, 'a\\|b **bo***t*', 'authored', 'join-typing', 9, 9]
@@ -138,7 +132,7 @@ describe('source mode: the same cuts stay byte-literal', () => {
 		mounted.instance.setSelection(4, 11);
 
 		dispatchCut(mounted.el);
-		await settleCommit(mounted);
+		await settleEditor();
 
 		expect(committedCalls(mounted)).toEqual([[0, '**bot*', 'authored', 'join-typing', 4, 4]]);
 	});

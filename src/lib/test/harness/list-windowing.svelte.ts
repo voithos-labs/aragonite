@@ -3,7 +3,8 @@
  * scroll owner writing it, a list element, an `$effect.root`, and the wiring every child list
  * takes. A suite passes only the fixture and the one option it tunes.
  */
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	createListWindowing,
 	type ListWindowing,
@@ -212,7 +213,7 @@ export function focusFollowing(ids: readonly string[], id: string) {
 	const stop = $effect.root(() => {
 		$effect(() => {
 			const next = ids.indexOf(id);
-			void tick().then(() => (at = next));
+			void rendered().then(() => (at = next));
 		});
 	});
 	return { getFocusPath: () => (at === -1 ? null : [at]), stop };

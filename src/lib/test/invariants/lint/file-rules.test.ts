@@ -445,23 +445,6 @@ function withoutStyles(file: SourceFile): string {
 		: file.code;
 }
 
-const SVELTE_WAITS = String.raw`\b(?:tick|settled|flushSync)\b`;
-const NAMED_SVELTE_WAIT = new RegExp(
-	String.raw`(?:import|export)\s*\{[^}]*${SVELTE_WAITS}[^}]*\}\s*from\s*['"]svelte['"]`
-);
-
-// Svelte's own, named or through a namespace; React's `flushSync` flushes only React's roots.
-function importsSvelteWait(file: SourceFile): boolean {
-	if (NAMED_SVELTE_WAIT.test(file.code)) return true;
-	const namespace = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/.exec(file.code);
-	return (
-		!!namespace && new RegExp(String.raw`\b${namespace[1]}\s*\.\s*${SVELTE_WAITS}`).test(file.code)
-	);
-}
-
-const AWAITS_SVELTE_TICK =
-	'a file the owner keeps untouched for now: its one `tick` import becomes `rendered` in its own change';
-
 const RULES: FileRule[] = [
 	{
 		id: 'G4.4 no timing hacks for sequencing',
@@ -477,11 +460,11 @@ const RULES: FileRule[] = [
 			'src/lib/selection/pointer-session.ts':
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
 			'src/lib/editor-actions/commit/text-batch.ts':
-				'setTimeout wall-clock undo debounce, a pause detection tick() cannot express',
+				'setTimeout wall-clock undo debounce, a pause detection rendered() cannot express',
 			'packages/spellcheck/src/hover.ts':
-				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which tick() cannot time",
+				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which rendered() cannot time",
 			'packages/highlight-occurrences/src/highlight-occurrences-plugin.ts':
-				'setTimeout typing pause before the occurrence marks return, a pause detection tick() cannot express',
+				'setTimeout typing pause before the occurrence marks return, a pause detection rendered() cannot express',
 			'src/lib/search/regex-executor.ts':
 				'setTimeout regex-scan cancellation deadline: nothing waits on the timer, and no main-thread budget can interrupt one RegExp.exec',
 			'src/lib/testing/check-context.ts':
@@ -490,7 +473,7 @@ const RULES: FileRule[] = [
 				"setTimeout turn after a plugin's call under `check`, so a write or a report the call left running lands on its own row: it orders no editor step"
 		},
 		reason:
-			'`await tick()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
+			'`await rendered()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
 		hits: [
 			'setTimeout(() => x, 0)',
 			'setInterval(() => x, 0)',
@@ -499,35 +482,6 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'clearTimeout(id);\ncancelAnimationFrame(raf);\nlet t: ReturnType<typeof setTimeout> | null = null;'
-		]
-	},
-	{
-		id: 'G4.4 the one wait is rendered(): no tick, settled or flushSync from svelte',
-		// The bundled plugins can't import the editor's wait until the plugin entry exports it.
-		population: notUnder('packages/'),
-		matches: importsSvelteWait,
-		allowed: {
-			[SOURCE.rendered]:
-				"the one home of a flush: it runs from the wait's own microtask, never on an update's stack",
-			'src/lib/components/blocks/editable/editable-surface.ts': AWAITS_SVELTE_TICK,
-			'src/lib/browser/clipboard.ts': AWAITS_SVELTE_TICK,
-			'src/lib/caret/drawn-caret.svelte.ts': AWAITS_SVELTE_TICK
-		},
-		reason:
-			"await `rendered()` (`src/lib/rendered.ts`): Svelte's `tick` and `settled` wait a frame or a timer in async mode, and a `flushSync` on an update's stack can drop the host's own `{#if}` branches",
-		reaches: [SOURCE.rendered],
-		hits: [
-			"import { tick } from 'svelte';",
-			"import { onMount, settled } from 'svelte';",
-			'import { mount, flushSync as flush } from "svelte";',
-			"export { tick } from 'svelte';",
-			"import * as svelte from 'svelte';\nawait svelte.tick();",
-			"import * as svelte from 'svelte';\nsvelte.flushSync();"
-		],
-		misses: [
-			"import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));",
-			"import { untrack, type Snippet } from 'svelte';\nconst ticks = 0;",
-			"import { rendered } from '../rendered';\nawait rendered();"
 		]
 	},
 	{

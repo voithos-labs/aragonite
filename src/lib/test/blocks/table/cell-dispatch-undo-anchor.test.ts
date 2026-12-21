@@ -3,7 +3,7 @@
 // before the write, so mapping it against the new text would shift every anchor behind an escape
 // the write inserts. A write then undo restores the caret with a `\|` escape before it.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -72,7 +72,7 @@ describe('a cell dispatch write anchors undo at the exact pre-edit caret', () =>
 			new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
 		);
 		await mounted.settle();
-		await tick();
+		await rendered();
 
 		expect(mounted.source()).toBe(GRID);
 		// 11, not the anchor's 13: the restore clamps to the last reachable offset.

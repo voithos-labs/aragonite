@@ -1,7 +1,7 @@
 // Miss-analysis: `devWarn` returned early under Vitest, so no test saw what dev checks reported.
 
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { devWarn, setDevWarnSink } from '@voithos-labs/aragonite/dev-checks';
 import {
 	takeDevWarns,
@@ -150,11 +150,11 @@ describe('warn-gate sink ownership', () => {
 	});
 });
 
-// A check that awaits a tick before warning (`reportContestedClaim`) fires after its own
-// test's registration has run: the tick comes first, so the warning lands in its own test.
+// A check that awaits a render before warning (`reportContestedClaim`) fires after its own
+// test's registration has run: the render comes first, so the warning lands in its own test.
 describe('warn-gate deferred fires', () => {
-	it('attributes a tick-deferred fire to the test that provoked it', async () => {
-		void tick().then(() => devWarn('probe', 'deferred past the claim point'));
+	it('attributes a render-deferred fire to the test that provoked it', async () => {
+		void rendered().then(() => devWarn('probe', 'deferred past the claim point'));
 		await expect(enforceWarnGate()).rejects.toThrow(/\[probe\]/);
 	});
 });

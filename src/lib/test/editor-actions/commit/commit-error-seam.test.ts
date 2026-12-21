@@ -1,5 +1,5 @@
 // The `error` event reports every contained failure, and `origin: 'commit'` is the commit's
-// share of it. Every throw site here runs plugin code: the snapshot push's ref walk, the post-tick
+// share of it. Every throw site here runs plugin code: the snapshot push's ref walk, the post-render
 // callback, and a block opener reading a byte splice's new bytes.
 import { describe, it, expect, afterEach } from 'vitest';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';

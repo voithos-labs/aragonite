@@ -3,7 +3,7 @@
 // pinned that snapshot with a plain id array no real list has, so a measure landing at an index
 // that another block now holds was never run.
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { HeightOracle } from '../../windowing/height-estimator';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
@@ -30,7 +30,7 @@ async function measureAtSlotOne(id: string) {
 		listHeight: 3 * HEIGHT
 	});
 	scope.windowing.registerChild(id, { index: 1, readHeight: () => MEASURED });
-	await tick();
+	await rendered();
 	const slotHeight = scope.windowing.targetTopOf(1)?.height;
 	scope.cleanup();
 	return { recorded: oracle.recorded, slotHeight };

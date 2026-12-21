@@ -3,7 +3,8 @@
 // clamps `isInWindow` and `revealChild` so scrolling into a collapsed body gives up rather than
 // hanging (VR-5).
 import { describe, it, expect, vi } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { fixedOracle, makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
 const BLOCK_PX = 50;
@@ -101,7 +102,7 @@ describe('expand after collapse', () => {
 		// For a small container the window can be identical either way, so the read has to follow
 		// the registration itself rather than a change in the window.
 		windowing.registerChild('b1', { index: 1, readHeight: () => 42 });
-		await tick();
+		await rendered();
 		expect(recordMeasured).toHaveBeenCalledWith('b1', 42);
 		cleanup();
 	});

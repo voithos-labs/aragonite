@@ -9,6 +9,8 @@ import {
 	balancedBlock,
 	callsTo,
 	collectEditorSources,
+	fileClasses,
+	LEXICAL_CLASSES,
 	LIBRARY_ROOTS,
 	handRolledLexing,
 	balancedRegion,
@@ -683,6 +685,79 @@ describe('the reset names the platform scans read off the source', () => {
 		]);
 	});
 });
+
+// ── G4.4 the one wait ────────────────────────────────────────────────────────
+
+const CODE = LEXICAL_CLASSES.indexOf('code');
+const NAMESPACE = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/g;
+
+/** Whether `file` takes one of `names` from Svelte in code, by name or through a namespace; React's
+ *  `flushSync` flushes only React's roots, and a string or a comment takes nothing. */
+function takesFromSvelte(file: SourceFile, names: readonly string[]): boolean {
+	const any = names.join('|');
+	const named = new RegExp(
+		String.raw`(?:import|export)\s*\{[^}]*\b(?:${any})\b[^}]*\}\s*from\s*['"]svelte['"]`,
+		'g'
+	);
+	const inCode = (index: number) => fileClasses(file)[index] === CODE;
+	if ([...file.code.matchAll(named)].some((m) => inCode(m.index))) return true;
+	return [...file.code.matchAll(NAMESPACE)].some(
+		(m) => inCode(m.index) && new RegExp(String.raw`\b${m[1]}\s*\.\s*(?:${any})\b`).test(file.code)
+	);
+}
+
+const TEST_CODE = under(SOURCE_DIR.unitTests, SOURCE_DIR.e2e, `${SOURCE_DIR.routes}test/`);
+const SVELTE_WAITS = ['tick', 'settled', 'flushSync'];
+// A test may flush its own mount at once: it runs on the test's stack, never inside an update.
+const TEST_WAITS = ['tick', 'settled'];
+
+const AWAITS_SVELTE_TICK =
+	'a file the owner keeps untouched for now: its one `tick` import becomes `rendered` in its own change';
+const svelteImport = (names: string) => `import { ${names} } from ${quoted("'", 'svelte')};`;
+
+const ONE_WAIT: FileRule = {
+	id: 'G4.4 the one wait is rendered(): no tick, settled or flushSync from svelte',
+	// The bundled plugins can't import the editor's wait until the plugin entry exports it.
+	population: notUnder(SOURCE_DIR.plugins),
+	matches: (file) => takesFromSvelte(file, TEST_CODE(file) ? TEST_WAITS : SVELTE_WAITS),
+	allowed: {
+		[SOURCE.rendered]:
+			"the one home of a flush: it runs from the wait's own microtask, never on an update's stack",
+		'src/lib/components/blocks/editable/editable-surface.ts': AWAITS_SVELTE_TICK,
+		'src/lib/browser/clipboard.ts': AWAITS_SVELTE_TICK,
+		'src/lib/caret/drawn-caret.svelte.ts': AWAITS_SVELTE_TICK
+	},
+	reason:
+		"await `rendered()` (`src/lib/rendered.ts`), or `settleEditor` in a test: Svelte's `tick` and `settled` wait a frame or a timer in async mode, and a `flushSync` on an update's stack can drop the host's own `{#if}` branches",
+	reaches: [SOURCE.rendered, SOURCE.unitSettle],
+	hits: [
+		at('src/lib/x.ts', svelteImport('tick')),
+		at('src/lib/x.ts', svelteImport('onMount, settled')),
+		at('src/lib/x.ts', `import { mount, flushSync as flush } from "${'svelte'}";`),
+		at('src/lib/x.ts', `export { tick } from ${quoted("'", 'svelte')};`),
+		at('src/lib/x.ts', `import * as svelte from ${quoted("'", 'svelte')};\nsvelte.flushSync();`),
+		at('src/lib/test/a.test.ts', svelteImport('mount, tick')),
+		at('src/lib/e2e/b.ts', `import * as s from ${quoted("'", 'svelte')};\nawait s.tick();`),
+		at('src/routes/test/editor/c.ts', svelteImport('tick'))
+	],
+	misses: [
+		at(
+			'src/lib/x.ts',
+			`import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));`
+		),
+		at('src/lib/x.ts', `${svelteImport('untrack, type Snippet')}\nconst ticks = 0;`),
+		at('src/lib/x.ts', `const probe = "${svelteImport('tick')}";`),
+		at('src/lib/test/d.test.ts', svelteImport('mount, flushSync'))
+	]
+};
+
+describeFileRules(
+	[ONE_WAIT],
+	[
+		...SOURCES,
+		...collectEditorSources([ROUTES_SRC, SOURCE_DIR.consumerExample], { includeTests: true })
+	]
+);
 
 const EDITOR_TAG = /<Editor\b/;
 

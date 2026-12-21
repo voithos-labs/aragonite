@@ -3,7 +3,8 @@
 // open chord.
 import { createMenuPresence } from '#lib/components/menu/menu-presence.svelte.js';
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { mount, unmount, flushSync, tick } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import { createEditorEvents } from '#lib/editor-events.js';
 import LinkCard from '#lib/components/link-card/LinkCard.svelte';
@@ -160,9 +161,9 @@ describe('IME guard', () => {
 		});
 		card.enter({ path: [0], sourceStart: 6 });
 		flushSync();
-		// The card takes focus a tick after its anchor is placed, so the Escape that restores the
+		// The card takes focus a render after its anchor is placed, so the Escape that restores the
 		// caret finds the card holding it.
-		await tick();
+		await rendered();
 		return { card, restore, destroy: trackApp(app) };
 	}
 

@@ -2,7 +2,8 @@
 // Miss-analysis: the rebuild rows kept a surviving id's height and never changed its bytes, so a
 // block Replace All rewrote while unmounted kept the height of its old text.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createLayoutState } from '../../windowing/layout-state.svelte';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 import { parse } from '../../core/parser';
@@ -30,7 +31,7 @@ describe('a block rewritten under its id', () => {
 		const leave = ids.map((id, i) =>
 			windowing.registerChild(id, { index: i, readHeight: () => MEASURED })
 		);
-		await tick();
+		await rendered();
 		leave[UNMOUNTED]();
 		const height = (i: number) => windowing.targetTopOf(i)!.height;
 		expect(height(UNMOUNTED)).toBe(MEASURED);
@@ -71,7 +72,7 @@ describe('a block rewritten under its id', () => {
 				readHeight: () => (i === MOUNTED ? typed : MEASURED)
 			})
 		);
-		await tick();
+		await rendered();
 
 		// Typed into while mounted and measured again, then scrolled out of the window.
 		children[MOUNTED] = makePara(`p${MOUNTED} typed\n`);
@@ -109,7 +110,7 @@ describe('a block rewritten under its id', () => {
 		const leave = live.ids.map((id, i) =>
 			windowing.registerChild(id, { index: i, readHeight: () => MEASURED })
 		);
-		await tick();
+		await rendered();
 		leave[UNMOUNTED]();
 
 		list = parse(itemsOf(UNMOUNTED).join('')).children[0];
@@ -156,7 +157,7 @@ describe('a block rewritten under its id', () => {
 					readHeight: () => (i === UNMOUNTED ? typed : MEASURED)
 				})
 			);
-			await tick();
+			await rendered();
 
 			// Rewritten and measured with no rebuild, as a write to a container it already owns is.
 			const longer = parse(source(' typed at length')).children[0];

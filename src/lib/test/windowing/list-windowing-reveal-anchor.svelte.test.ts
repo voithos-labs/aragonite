@@ -3,7 +3,8 @@
 // absolute position after a change, because the browser's own clamping outpaces a relative delta
 // while unmounted images still measure about zero.
 import { describe, it, expect, vi } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { PlaceBlock } from '../../windowing/scroll-owner';
 import {
 	heightsOracle,
@@ -43,7 +44,7 @@ async function growOnResize(
 ): Promise<() => void> {
 	let height = from;
 	windowing.registerChild(id, { index, readHeight: () => height });
-	await tick();
+	await rendered();
 	return () => {
 		height = to;
 		windowing.measureChildOnResize(id, to);
@@ -69,7 +70,7 @@ describe('list-windowing reveal anchor', () => {
 		children.splice(0, 0, makePara('new\n'));
 		ids.splice(0, 0, 'bNew');
 		flushSync();
-		await tick();
+		await rendered();
 
 		expect(port.scrollTop()).toBe(160);
 		cleanup();
@@ -94,7 +95,7 @@ describe('list-windowing reveal anchor', () => {
 		children.splice(0, 0, makePara('new\n'));
 		ids.splice(0, 0, 'bNew');
 		flushSync();
-		await tick();
+		await rendered();
 
 		await placement.scroll();
 		expect(asked[0]).toBe('[6]');
@@ -109,7 +110,7 @@ describe('list-windowing reveal anchor', () => {
 		hold(scope, [4]);
 
 		(await growOnResize(scope.windowing, 'b2', 2, 30, 130))();
-		await tick();
+		await rendered();
 
 		expect(scope.port.scrollTop()).toBe(200);
 		scope.cleanup();
@@ -142,7 +143,7 @@ describe('list-windowing reveal anchor', () => {
 			hold(scope, [5, 0], block);
 
 			(await growOnResize(scope.windowing, 'b3', 3, 40, 80))();
-			await tick();
+			await rendered();
 
 			expect(scope.port.scrollTop()).toBe(expected);
 			nested.cleanup();
@@ -178,7 +179,7 @@ describe('one growth inside a container is corrected once', () => {
 
 			growInner();
 			growHost();
-			await tick();
+			await rendered();
 
 			expect(writes.map((w) => w.mock.calls.length)).toEqual([1, 0]);
 			expect(scope.port.scrollTop()).toBe(45 + GROWTH);

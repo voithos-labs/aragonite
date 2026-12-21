@@ -5,8 +5,8 @@ import { renderPending } from '#lib/rendered.js';
 import { microtaskCheckpoint } from './microtask-settle';
 
 /** Drains the microtask checkpoint, then fails if an editor step still waits on its render, since
- *  that step would let the next event in. `done` ends nothing early: a checkpoint is one wait. */
-export async function settleEditor(_done?: () => boolean): Promise<void> {
+ *  that step would let the next event in. */
+export async function settleEditor(): Promise<void> {
 	await microtaskCheckpoint();
 	if (renderPending()) throw new Error('an editor step outlived the microtask checkpoint');
 }

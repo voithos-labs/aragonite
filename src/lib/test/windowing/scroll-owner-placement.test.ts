@@ -2,7 +2,7 @@
 // A scroll into view takes the one placement slot before its mount and scrolls after. Who holds
 // the slot, and who may drop it, decides whether an older scroll can undo a newer one's hold.
 import { describe, it, expect, vi } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { takeDevWarns } from '../support/warn-gate';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 
@@ -61,14 +61,14 @@ function makeOwner(scripts: Record<string, number[]> = {}, opts: { withRoot?: bo
 	});
 
 	/** The path the owner keeps in place across the next height change, or null for none: read as
-	 *  the round the change opens closes, at the next tick. */
+	 *  the round the change opens closes, a render later. */
 	async function heldPath(): Promise<number[] | null> {
 		asked.length = 0;
 		rootList.compensate(
 			() => {},
 			() => 0
 		);
-		await tick();
+		await rendered();
 		return asked[0] ?? null;
 	}
 
@@ -167,7 +167,7 @@ describe('scroll owner: when a placement is done', () => {
 		let flushes = 0;
 		while (!done) {
 			if (flushes < busy) void h.heldPath();
-			await tick();
+			await rendered();
 			flushes++;
 		}
 		return flushes;

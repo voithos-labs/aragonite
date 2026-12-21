@@ -2,7 +2,7 @@
 // Miss-analysis: the overlay rows covered marks and the selection paint, never the link card,
 // which shares their measure wiring but was left off the moved-text reports.
 import { describe, it, expect, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
@@ -44,7 +44,7 @@ describe('link card position', () => {
 
 		linkLeft = 72;
 		textMoves.movedEverywhere();
-		await tick();
+		await rendered();
 		stop();
 
 		expect(parseFloat(cardEl.style.left) - before).toBe(32);
