@@ -1,6 +1,6 @@
 // Writes `src/renderer/catalog.ts` from highlight.js's own grammar files: each grammar's name, the other
 // spellings it declares, and a loader. Formatted as the repo formats it; `node scripts/catalog.mjs
-// --check` exits 1 when the file on disk has drifted.
+// --check` exits 1 when the file on disk has drifted, or the peer floor names another minor.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -43,9 +43,18 @@ const text = await prettier.format(source, {
 	...(await prettier.resolveConfig(file)),
 	filepath: file
 });
+// The catalog imports each grammar by path, so an app on an older minor fails to build on one
+// that minor lacks: the peer floor is the minor the catalog was built from.
+const built = require('highlight.js/package.json').version.split('.').slice(0, 2).join('.');
+const peer = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).peerDependencies;
+const floor = peer['highlight.js'].replace(/^\^/, '').split('.').slice(0, 2).join('.');
 if (process.argv.includes('--check')) {
 	if (readFileSync(file, 'utf8') !== text) {
 		console.error('src/renderer/catalog.ts has drifted from highlight.js; run `npm run catalog`');
+		process.exit(1);
+	}
+	if (floor !== built) {
+		console.error(`the highlight.js peer floor is ${floor}, the catalog is built from ${built}`);
 		process.exit(1);
 	}
 } else writeFileSync(file, text);
