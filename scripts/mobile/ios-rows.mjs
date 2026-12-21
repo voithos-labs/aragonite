@@ -318,31 +318,34 @@ async function setRange(ctx) {
 }
 
 // A long press on block `index`'s first word, then what it left: the page's state and Safari's menu.
-// A loaded Simulator can deliver the hold as a tap, so one that took nothing is held once more.
+// A loaded Simulator can drop the hold or deliver it as a tap, so a hold the page didn't hear
+// whole is held once more; one it heard whole stands, whatever it took.
 async function pressWord(ctx, index, name) {
 	const at = await webToNative(ctx, index);
 	if (!at) return { reasons: [`no native element for block ${index}`] };
 	const box = await webBox(ctx, index);
 	let pressed;
 	for (let holds = 1; holds <= 2; holds++) {
-		await holdAt(ctx, at(box.left + 20, box.mid));
+		const log = await logEvents(ctx, () => holdAt(ctx, at(box.left + 20, box.mid)));
 		await ctx.screenshot(name).catch(() => {});
-		pressed = { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx), holds };
-		if (holds === 2 || pressTookHold(pressed, index)) break;
-		console.log(`ios re-hold: ${name}: the hold left ${JSON.stringify(pressed.after.editor)}`);
+		const heard = holdHeard(log);
+		pressed = { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx), holds, heard };
+		if (holds === 2 || heard.whole) break;
+		console.log(`ios re-hold: ${name}: the page heard ${JSON.stringify(heard)}`);
 	}
 	return pressed;
 }
 
-// Whether the page took the hold as one: a range inside block `index`, or any menu at all.
-function pressTookHold({ after, menu }, index) {
-	const { editor } = after;
-	const range =
-		!!editor &&
-		editor.anchor.path[0] === index &&
-		editor.focus.path[0] === index &&
-		JSON.stringify(editor.anchor) !== JSON.stringify(editor.focus);
-	return range || menu.length > 0 || after.menus.length > 0;
+// How the page heard a hold: its touch's first end, if any, and whether that reads as a long press
+// (no end yet, a cancel, which Safari sends when it takes the touch, or a release past 400 ms).
+function holdHeard(log) {
+	const start = log.find((e) => e.type === 'touchstart' || e.type === 'pointerdown');
+	if (!start) return { whole: false, heard: 'nothing' };
+	const ends = ['touchend', 'pointerup', 'pointercancel'];
+	const end = log.find((e) => e.t >= start.t && ends.includes(e.type));
+	if (!end) return { whole: true, heard: 'no release' };
+	const ms = end.t - start.t;
+	return { whole: end.type === 'pointercancel' || ms >= 400, heard: `${end.type} after ${ms} ms` };
 }
 
 // What a long press leaves: the word as the editor's range at `path` (a cell's, inside a table),
