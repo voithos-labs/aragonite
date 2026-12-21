@@ -32,6 +32,7 @@ import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js'
 import { fixtureReading } from '../harness/fixture-grammar';
 import { mountBlock } from '../harness/mount-block';
 import { settleEditor } from '../harness/settle';
+import { pressHardwareKey } from '../harness/insertion-routes';
 import { ensurePasteSurface } from '../harness/paste-surface';
 import { mountCell, noIslands } from '../blocks/table/mount-cell';
 import {
@@ -148,8 +149,8 @@ function select(el: HTMLElement, start: number, end = start): void {
 }
 
 /** The raw bytes each commit wrote, once the gesture has run its course. */
-async function commitsAfter(mounted: Mounted, gesture: () => void): Promise<string[]> {
-	gesture();
+async function commitsAfter(mounted: Mounted, gesture: () => unknown): Promise<string[]> {
+	await gesture();
 	await settleEditor();
 	return vi.mocked(mounted.blockEdit.updateBlockContent).mock.calls.map((call) => call[1]);
 }
@@ -213,16 +214,7 @@ const cutX = (m: Mounted) => () => {
 // The key's keydown passes, so its delete arrives at `beforeinput`.
 const backspaceAfterX = (m: Mounted) => () => {
 	select(m.el, X.end);
-	m.el.dispatchEvent(
-		new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
-	);
-	m.el.dispatchEvent(
-		new InputEvent('beforeinput', {
-			inputType: 'deleteContentBackward',
-			bubbles: true,
-			cancelable: true
-		})
-	);
+	return pressHardwareKey(m.el, { key: 'Backspace' });
 };
 const enterOverX = (m: Mounted) => () => {
 	select(m.el, X.start, X.end);
@@ -811,12 +803,12 @@ const FAMILIES: Family[] = [
 	}
 ];
 
-async function withText(place: Place, gesture: (m: Mounted) => () => void): Promise<string[]> {
+async function withText(place: Place, gesture: (m: Mounted) => () => unknown): Promise<string[]> {
 	const mounted = mountText(place);
 	return commitsAfter(mounted, gesture(mounted));
 }
 
-async function withCell(raw: string, gesture: (m: Mounted) => () => void): Promise<string[]> {
+async function withCell(raw: string, gesture: (m: Mounted) => () => unknown): Promise<string[]> {
 	const mounted = mountLiveCell(raw);
 	return commitsAfter(mounted, gesture(mounted));
 }

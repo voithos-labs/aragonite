@@ -14,6 +14,7 @@ import { domTextOffsetAtNode } from '#lib/browser/offsets.js';
 import type { CaretWriter } from '#lib/browser/caret-writer.js';
 import type { UndoEntry } from '#lib/undo/types.js';
 import { rangeSelectionOf } from '../../harness/undo-entry';
+import { pressHardwareKey } from '../../harness/insertion-routes';
 
 let restoreLayout: () => void;
 beforeAll(() => {
@@ -48,16 +49,7 @@ describe('a cell dispatch write anchors undo at the exact pre-edit caret', () =>
 		writer.placeCaretAtRaw(el, 13, { clamp: 'exact' });
 
 		// The key's keydown passes, so its delete arrives at `beforeinput`.
-		el.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
-		);
-		el.dispatchEvent(
-			new InputEvent('beforeinput', {
-				inputType: 'deleteContentBackward',
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pressHardwareKey(el, { key: 'Backspace' });
 		await mounted.settle();
 		// Backspace at the hidden closer takes the content character and keeps the `**` pair.
 		expect(mounted.source()).toBe('| a\\|b **bol** | B |\n| --- | --- |\n| 1 | 2 |\n');

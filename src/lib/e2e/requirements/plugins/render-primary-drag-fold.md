@@ -15,6 +15,6 @@ it, so it folds back to its rendered view, while the range stays.
 ## Regressions
 
 - The fold waited a frame after the release (a `requestAnimationFrame`), where the editor's one
-  timing rule allows only an awaited tick. Miss-analysis: no spec dragged out of a shown source, so
+  timing rule allows only `await rendered()`. Miss-analysis: no spec dragged out of a shown source, so
   the frame wait had no test saying what it was for; a fold with no wait at all passes these rows
-  too, which is why an awaited tick is enough.
+  too, which is why awaiting the render is enough.

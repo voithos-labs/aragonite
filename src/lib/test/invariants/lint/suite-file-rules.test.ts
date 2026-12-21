@@ -706,16 +706,16 @@ function takesFromSvelte(file: SourceFile, names: readonly string[]): boolean {
 	);
 }
 
-const TEST_CODE = under(SOURCE_DIR.unitTests, SOURCE_DIR.e2e, `${SOURCE_DIR.routes}test/`);
+const UNIT_TEST = under(SOURCE_DIR.unitTests);
 const SVELTE_WAITS = ['tick', 'settled', 'flushSync'];
-// A test may flush its own mount at once: it runs on the test's stack, never inside an update.
+// A unit test may flush its own mount at once: it runs on the test's stack, never inside an update.
 const TEST_WAITS = ['tick', 'settled'];
 
 const svelteImport = (names: string) => `import { ${names} } from ${quoted("'", 'svelte')};`;
 
 const ONE_WAIT: FileRule = {
 	id: 'G4.4 the one wait is rendered(): no tick, settled or flushSync from svelte',
-	matches: (file) => takesFromSvelte(file, TEST_CODE(file) ? TEST_WAITS : SVELTE_WAITS),
+	matches: (file) => takesFromSvelte(file, UNIT_TEST(file) ? TEST_WAITS : SVELTE_WAITS),
 	allowed: {
 		[SOURCE.rendered]:
 			"the one home of a flush: it runs from the wait's own microtask, never on an update's stack"
@@ -731,7 +731,8 @@ const ONE_WAIT: FileRule = {
 		at('src/lib/x.ts', `import * as svelte from ${quoted("'", 'svelte')};\nsvelte.flushSync();`),
 		at('src/lib/test/a.test.ts', svelteImport('mount, tick')),
 		at('src/lib/e2e/b.ts', `import * as s from ${quoted("'", 'svelte')};\nawait s.tick();`),
-		at('src/routes/test/editor/c.ts', svelteImport('tick'))
+		at('src/routes/test/editor/c.ts', svelteImport('tick')),
+		at('src/routes/test/plugins/d.svelte.ts', svelteImport('flushSync'))
 	],
 	misses: [
 		at(

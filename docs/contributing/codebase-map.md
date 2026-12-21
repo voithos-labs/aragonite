@@ -90,7 +90,7 @@ A row is a behavior the way a bug report would say it, the entry to open, and th
 | Applying an edit that already knows its new bytes | `src/lib/editor-actions/commit/byte-splice.ts` | `docs/design/commit-and-undo.md` § The byte splice |
 | Where a top-level block starts in the document's bytes, and what a write must say it changed | `src/lib/tree-operations/top-level-starts.ts` :: `measured` for a document nobody keeps, `src/lib/editor-actions/commit/kept-starts.ts` :: `createKeptStarts` for the editor's own, `src/lib/editor-actions/commit/commit-frame.ts` :: `FrameWrite` (`touched`) | `docs/design/invariants/runtime.md` (G1.209), `docs/design/invariants/scans.md` (G4.340) |
 | Undo and redo, copy on write, keystroke batching | `src/lib/editor-actions/commit/history.ts`, `src/lib/tree-operations/unshare.ts`, `src/lib/editor-actions/commit/text-batch.ts` | `docs/design/commit-and-undo.md` § Undo / redo |
-| A step that waits for the editor's render (a landing, a focus or a measure after an edit), and the one Svelte flush | `src/lib/rendered.ts` :: `rendered`. Svelte's own `tick()` waits a frame in async mode, so nothing else imports it. | `docs/contributing/rules.md` § 3. Sequencing is `await rendered()` and nothing else |
+| A step that waits for the editor's render (a landing, a focus or a measure after an edit), and the one Svelte flush | `src/lib/rendered.ts` :: `rendered`. Nothing else imports Svelte's `tick`, `settled` or `flushSync`. | `docs/contributing/rules.md` § 3. Sequencing is `await rendered()` and nothing else |
 
 ## Windowing and scroll
 
