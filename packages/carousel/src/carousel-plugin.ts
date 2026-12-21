@@ -7,7 +7,7 @@
 import { colonLines, container, definePlugin } from '@voithos-labs/aragonite/plugin';
 import { svelteBlock } from '@voithos-labs/aragonite/svelte';
 import CarouselBlock from './CarouselBlock.svelte';
-import { isEmpty } from './strip';
+import { isEmpty, isPicture } from './strip';
 import { ungroup } from './ungroup';
 
 /** A carousel's data: the name on its opening line. */
@@ -29,6 +29,8 @@ export const carousel = definePlugin({
 				joins: false,
 				layout: 'strip',
 				reorders: true,
+				// Pictures pasted in a carousel land as slides of their own; text goes in the line.
+				takesChildren: (pasted) => pasted.blocks.length > 0 && pasted.blocks.every(isPicture),
 				height: (block, metrics) =>
 					isEmpty(block)
 						? 2 * metrics.lineHeight

@@ -1,12 +1,18 @@
 <!--
-  A carousel's drawing: the title line with its dots, the strip of slides in a 3:2 frame, the arrows
-  over it and the shown picture's alt as the caption. The strip is the editor's own child list, laid
-  out sideways and scrolled, so a caret, a find or an undo that lands in a hidden slide scrolls it
-  into view and the shown slide is always read back from the scroll.
+  A carousel's drawing: the title line with its dots and its `+`, the strip of slides in a 3:2 frame,
+  the arrows over it and the shown picture's alt as the caption. The strip is the editor's own child
+  list, laid out sideways and scrolled, so a caret, a find or an undo that lands in a hidden slide
+  scrolls it into view and the shown slide is always read back from the scroll. Pictures added by
+  the `+` or a drop wait in the frame, dimmed, until the host's import answers.
 -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
-	import type { ContainerDrawContext, Selection } from '@voithos-labs/aragonite/plugin';
+	import { onMount, tick, untrack } from 'svelte';
+	import type {
+		ContainerDrawContext,
+		ImportOutcome,
+		ImportTicket,
+		Selection
+	} from '@voithos-labs/aragonite/plugin';
 	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
@@ -18,10 +24,24 @@
 	const MOST_DOTS = 10;
 	const STEP_MS = 180;
 
+	/** Pictures handed to the host's import, waiting at `slot`, the last slot their ticket read. */
+	interface Wait {
+		files: File[];
+		urls: string[];
+		ticket: ImportTicket;
+		slot: number;
+	}
+
 	let shown = $state(0);
 	let caretSlide = $state<number | null>(null);
 	let stepping = $state(false);
 	let steps = 0;
+	let waits = $state.raw<Wait[]>([]);
+	// The frame shows the first waiting picture until the person steps or moves the caret.
+	let viewing = $state(false);
+	let failure = $state.raw<{ files: readonly File[]; slot: number } | null>(null);
+	let fresh = $state.raw<{ from: number; to: number } | null>(null);
+	let picker = $state<HTMLInputElement>();
 
 	const slides = $derived(block.children);
 	const count = $derived(slides.length);
@@ -37,6 +57,26 @@
 		trimWhitespace(block.title?.text ?? '') ||
 			(empty ? 'No pictures' : count === 1 ? '1 picture' : `${count} pictures`)
 	);
+	const adds = $derived(ctx.mode.editable && ctx.editor.importsImages);
+	const drag = $derived(ctx.drag);
+	// Each wait's slot as the document stands now: a write inside the box redraws it.
+	const waitSlots = $derived.by(() => {
+		void block;
+		return waits.map((wait) => (wait.slot = wait.ticket.slot() ?? wait.slot));
+	});
+	const waiting = $derived(waits.flatMap((wait, k) => wait.files.map(() => waitSlots[k])));
+	const pending = $derived(viewing ? waits[0] : undefined);
+	/** The dots in document order: a slide's, a waiting picture's ring, and the drop's tick. */
+	const marks = $derived.by(() => {
+		const out: ({ slide: number } | { ring: boolean } | { tick: true })[] = [];
+		for (let i = 0; i <= count; i++) {
+			if (drag?.slot === i) out.push({ tick: true });
+			waiting.forEach((slot, k) => slot === i && out.push({ ring: k === 0 }));
+			if (i < count) out.push({ slide: i });
+		}
+		return out;
+	});
+	const dots = $derived(count + waiting.length);
 
 	/** The editor's child list, which the strip scrolls; its first child is the title row. */
 	const strip = () =>
@@ -76,6 +116,7 @@
 	/** Steps by `by`, and takes a caret in the carousel along to the slide now shown. */
 	function step(by: number) {
 		const target = stepTarget(at, by, count);
+		viewing = false;
 		show(target);
 		if (caretSlide !== null && caretSlide !== target) void ctx.editor.select(slides[target].from);
 	}
@@ -84,7 +125,9 @@
 		const inside = !!selection && selection.head >= block.from && selection.head <= block.to;
 		const index = inside ? slideHolding(slides, selection!.head) : -1;
 		caretSlide = index >= 0 ? index : null;
-		if (index >= 0) show(index);
+		if (index < 0) return;
+		viewing = false;
+		show(index);
 	}
 
 	// Reading mode has no caret: a plain arrow moves focus from block to block, so focus is followed.
@@ -97,10 +140,54 @@
 		if (index >= 0 && index !== at) show(index);
 	}
 
+	// A step's own frames are no swipe: read mid-step, the strip would name the slide it left.
 	function readScroll() {
-		if (stacked) return;
+		if (stacked || stepping) return;
 		const list = strip();
 		shown = slideAt(list.scrollLeft, list.clientWidth, count);
+	}
+
+	/** Hands `files` to the host's import, to land as slides at `slot`, and shows them waiting. */
+	function add(files: readonly File[], slot: number) {
+		const ticket = ctx.editor.importImages(files, { into: block, slot });
+		const pictures = files.filter((file) => file.type.startsWith('image/'));
+		const wait = {
+			files: pictures,
+			urls: pictures.map((f) => URL.createObjectURL(f)),
+			ticket,
+			slot
+		};
+		failure = fresh = null;
+		if (pictures.length) [waits, viewing] = [[...waits, wait], true];
+		void ticket.settled.then((outcome) => settle(wait, outcome));
+	}
+
+	async function settle(wait: Wait, { landed, failed }: ImportOutcome) {
+		waits = waits.filter((other) => other !== wait);
+		wait.urls.forEach((url) => URL.revokeObjectURL(url));
+		viewing &&= waits.length > 0;
+		// A retry goes where the first failed file would have stood among those that landed.
+		const before = landed.filter((f) => wait.files.indexOf(f) < wait.files.indexOf(failed[0]));
+		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
+		if (!landed.length) return;
+		fresh = { from: wait.slot, to: wait.slot + landed.length };
+		// The landed slides are drawn by the next tick, and the strip can't scroll to one before.
+		await tick();
+		show(wait.slot);
+	}
+
+	function picked() {
+		const files = [...(picker?.files ?? [])];
+		if (picker) picker.value = '';
+		if (files.length) add(files, empty ? 0 : at + 1);
+	}
+
+	// The drop goes through the same import, at the slot the editor resolved, so the wait shows.
+	function dropped(event: DragEvent) {
+		const slot = ctx.drag?.slot;
+		if (slot === undefined || event.defaultPrevented || !event.dataTransfer) return;
+		event.preventDefault();
+		add([...event.dataTransfer.files], slot);
 	}
 
 	onMount(() => {
@@ -110,7 +197,16 @@
 		return () => {
 			list.removeEventListener('scroll', readScroll);
 			off();
+			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));
 		};
+	});
+
+	// A failure note stays until the next write in the carousel.
+	$effect(() => {
+		if (!failure) return;
+		return ctx.editor.on('edit', ({ changes }) => {
+			if (changes.some((c) => c.from <= block.to && c.to >= block.from)) failure = null;
+		});
 	});
 
 	// Back from source mode or the empty state the strip lays out again, so the shown slide is put back.
@@ -119,42 +215,106 @@
 	});
 </script>
 
+{#snippet note()}
+	{#if failure}
+		<span class="carousel-failed" role="alert">
+			Couldn't add {failure.files.map((file) => file.name).join(', ')}.
+		</span>
+		<button type="button" class="carousel-text" onclick={() => add(failure!.files, failure!.slot)}>
+			Retry
+		</button>
+		<button type="button" class="carousel-text" onclick={() => (failure = null)}>Dismiss</button>
+	{:else if waits.length}
+		Adding {waits[0].files[0].name}…
+	{/if}
+{/snippet}
+
 <div
 	class="carousel"
 	class:picture-selected={pictureSelected}
 	class:stepping
+	class:dragging={!!drag}
 	data-layout={layout}
-	style:--carousel-dots={count > MOST_DOTS ? 4 : count > 1 ? count : 0}
+	style:--carousel-dots={dots > MOST_DOTS ? 4 : dots > 1 ? dots : 0}
+	style:--carousel-add={adds ? '24px' : '0px'}
 	role="group"
 	aria-roledescription="carousel"
 	aria-label={name}
 	onfocusin={followFocus}
+	ondrop={dropped}
 >
-	{#if !stacked}
-		<div class="carousel-dots" contenteditable="false" aria-hidden="true">
-			{#if count > MOST_DOTS}
-				<span class="carousel-count">{at + 1} / {count}</span>
-			{:else if count > 1}
-				{#each slides as _, i (i)}
-					<button
-						type="button"
-						tabindex="-1"
-						class="carousel-dot"
-						aria-label={`Picture ${i + 1}`}
-						aria-current={i === at}
-						onmousedown={(e) => e.preventDefault()}
-						onclick={() => step(i - at)}
-					></button>
+	{#if layout !== 'source'}
+		<div class="carousel-dots" contenteditable="false">
+			{#if layout === 'strip' && dots > MOST_DOTS}
+				<span class="carousel-count" aria-hidden="true">{at + 1} / {count}</span>
+			{:else if layout === 'strip' && dots > 1}
+				{#each marks as mark, i (i)}
+					{#if 'tick' in mark}
+						<span class="carousel-tick"></span>
+					{:else if 'ring' in mark}
+						<button
+							type="button"
+							tabindex="-1"
+							class="carousel-dot waiting"
+							aria-hidden="true"
+							aria-current={viewing && mark.ring}
+							onmousedown={(e) => e.preventDefault()}
+							onclick={() => (viewing = true)}
+						></button>
+					{:else}
+						<button
+							type="button"
+							tabindex="-1"
+							class="carousel-dot"
+							class:fresh={fresh && mark.slide >= fresh.from && mark.slide < fresh.to}
+							aria-hidden="true"
+							aria-label={`Picture ${mark.slide + 1}`}
+							aria-current={!viewing && mark.slide === at}
+							onmousedown={(e) => e.preventDefault()}
+							onclick={() => step(mark.slide - at)}
+						></button>
+					{/if}
 				{/each}
+			{/if}
+			{#if adds}
+				<button
+					type="button"
+					class="carousel-add"
+					aria-label="Add pictures"
+					onclick={() => picker?.click()}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+				</button>
+				<input bind:this={picker} type="file" accept="image/*" multiple hidden onchange={picked} />
 			{/if}
 		</div>
 	{/if}
 	<Slot of="children" />
-	{#if layout === 'empty' && count === 0}
-		<p class="carousel-empty" contenteditable="false"></p>
+	{#if layout === 'empty'}
+		<p class="carousel-empty" class:over={count > 0} contenteditable="false">
+			{#if failure || waits.length}
+				{@render note()}
+				{#if waits.length}<span class="carousel-progress"></span>{/if}
+			{:else}
+				No pictures yet. Drop or paste some{#if adds}, or <button
+						type="button"
+						class="carousel-text"
+						onclick={() => picker?.click()}
+					>
+						add pictures
+					</button>{/if}.
+			{/if}
+		</p>
 	{:else if layout === 'strip'}
-		{#if count > 1}
-			<div class="carousel-frame">
+		<div class="carousel-frame">
+			{#if pending}
+				<img class="carousel-waiting" src={pending.urls[0]} alt="" />
+				<span class="carousel-progress"></span>
+			{/if}
+			{#if drag?.slot === at || drag?.slot === at + 1}
+				<span class="carousel-edge" class:after={drag.slot === at + 1}></span>
+			{/if}
+			{#if count > 1}
 				<button
 					type="button"
 					class="carousel-arrow previous"
@@ -177,18 +337,23 @@
 				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
 				</button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 		<p
 			class="carousel-caption"
+			class:failing={!!failure}
 			contenteditable="false"
 			aria-live={ctx.mode.editable ? 'off' : 'polite'}
 		>
-			<span class="carousel-said">Picture {at + 1} of {count}{alt ? ',' : ''}</span>
-			{#if alt}
-				{alt}
-			{:else if caretSlide === at && current && isPicture(current)}
-				<span class="carousel-hint" aria-hidden="true">Add alt text</span>
+			{#if failure || pending}
+				{@render note()}
+			{:else}
+				<span class="carousel-said">Picture {at + 1} of {count}{alt ? ',' : ''}</span>
+				{#if alt}
+					{alt}
+				{:else if caretSlide === at && current && isPicture(current)}
+					<span class="carousel-hint" aria-hidden="true">Add alt text</span>
+				{/if}
 			{/if}
 		</p>
 	{/if}
@@ -219,7 +384,9 @@
 		position: sticky;
 		left: 0;
 		font-weight: 600;
-		padding-right: calc(var(--carousel-dots) * 14px + 8px);
+	}
+	.carousel:not([data-layout='source']) :global(.block-list > .block-host:first-child) {
+		padding-right: calc(var(--carousel-dots) * 14px + 8px + var(--carousel-add));
 	}
 	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child)) {
 		grid-row: 2;
@@ -285,6 +452,69 @@
 		background: var(--color-text-primary);
 		opacity: 1;
 	}
+	/* A picture still importing: a ring, not a dot, until its bytes land. */
+	.carousel-dot.waiting::before {
+		background: transparent;
+		box-shadow: inset 0 0 0 1.25px var(--color-ui-muted);
+		opacity: 0.9;
+	}
+	.carousel-dot.waiting[aria-current='true']::before {
+		box-shadow: inset 0 0 0 1.25px var(--color-text-primary);
+	}
+	.carousel-dot.fresh::before {
+		animation: carousel-fresh var(--md-kind-cue-duration) ease-out;
+	}
+	@keyframes carousel-fresh {
+		from {
+			background: var(--color-accent);
+			opacity: 1;
+		}
+	}
+	/* Where a dragged picture lands, between the two dots it would stand between. */
+	.carousel-tick {
+		position: relative;
+		align-self: stretch;
+	}
+	.carousel-tick::before {
+		content: '';
+		position: absolute;
+		top: 3px;
+		bottom: 3px;
+		left: -1px;
+		width: 2px;
+		border-radius: 2px;
+		background: var(--color-accent);
+	}
+	.carousel-add {
+		width: 24px;
+		height: 24px;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-ui, 3px);
+		background: transparent;
+		color: var(--color-ui-muted);
+		cursor: pointer;
+		opacity: 0;
+		transition: opacity 120ms ease-out;
+	}
+	.carousel-add svg {
+		width: 14px;
+		height: 14px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.carousel-add:hover {
+		background: var(--color-ui-faint);
+		color: var(--color-text-primary);
+	}
+	.carousel:is(:hover, :focus-within) .carousel-add,
+	.carousel[data-layout='empty'] .carousel-add {
+		opacity: 1;
+	}
 	.carousel-count {
 		font: 12px/1 var(--font-ui);
 		color: var(--color-ui-muted);
@@ -339,12 +569,15 @@
 	.carousel-arrow:hover {
 		color: var(--color-text-primary);
 	}
-	.carousel-arrow:focus-visible {
+	.carousel-arrow:focus-visible,
+	.carousel-add:focus-visible,
+	.carousel-text:focus-visible {
 		outline: 1px solid var(--color-accent);
 		outline-offset: -1px;
 	}
-	/* A selected picture's resize pill holds the frame's right edge, so the arrows step aside then. */
-	.carousel:not(.picture-selected):is(:hover, :focus-within)
+	/* A selected picture's resize pill holds the frame's right edge, and a drag's cue holds both
+	   edges, so the arrows step aside then. */
+	.carousel:not(.picture-selected, .dragging):is(:hover, :focus-within)
 		.carousel-arrow:not([aria-disabled='true']),
 	.carousel-arrow:focus-visible {
 		opacity: 1;
@@ -352,6 +585,95 @@
 	}
 	.carousel-arrow[aria-disabled='true']:focus-visible {
 		opacity: 0.4;
+	}
+
+	/* A dragged picture: the editor's drag tint over the box, and the line where it lands. */
+	.carousel.dragging {
+		background: var(--reorder-scope-bg);
+		border-radius: 4px;
+	}
+	.carousel-edge {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 2px;
+		width: 2px;
+		border-radius: 2px;
+		background: var(--color-accent);
+		box-shadow: 0 0 0 2px var(--color-bg);
+		z-index: 2;
+	}
+	.carousel-edge.after {
+		left: auto;
+		right: 2px;
+	}
+
+	/* The wait: the person's own picture, dimmed, with a thin line moving along the frame's foot. */
+	.carousel-waiting {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		border-radius: var(--md-image-radius);
+		background: var(--color-bg-secondary);
+		opacity: 0.5;
+		filter: saturate(0.6);
+	}
+	.carousel-progress {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 2px;
+		overflow: hidden;
+	}
+	.carousel-progress::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: 30%;
+		background: var(--color-accent);
+		animation: carousel-progress 1.1s ease-in-out infinite;
+	}
+	@keyframes carousel-progress {
+		from {
+			translate: -100% 0;
+		}
+		to {
+			translate: 340% 0;
+		}
+	}
+	.carousel-failed {
+		color: var(--color-error);
+	}
+	/* A long name gives way, so Retry and Dismiss stay in reach on a narrow column. */
+	.carousel-caption.failing {
+		display: flex;
+	}
+	.carousel-caption.failing .carousel-failed {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.carousel-text {
+		font: inherit;
+		color: var(--color-ui-muted);
+		background: none;
+		border: none;
+		border-radius: var(--radius-ui, 3px);
+		padding: 0 4px;
+		cursor: pointer;
+		text-decoration: underline transparent;
+		text-underline-offset: 2px;
+		pointer-events: auto;
+	}
+	.carousel-text:hover {
+		color: var(--color-text-primary);
+		text-decoration-color: currentColor;
+	}
+	.carousel-empty .carousel-text {
+		padding: 0;
 	}
 
 	/* One line, empty or not, so a step never moves the page under it. */
@@ -379,22 +701,27 @@
 
 	/* Empty, the box is its title line and one line of hint, over the blank slide where there is one. */
 	.carousel-empty {
+		position: relative;
 		margin: 0;
 		padding: 2px 0;
-	}
-	.carousel[data-layout='empty'] :global(.block-list > .block-host:nth-child(2)) {
-		position: relative;
-	}
-	.carousel-empty::before,
-	.carousel[data-layout='empty'] :global(.block-list > .block-host:nth-child(2))::before {
-		content: 'No pictures yet. Drop or paste some, or add pictures.';
-		position: absolute;
-		padding: 2px 0;
 		color: var(--md-placeholder-color);
+	}
+	.carousel-empty.over {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
 		pointer-events: none;
 	}
-	.carousel-empty::before {
-		position: static;
+	.carousel.dragging .carousel-empty::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -1px;
+		height: 2px;
+		border-radius: 2px;
+		background: var(--color-accent);
 	}
 	.carousel:not([data-layout='source'])
 		:global(.block-list > .block-host:first-child [data-content-empty]:not(:focus-within))::before {
@@ -414,6 +741,9 @@
 		.carousel-arrow {
 			display: none;
 		}
+		.carousel-add {
+			opacity: 1;
+		}
 		.carousel-dot {
 			width: 18px;
 			height: 24px;
@@ -421,8 +751,14 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.carousel-dot::before,
-		.carousel-arrow {
+		.carousel-arrow,
+		.carousel-add {
 			transition: none;
+			animation: none;
+		}
+		.carousel-progress::before {
+			width: 100%;
+			animation: none;
 		}
 	}
 	/* On paper every slide shows, one under the other. */
@@ -435,7 +771,9 @@
 			aspect-ratio: auto;
 		}
 		.carousel-dots,
+		.carousel-frame,
 		.carousel-arrow,
+		.carousel-empty,
 		.carousel-caption {
 			display: none;
 		}

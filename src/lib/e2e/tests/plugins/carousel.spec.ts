@@ -78,6 +78,15 @@ test.describe('the carousel at rest and stepping', () => {
 		expect(await arrowShows(page, 'next')).toBe(false);
 	});
 
+	test('the next arrow pressed twice inside one step steps two pictures', async ({ page }) => {
+		await openCarousel(page);
+		await hoverInPlace(page.locator('.carousel'));
+		await clickInPlace(page.locator('.carousel-arrow.next'));
+		await clickInPlace(page.locator('.carousel-arrow.next'));
+		await expectShown(page, 2);
+		expect((await carouselState(page)).caption).toBe('Picture 3 of 3, Cloud coming in');
+	});
+
 	for (const motion of ['no-preference', 'reduce'] as const)
 		test(`the step takes 180 ms, or none with motion ${motion}`, async ({ page }) => {
 			await page.emulateMedia({ reducedMotion: motion });
@@ -220,13 +229,14 @@ test.describe('the carousel empty, ungrouped, in source mode and on paper', () =
 			await openCarousel(page, `Before\n\n${box}\n\nAfter\n`);
 			const hints = await page.evaluate(() => {
 				const box = document.querySelector('.carousel')!;
-				const pseudo = (el: Element | null) =>
-					el ? getComputedStyle(el, '::before').content.replace(/"/g, '') : '';
-				const title = box.querySelector("[data-block-path='[1,0]'] [contenteditable]");
-				const line = box.querySelector('.carousel-empty, [data-block-path="[1,1]"]');
-				return [pseudo(title), pseudo(line)];
+				const title = box.querySelector("[data-block-path='[1,0]'] [contenteditable]")!;
+				return [
+					getComputedStyle(title, '::before').content.replace(/"/g, ''),
+					box.querySelector('.carousel-empty')?.textContent?.replace(/\s+/g, ' ').trim()
+				];
 			});
-			expect(hints).toEqual(['Title', 'No pictures yet. Drop or paste some, or add pictures.']);
+			// The seed has no image import, so the hint offers no button to add pictures with.
+			expect(hints).toEqual(['Title', 'No pictures yet. Drop or paste some.']);
 			expect(await carouselState(page)).toMatchObject({ layout: 'empty', dots: 0, caption: null });
 			await expect(page.locator('.carousel-frame')).toHaveCount(0);
 		});

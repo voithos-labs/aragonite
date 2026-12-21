@@ -1,0 +1,61 @@
+# Feature: adding pictures to a carousel
+
+Pictures go into a carousel by a drop, by its `+` and by a paste, a slide each, in file order, as
+one undo step. Driven on `/test/plugins?seed=carousel&imagePaste=on` in live mode: `Before`, a
+carousel "Hike" of three pictures, `After`. The harness's image hook answers `![N](n.png)` and its
+kin, and can hold an answer, refuse it or decline it. Drops go through Chromium's own drag (CDP),
+with real PNG files from disk; the `+` goes through the browser's file chooser.
+
+## Happy paths
+
+- One file dropped on the frame's right half: a new slide after the one shown. The caret stays
+  where it was and nothing takes focus; one undo takes it back
+- Three files on the frame's left half: three slides before the one shown, in file order
+- Dropped on the title line: the first slide, never the title's text
+- Dropped on an empty carousel: the first slide, a blank line off both colon lines
+- Dropped on a strip stepped to its third picture, right half: after the third, and the strip shows
+  the new slide
+- The `+`: one picture lands after the slide shown; three land in file order. Focus stays on the
+  `+`, no caret is placed, and one undo takes it back
+- The `+` on an empty carousel, or one with nothing between its colon lines: a blank line off both
+- The empty line says "No pictures yet. Drop or paste some, or add pictures.", and "add pictures"
+  opens the chooser too
+
+## The cue
+
+- A file over the frame's right half: the box takes the drag tint, a line stands at the frame's
+  right edge, a tick stands between the first two dots, and the arrows hide. Over the left half:
+  the line at the left edge, the tick before the first dot. Over the title line: the same
+- Moved off the carousel: every cue goes
+- Over an empty carousel: an accent line under its hint, and the box keeps its height (no frame
+  opens under the drag)
+
+## The wait
+
+- A slow import: the picture, dimmed, stands in the frame, a ring stands among the dots, and the
+  caption says "Adding n.png…"; the bytes don't change until it lands, then the frame shows it
+- A dropped picture waits the same way
+- Typing in `After` while it waits: the letters stay where typed, and the caret stays after them
+  when the picture lands
+
+## Error cases
+
+- A failed import: the caption says "Couldn't add n.png." with Retry and Dismiss; no byte
+  changes. Dismiss takes the note away
+- Retry hands the same picture over again and it lands at its slot, the frame showing it
+- The first of three failing: the other two land, the note names the first, and Retry lands it
+  before them
+- A declined picture leaves quietly: no note, no byte
+- No image import from the host: no `+`, and the empty line offers none. Reading mode: no `+`
+
+## A paste
+
+- A picture pasted at a slide's end: a new slide after it. At a slide's start: before it. Over a
+  selected picture: in its place. On an empty carousel's blank slide: a blank line off both colon
+  lines. At the title's end: the first slide. Each time the caret lands after the picture, as for
+  any paste. A paste has no wait drawn: the editor holds its import, and the carousel can't see it
+
+## Miss-analysis
+
+- The first picture into an empty carousel was written flush against both colon lines, so GitHub
+  read the colons into its paragraph; every landing row ran into a box that already had children
