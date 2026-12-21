@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import { attachIme } from '../../simulation/ime';
+import { skipUnlessSupported, type EngineCapability } from '../../browser-engine';
 
 // Requirements: `requirements/caret/caret-lands-with-its-key.md`. Whatever the key, the editor
 // writes the caret in the key's own task and frame, in whichever Svelte mode the app was built in.
@@ -21,6 +22,8 @@ interface Row {
 	/** Runs once the caret writes are read, for a gesture whose event ends later. */
 	finish?: (page: Page) => Promise<void>;
 	expected: string;
+	/** What the row's gesture needs from the driver; the row skips where it is missing. */
+	needs?: EngineCapability;
 }
 
 const SELECTION_WRITES = [
@@ -140,6 +143,9 @@ const ROWS: Row[] = [
 	{
 		name: 'a composition over a range across blocks',
 		source: 'alpha beta\n\ngamma delta\n',
+		// Only CDP fires a composition's events in one task: the other engines' IME fires them by
+		// hand across tasks and writes the selection itself.
+		needs: 'cdp',
 		arrive: selectToDocumentEnd,
 		// `compose` fails when the composed text never shows.
 		gesture: async (page) => (await attachIme(page)).compose('か'),
@@ -157,6 +163,7 @@ test.describe('a key writes its caret in its own task and frame', () => {
 
 	for (const row of ROWS) {
 		test(row.name, async ({ page }) => {
+			if (row.needs) skipUnlessSupported(page, row.needs);
 			await editor.loadContent(row.source);
 			await row.arrive(editor, page);
 			await watchCaretWrites(page);

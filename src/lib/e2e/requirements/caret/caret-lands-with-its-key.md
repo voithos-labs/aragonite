@@ -13,4 +13,4 @@ Miss-analysis: no row counted when a caret write lands, so in async mode Enter, 
 
 ## Edge cases
 
-- a composition started over a range across blocks: its text shows, the removal's caret writes land in the composition's first task and frame, and the commit leaves `alpha betaか`
+- a composition started over a range across blocks: its text shows, the removal's caret writes land in the composition's first task and frame, and the commit leaves `alpha betaか` (Chromium only: the other engines' IME is fired by hand, its events spread over tasks, and it writes the selection itself)
