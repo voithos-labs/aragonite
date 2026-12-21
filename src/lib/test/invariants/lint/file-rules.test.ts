@@ -2826,9 +2826,7 @@ const DROP_LISTENERS: ManifestRule[] = [
 			/addEventListener\(\s*['"](?:drop|dragover|dragenter)['"]|\bon(?:drop|dragover|dragenter)\s*=/,
 		declared: {
 			'src/lib/selection/selection-drop.ts':
-				'the drag of the editor’s selection and the drop from outside, which lands as a paste',
-			'packages/carousel/src/CarouselBlock.svelte':
-				'a picture dropped on a carousel goes to `importImages` at the slot the editor resolved (`ctx.drag`), so the carousel holds the ticket it draws the wait from; the editor’s own drop steps aside on `defaultPrevented`'
+				'the drag of the editor’s selection and the drop from outside, which lands as a paste'
 		},
 		reason:
 			'a second drop listener splits the gesture: a drop from outside the editor is the paste of its data where a click there puts the caret, and the editor’s own drag is one core commit; add the case to `installSelectionDrop`',

@@ -9,7 +9,8 @@ import {
 	getCalls,
 	pasteFiles,
 	releaseImport,
-	setResponses
+	setResponses,
+	type ImagePasteResponse
 } from '../clipboard/image-paste-harness';
 import { arrowShows, carouselState, expectShown, PICTURES } from './carousel-helpers';
 import { PluginsPage } from './helpers';
@@ -117,6 +118,16 @@ const ringAt = (marks: Element[]) =>
 			marks.findIndex((mark) => mark.classList.contains('waiting'))
 		)
 		.filter((mark) => mark.classList.contains('carousel-dot')).length;
+
+/** Wheels the page by `dy` until `count` carousels are drawn. */
+const wheelUntil = (page: Page, dy: number, count: number) =>
+	expect
+		.poll(async () => {
+			const drawn = await page.locator('.carousel').count();
+			if (drawn !== count) await page.mouse.wheel(0, dy);
+			return drawn;
+		})
+		.toBe(count);
 
 test.describe('a picture dropped on a carousel lands as a slide', () => {
 	// [row, the carousel, where the files go down, their names, the bytes after]
@@ -393,6 +404,24 @@ test.describe('the wait, and a failed import', () => {
 		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C));
 	});
 
+	test('drawn again after scrolling away, the carousel still shows the picture waiting', async ({
+		page
+	}) => {
+		const tail = Array.from({ length: 300 }, (_, i) => `Line ${i}`).join('\n\n');
+		const editor = await open(page, `${THREE}\n${tail}\n`);
+		await setResponses(page, [{ markdown: N, hold: true }]);
+		await pickFiles(page, ['n.png']);
+		await called(page, 1);
+		await expect(page.locator('img.carousel-waiting')).toHaveCount(1);
+		await caretInAfter(editor);
+		await wheelUntil(page, 3000, 0);
+		await wheelUntil(page, -3000, 1);
+		await expect(page.locator('img.carousel-waiting')).toHaveCount(1);
+		await expect(page.locator('.carousel-dot.waiting')).toHaveCount(1);
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(`${carousel(A, N, B, C)}\n${tail}\n`);
+	});
+
 	// [row, where the caret goes and what's typed, the bytes after, the caret after, the slot it
 	// lands at, which the frame shows]
 	const TYPING: [string, (editor: PluginsPage) => Promise<void>, string, Caret, number][] = [
@@ -510,16 +539,27 @@ test.describe('the wait, and a failed import', () => {
 });
 
 test.describe('a picture pasted in a carousel', () => {
-	// [row, the carousel, the caret, Backspace first to select the picture, the bytes after, the
-	// slide the caret lands at the end of]
-	const ROWS: [string, string, [number[], number], boolean, string, number][] = [
-		['at a slide’s end: after it', THREE, [[1, 1], A.length], false, carousel(A, N, B, C), 2],
-		['at a slide’s start: before it', THREE, [[1, 2], 0], false, carousel(A, N, B, C), 2],
+	/** A picture pasted at the caret, its import answered as `answers` say. */
+	async function pastePicture(page: Page, answers: ImagePasteResponse[]) {
+		await setResponses(page, answers);
+		await pasteFiles(page, [{ name: 'n.png', type: 'image/png' }]);
+		await called(page, 1);
+	}
+
+	const ringSlot = (page: Page) => page.locator('.carousel-dots > *').evaluateAll(ringAt);
+	const caret = (page: Page) => standing(page).then((s) => s.caret?.focus);
+
+	// [row, the carousel, the caret, Backspace to select the picture, the ring's slot (null: the wait
+	// is in the empty line), the bytes after, the slide the caret lands at the end of]
+	const ROWS: [string, string, [number[], number], boolean, number | null, string, number][] = [
+		['at a slide’s end: after it', THREE, [[1, 1], A.length], false, 1, carousel(A, N, B, C), 2],
+		['at a slide’s start: before it', THREE, [[1, 2], 0], false, 1, carousel(A, N, B, C), 2],
 		[
 			'over a selected picture: in its place',
 			THREE,
 			[[1, 1], A.length],
 			true,
+			0,
 			carousel(N, B, C),
 			1
 		],
@@ -528,23 +568,93 @@ test.describe('a picture pasted in a carousel', () => {
 			EMPTY,
 			[[1, 1], 0],
 			false,
+			null,
 			EMPTY_N,
 			1
 		],
-		['at the title’s end: first', THREE, [[1, 0], 4], false, carousel(N, A, B, C), 1]
+		['at the title’s end: first', THREE, [[1, 0], 4], false, 0, carousel(N, A, B, C), 1]
 	];
-	for (const [name, before, [path, offset], select, after, slide] of ROWS)
+	for (const [name, before, [path, offset], select, ring, after, slide] of ROWS)
 		test(name, async ({ page }) => {
 			const editor = await open(page, before);
 			await editor.focusBlockAtPath(path, offset);
 			if (select) await page.keyboard.press('Backspace');
-			await setResponses(page, [{ markdown: N }]);
-			await pasteFiles(page, [{ name: 'n.png', type: 'image/png' }]);
+			await pastePicture(page, [{ markdown: N, hold: true }]);
+			// It waits as a dropped picture does, at the slot it will land at.
+			if (ring === null)
+				await expect(page.locator('.carousel-empty')).toContainText('Adding n.png…');
+			else {
+				await expect(page.locator('img.carousel-waiting')).toHaveAttribute('src', /^blob:/);
+				await expect.poll(() => ringSlot(page)).toBe(ring);
+				expect(await caption(page)).toBe('Adding n.png…');
+			}
+			expect(await source(editor)).toBe(before);
+			await releaseImport(page);
 			await expect.poll(() => source(editor)).toBe(after);
+			await expect(page.locator('img.carousel-waiting')).toHaveCount(0);
 			// Nothing moved meanwhile, so the caret goes after the picture, as for any paste.
-			expect(await standing(page).then(({ caret }) => caret?.focus)).toEqual({
-				path: [1, slide],
-				offset: N.length
-			});
+			expect(await caret(page)).toEqual({ path: [1, slide], offset: N.length });
+			await expectShown(page, slide - 1);
 		});
+
+	test('letters typed in `After` while it waits stay, the caret after them', async ({ page }) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page, [{ markdown: N, hold: true }]);
+		await caretInAfter(editor);
+		await page.keyboard.type('xyz');
+		await expect.poll(() => ringSlot(page)).toBe(1);
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C).replace('After', 'Afterxyz'));
+		expect(await caret(page)).toEqual({ path: [2], offset: 'Afterxyz'.length });
+	});
+
+	test('a failed paste says so, and Retry lands it at its slot as the carousel’s own add', async ({
+		page
+	}) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page, [{ reject: true }, { markdown: N }]);
+		await expect.poll(() => caption(page)).toBe("Couldn't add n.png. Retry Dismiss");
+		expect(await source(editor)).toBe(THREE);
+		await page.getByRole('button', { name: 'Retry' }).click();
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C));
+		await called(page, 2);
+		await expectShown(page, 1);
+		// A named place moves no caret, so none is put after the picture.
+		expect(await caret(page)).not.toEqual({ path: [1, 2], offset: N.length });
+	});
+
+	test('a failed paste’s note goes on Dismiss', async ({ page }) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page, [{ reject: true }]);
+		await expect.poll(() => caption(page)).toBe("Couldn't add n.png. Retry Dismiss");
+		await page.getByRole('button', { name: 'Dismiss' }).click();
+		await expect.poll(() => caption(page)).toBe('Picture 1 of 3, The ridge');
+		expect(await source(editor)).toBe(THREE);
+	});
+
+	test('a failed paste over a selected picture, retried, lands beside it', async ({ page }) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await page.keyboard.press('Backspace');
+		await pastePicture(page, [{ reject: true }, { markdown: N }]);
+		await expect.poll(() => caption(page)).toBe("Couldn't add n.png. Retry Dismiss");
+		await page.getByRole('button', { name: 'Retry' }).click();
+		await expect.poll(() => source(editor)).toBe(carousel(N, A, B, C));
+	});
+
+	test('a picture pasted in `Before` draws no wait in the carousel', async ({ page }) => {
+		const editor = await open(page);
+		await caretInBefore(editor);
+		await pastePicture(page, [{ markdown: N, hold: true }]);
+		await editor.waitForRenderFlush();
+		await expect(page.locator('.carousel-dot.waiting')).toHaveCount(0);
+		await expect(page.locator('img.carousel-waiting')).toHaveCount(0);
+		expect(await caption(page)).toBe('Picture 1 of 3, The ridge');
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(THREE.replace('Before', `Before${N}`));
+		expect(await caret(page)).toEqual({ path: [0], offset: 'Before'.length + N.length });
+	});
 });

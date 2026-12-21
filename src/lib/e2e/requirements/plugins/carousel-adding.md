@@ -43,7 +43,9 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - A slow import: the picture, dimmed, stands in the frame, a ring stands among the dots, and the
   caption says "Adding n.png…"; the bytes don't change until it lands, then the frame shows it
 - The waiting picture stands alone: the slide the frame showed before doesn't show through it
-- A dropped picture waits the same way
+- A dropped picture waits the same way, through the editor's own drop
+- Drawn again after scrolling far away and back, the carousel still shows a picture waiting, and
+  it lands
 - Typing in `After` while it waits: the letters stay where typed, and the caret stays after them
   when the picture lands. The same on the carousel's title line, and after the picture of the
   slide past the slot
@@ -63,14 +65,25 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 
 ## A paste
 
-- At a slide's end: a new slide after it
-- At a slide's start: a new slide before it
-- Over a selected picture: in its place
-- On an empty carousel's blank slide: a blank line off both colon lines
-- At the title's end: the first slide
+A pasted picture waits as an added one does: dimmed in the frame, a ring at its slot among the
+dots, "Adding n.png…" in the caption (on an empty carousel, in its line), and no byte until it
+lands, the frame then showing it.
 
-Each time the caret lands after the picture, as for any paste. A paste has no wait drawn: the
-editor holds its import, and the carousel can't see it.
+- At a slide's end: the ring after that slide's dot, then a new slide after it
+- At a slide's start: the ring before that slide's dot, then a new slide before it
+- Over a selected picture: the ring before its dot, then the picture in its place
+- On an empty carousel's blank slide: the wait in its line, then a blank line off both colon lines
+- At the title's end: the ring first, then the first slide
+
+Each time the caret lands after the picture, as for any paste.
+
+- Letters typed in `After` while it waits: they stay, the caret stays after them, and the picture
+  lands at its slot
+- A failed paste: "Couldn't add n.png." with Retry and Dismiss, and no byte changes. Retry lands
+  it at its slot, through the carousel's own add, so no caret is put after it. Dismiss takes the
+  note away
+- A failed paste over a selected picture, retried: it lands beside that picture, which stays
+- A picture pasted in `Before`: the carousel draws no wait, and it lands in `Before`
 
 ## Miss-analysis
 
@@ -87,3 +100,6 @@ editor holds its import, and the carousel can't see it.
   the wait rows checked the picture's source and the caption, never what the frame looked like
 - The frame's box stood 4px above the picture, taking the drop line up into the title line; the
   cue rows checked which edge held the line, not where it ran
+- A pasted picture showed no wait and no failure: the editor held a paste's import and told the
+  box nothing, so the carousel drew only the waits it started itself, and the paste rows read
+  only the bytes after

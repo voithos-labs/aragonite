@@ -2,8 +2,8 @@
   A carousel's drawing: the title line with its dots and its `+`, the strip of slides in a 3:2 frame,
   the arrows over it and the shown picture's alt as the caption. The strip is the editor's own child
   list, laid out sideways and scrolled, so a caret, a find or an undo that lands in a hidden slide
-  scrolls it into view and the shown slide is always read back from the scroll. Pictures added by
-  the `+` or a drop wait in the frame, dimmed, until the host's import answers.
+  scrolls it into view and the shown slide is always read back from the scroll. Pictures waiting on
+  the host's import (a paste's, a drop's, the `+`'s) stand in the frame, dimmed, until it answers.
 -->
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
@@ -24,11 +24,10 @@
 	const MOST_DOTS = 10;
 	const STEP_MS = 180;
 
-	/** Pictures handed to the host's import, waiting at `slot`, the last slot their ticket read. */
+	/** Pictures waiting on the host's import, at `slot`, the last slot their ticket read. */
 	interface Wait {
-		files: File[];
-		urls: string[];
 		ticket: ImportTicket;
+		urls: string[];
 		slot: number;
 	}
 
@@ -42,6 +41,7 @@
 	let failure = $state.raw<{ files: readonly File[]; slot: number } | null>(null);
 	let fresh = $state.raw<{ from: number; to: number } | null>(null);
 	let picker = $state<HTMLInputElement>();
+	let gone = false;
 
 	const slides = $derived(block.children);
 	const count = $derived(slides.length);
@@ -64,7 +64,7 @@
 		void block;
 		return waits.map((wait) => (wait.slot = wait.ticket.slot() ?? wait.slot));
 	});
-	const waiting = $derived(waits.flatMap((wait, k) => wait.files.map(() => waitSlots[k])));
+	const waiting = $derived(waits.flatMap((wait, k) => wait.ticket.files.map(() => waitSlots[k])));
 	const pending = $derived(viewing ? waits[0] : undefined);
 	/** The dots in document order: a slide's, a waiting picture's ring, and the drop's tick. */
 	const marks = $derived.by(() => {
@@ -147,27 +147,30 @@
 		shown = slideAt(list.scrollLeft, list.clientWidth, count);
 	}
 
-	/** Hands `files` to the host's import, to land as slides at `slot`, and shows them waiting. */
+	/** Hands `files` to the host's import, to land as slides at `slot`. */
 	function add(files: readonly File[], slot: number) {
-		const ticket = ctx.editor.importImages(files, { into: block, slot });
-		const pictures = files.filter((file) => file.type.startsWith('image/'));
-		const wait = {
-			files: pictures,
-			urls: pictures.map((f) => URL.createObjectURL(f)),
-			ticket,
-			slot
-		};
+		ctx.editor.importImages(files, { into: block, slot });
+	}
+
+	/** Shows an import waiting in the carousel, until it settles. */
+	function track(ticket: ImportTicket) {
+		if (waits.some((wait) => wait.ticket === ticket)) return;
+		const urls = ticket.files.map((f) => URL.createObjectURL(f));
+		const wait = { ticket, urls, slot: ticket.slot() ?? 0 };
 		failure = fresh = null;
-		if (pictures.length) [waits, viewing] = [[...waits, wait], true];
+		[waits, viewing] = [[...waits, wait], true];
 		void ticket.settled.then((outcome) => settle(wait, outcome));
 	}
 
 	async function settle(wait: Wait, { landed, failed }: ImportOutcome) {
+		// Unmounted, the carousel let go of its waits; drawn again, it reads them back from the editor.
+		if (gone) return;
 		waits = waits.filter((other) => other !== wait);
 		wait.urls.forEach((url) => URL.revokeObjectURL(url));
 		viewing &&= waits.length > 0;
 		// A retry goes where the first failed file would have stood among those that landed.
-		const before = landed.filter((f) => wait.files.indexOf(f) < wait.files.indexOf(failed[0]));
+		const { files } = wait.ticket;
+		const before = landed.filter((f) => files.indexOf(f) < files.indexOf(failed[0]));
 		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
 		if (!landed.length) return;
 		fresh = { from: wait.slot, to: wait.slot + landed.length };
@@ -182,23 +185,21 @@
 		if (files.length) add(files, empty ? 0 : at + 1);
 	}
 
-	// The drop goes through the same import, at the slot the editor resolved, so the wait shows.
-	function dropped(event: DragEvent) {
-		const slot = ctx.drag?.slot;
-		if (slot === undefined || event.defaultPrevented || !event.dataTransfer) return;
-		event.preventDefault();
-		add([...event.dataTransfer.files], slot);
-	}
-
 	onMount(() => {
 		const list = strip();
 		list.addEventListener('scroll', readScroll);
 		const off = ctx.editor.on('selection', ({ selection }) => follow(selection));
 		return () => {
+			gone = true;
 			list.removeEventListener('scroll', readScroll);
 			off();
 			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));
 		};
+	});
+
+	// Every import waiting to land here, a paste's and a drop's as well as the `+`'s, is the editor's.
+	$effect(() => {
+		for (const ticket of ctx.imports) untrack(() => track(ticket));
 	});
 
 	// A failure note stays until the next write in the carousel.
@@ -225,7 +226,7 @@
 		</button>
 		<button type="button" class="carousel-text" onclick={() => (failure = null)}>Dismiss</button>
 	{:else if waits.length}
-		Adding {waits[0].files[0].name}…
+		Adding {waits[0].ticket.files[0].name}…
 	{/if}
 {/snippet}
 
@@ -241,7 +242,6 @@
 	aria-roledescription="carousel"
 	aria-label={name}
 	onfocusin={followFocus}
-	ondrop={dropped}
 >
 	{#if layout !== 'source'}
 		<div class="carousel-dots" contenteditable="false">

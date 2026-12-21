@@ -51,7 +51,7 @@ Drop picture files on a carousel and they land where you dropped them. Paste the
 
 All three hand the files to the editor's `onPasteImage`, your app's hook that stores a picture and answers with its Markdown (the consumer guide's [Image paste](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#image-paste) has the details). No hook, no `+`, and dropped or pasted files aren't taken in. A picture by URL still works, since that's just Markdown.
 
-While your hook uploads, a dropped or added picture waits as a dimmed slide. If the hook fails on one, the carousel says so, with Retry and Dismiss.
+While your hook uploads, a dropped, pasted or added picture waits as a dimmed slide. If the hook fails on one, the carousel says so, with Retry and Dismiss.
 
 ## More
 
