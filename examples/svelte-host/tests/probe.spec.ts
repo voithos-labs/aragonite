@@ -12,6 +12,8 @@ type Mark = { name: string; task: number; frame: number };
 type Hops = { key: string; marks: Mark[]; late: boolean };
 
 const MODIFIERS = ['Control', 'Shift', 'Alt', 'Meta'];
+// Past the slow route's 300 ms load, so SvelteKit has made its preload (a fork, when on) before the key.
+const HOVER_MS = 450;
 
 // A MessageChannel counts tasks and requestAnimationFrame counts frames from a key's first event,
 // and patched Selection writes mark when the caret was written.
@@ -91,6 +93,7 @@ async function snapshot(page: Page) {
 		const grownShouldShow = blocks > h.host.base;
 		return {
 			preloads: ((window as any).__preloads ?? []).length,
+			forkRenders: ((window as any).__slowRenders ?? []).length,
 			source: text,
 			caret: sel ? [sel.anchor, sel.head] : null,
 			stage: document.querySelector('header')?.getAttribute('data-stage'),
@@ -180,7 +183,7 @@ async function row(
 	const press = async (key: string): Promise<Hops> => {
 		if (opts.hover) {
 			await page.hover(`[data-testid=preload-${++link}]`);
-			await page.waitForTimeout(40);
+			await page.waitForTimeout(HOVER_MS);
 		}
 		await page.evaluate(() => (window as any).__hops.arm());
 		await page.keyboard.press(key);
@@ -225,7 +228,7 @@ async function row(
 	await select(await at('Last line here.', 15));
 	if (opts.hover) {
 		await page.hover(`[data-testid=preload-${++link}]`);
-		await page.waitForTimeout(40);
+		await page.waitForTimeout(HOVER_MS);
 	}
 	await page.evaluate(() => (window as any).__hops.arm());
 	await page.evaluate(() => {

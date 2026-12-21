@@ -18,7 +18,7 @@ const OWN = ['@voithos-labs/aragonite', '@voithos-labs/aragonite-footnotes'];
 const configFile = (/** @type {boolean} */ async) =>
 	[
 		"import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';",
-		`export default { preprocess: vitePreprocess()${async ? ', compilerOptions: { experimental: { async: true } }' : ''} };`
+		`export default { preprocess: vitePreprocess()${async ? ', compilerOptions: { experimental: { async: true } }, kit: { experimental: { forkPreloads: true } }' : ''} };`
 	].join('\n');
 const TOOLCHAINS = [
 	{ from: [5, 57, 1], kit: '^3', plugin: '^7', vite: '^8', configFile: false },
