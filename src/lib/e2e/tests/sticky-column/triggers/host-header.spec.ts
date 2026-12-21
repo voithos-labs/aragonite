@@ -10,11 +10,12 @@ import { edgeKey, focusWalkKey } from '../../../platform-keys';
 // A fresh column lands a glyph or two off on the next line; the column the run held, ~190px off.
 const PIXEL_TOLERANCE = 40;
 
-function caretX(page: Page): Promise<number> {
+function caretPoint(page: Page): Promise<{ x: number; y: number }> {
 	return page.evaluate(() => {
 		const range = window.getSelection()?.getRangeAt(0);
-		if (!range) return NaN;
-		return (range.getClientRects()[0] ?? range.getBoundingClientRect()).left;
+		if (!range) return { x: NaN, y: NaN };
+		const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+		return { x: rect.left, y: rect.top };
 	});
 }
 
@@ -35,6 +36,21 @@ function caretBlock(page: Page): Promise<string | null> {
 			return null;
 		return active.closest('[data-block-path]')?.getAttribute('data-block-path') ?? null;
 	});
+}
+
+/** End, then two ArrowDowns; returns the column the run holds, End's x. Waits for the caret to
+ *  leave End's line, so keys something else took fail here rather than as a column. */
+async function arrowRun(page: Page): Promise<number> {
+	await page.keyboard.press(edgeKey('lineEnd'));
+	const start = await caretPoint(page);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('ArrowDown');
+	await expect
+		.poll(async () => (await caretPoint(page)).y, {
+			message: 'the arrow run left its starting line'
+		})
+		.not.toBe(start.y);
+	return start.x;
 }
 
 /** Clicks `target` in the header, then Tabs to the first block. Each step waits for its own
@@ -61,15 +77,18 @@ test.describe('sticky column: a trip through the host header', () => {
 	for (const { name, target } of LEAVES) {
 		test(`${name} drops the column an arrow run held`, async ({ page }) => {
 			await page.locator('.editor [contenteditable="true"]').first().click();
-			await page.keyboard.press(edgeKey('lineEnd'));
-			await page.keyboard.press('ArrowDown');
-			await page.keyboard.press('ArrowDown');
+			const runX = await arrowRun(page);
 
 			await tripThroughHeader(page, target);
-			const enteredX = await caretX(page);
+			const enteredX = (await caretPoint(page)).x;
+			// Closer than this, a held column and a fresh one land in the same spot.
+			expect(
+				Math.abs(enteredX - runX),
+				"the entry stands away from the run's column"
+			).toBeGreaterThan(PIXEL_TOLERANCE);
 
 			await page.keyboard.press('ArrowDown');
-			expect(Math.abs((await caretX(page)) - enteredX)).toBeLessThan(PIXEL_TOLERANCE);
+			expect(Math.abs((await caretPoint(page)).x - enteredX)).toBeLessThan(PIXEL_TOLERANCE);
 		});
 	}
 });
