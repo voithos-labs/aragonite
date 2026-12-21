@@ -211,21 +211,39 @@ test.describe("a plugin's rows over a range", () => {
 	});
 });
 
-test('a block dragged by its handle moves itself after a block is written above it', async ({
-	page
-}) => {
-	const editor = new EditorPage(page);
-	await editor.openDocument('```\nA\n```\n\n```\nB\n```\n\n```\nC\n```\n');
-	const block = (text: string) => page.locator('.block-host', { hasText: text }).first();
-	await hoverInPlace(block('A'));
-	const grip = (await block('A').locator('.block-drag-handle').first().boundingBox())!;
-	await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(grip.x + grip.width / 2, grip.y + 30, { steps: 4 });
-	await page.evaluate(() => (window as any).__test.peerWrite(0, 0, '```\nNEW\n```\n\n'));
-	await editor.bridge.waitForSourceContains('NEW');
-	const below = (await block('C').boundingBox())!;
-	await page.mouse.move(below.x + below.width / 2, below.y + below.height - 2, { steps: 10 });
-	await page.mouse.up();
-	await editor.bridge.waitForSourceMatches(/NEW[\s\S]*B[\s\S]*C[\s\S]*A/);
-});
+// A list's item moves inside the list, which the write above shifts down.
+const DRAGS = [
+	{
+		row: 'a top-level block',
+		source: '```\nA\n```\n\n```\nB\n```\n\n```\nC\n```\n',
+		unit: '.block-host',
+		lands: /NEW[\s\S]*B[\s\S]*C[\s\S]*A/
+	},
+	{
+		row: "a list's item",
+		source: '# T\n\n- A\n- B\n- C\n',
+		unit: '.list-item-block',
+		lands: /- B\n- C\n- A/
+	}
+];
+
+for (const { row, source, unit, lands } of DRAGS) {
+	test(`a block dragged by its handle moves itself after a block is written above it: ${row}`, async ({
+		page
+	}) => {
+		const editor = new EditorPage(page);
+		await editor.openDocument(source);
+		const block = (text: string) => page.locator(unit, { hasText: text }).first();
+		await hoverInPlace(block('A'));
+		const grip = (await block('A').locator('.block-drag-handle').first().boundingBox())!;
+		await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(grip.x + grip.width / 2, grip.y + 30, { steps: 4 });
+		await page.evaluate(() => (window as any).__test.peerWrite(0, 0, '```\nNEW\n```\n\n'));
+		await editor.bridge.waitForSourceContains('NEW');
+		const below = (await block('C').boundingBox())!;
+		await page.mouse.move(below.x + below.width / 2, below.y + below.height - 2, { steps: 10 });
+		await page.mouse.up();
+		await editor.bridge.waitForSourceMatches(lands);
+	});
+}

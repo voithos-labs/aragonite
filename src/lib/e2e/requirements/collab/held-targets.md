@@ -8,7 +8,7 @@ A card or menu the person opened over a link, a stretch of text, a block or a ta
 - a new link card holds a half-typed address while writes land in another block, just before its text and above the whole document: the address stays, and Enter links the text it was opened over (miss-analysis: the card closed on any write, and no row wrote while it was open)
 - a block's menu is open and a block is written above it: Remove removes that block, and Move up moves that paragraph (miss-analysis: each row kept the block path from when the menu opened, and no row wrote between the right-click and the pick)
 - a table cell's menu is open and a row is written above its row: Delete row deletes the row the menu was opened on (miss-analysis: the menu kept the row's index, and no row wrote inside the table while its menu was open)
-- a block is dragged by its handle and a block is written above it mid-drag: the dropped block is the one picked up (miss-analysis: the drag kept the block's path from the press, and no row wrote during a drag)
+- a block is dragged by its handle and a block is written above it mid-drag, at the top level or inside a list: the dropped block is the one picked up (miss-analysis: the drag kept the block's path from the press, and no row wrote during a drag. Inside a list, the drop then checked the list's path from the press, and the row only dragged top-level blocks)
 - a plugin's rows are open over a selected word and text is written before it: the picked row rewrites that word, on the editor route with its counting action (miss-analysis: the row's draft opened at the pick, reading the menu's offsets in newer bytes, and the held-target rows never listed a plugin's rows as a holder)
 
 ## Edge cases

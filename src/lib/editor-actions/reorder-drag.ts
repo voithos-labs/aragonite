@@ -100,6 +100,12 @@ function startSession(
 	let before: number | null = null;
 	let landing: number[] | null = null;
 
+	/** The container the line is drawn in, as its children's paths read now. */
+	function groupPath(): string | null {
+		const child = group!.querySelector<HTMLElement>(':scope > .reorder-host');
+		return (child && pathFor(child)?.slice(0, depth).join()) ?? null;
+	}
+
 	function siblings(): { index: number; rect: DOMRect }[] {
 		const out: { index: number; rect: DOMRect }[] = [];
 		for (const el of Array.from(group!.children)) {
@@ -151,7 +157,7 @@ function startSession(
 				onEnd: (reason) => {
 					const from = landing?.[depth];
 					if (reason !== 'up' || !landing || from === undefined || before === null) return;
-					if (landing.slice(0, depth).join() !== fromPath!.slice(0, depth).join()) return;
+					if (landing.slice(0, depth).join() !== groupPath()) return;
 					// Removing the dragged block shifts later indices down one, so a downward drop
 					// lands where the line showed.
 					const to = before <= from ? before : before - 1;
