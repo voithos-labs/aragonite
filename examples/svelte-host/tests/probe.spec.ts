@@ -9,7 +9,7 @@ const CELL = process.env.SVELTE_HOST_CELL ?? '';
 test.skip(!OUT, 'the probe rows run only when SVELTE_HOST_PROBE_OUT names their output');
 
 type Mark = { name: string; task: number; frame: number };
-type Hops = { key: string; marks: Mark[]; late: boolean };
+type Hops = { key: string; marks: Mark[]; late: boolean; noWrite?: boolean };
 
 const MODIFIERS = ['Control', 'Shift', 'Alt', 'Meta'];
 // Past the slow route's 300 ms load, so SvelteKit has made its preload (a fork, when on) before the key.
@@ -54,13 +54,30 @@ function instrument(modifiers: string[]) {
 	for (const type of ['beforeinput', 'input'])
 		document.addEventListener(type, () => mark(type), true);
 	const proto = Selection.prototype as unknown as Record<string, (...a: unknown[]) => unknown>;
-	for (const name of ['collapse', 'setBaseAndExtent', 'addRange', 'setPosition', 'extend']) {
+	for (const name of [
+		'collapse',
+		'setBaseAndExtent',
+		'addRange',
+		'setPosition',
+		'extend',
+		'modify',
+		'removeAllRanges',
+		'selectAllChildren',
+		'collapseToStart',
+		'collapseToEnd'
+	]) {
 		const original = proto[name];
 		proto[name] = function (this: Selection, ...args: unknown[]) {
 			mark(`sel.${name}`);
 			return original.apply(this, args);
 		};
 	}
+	// Focusing an editable moves the caret too.
+	const focus = HTMLElement.prototype.focus;
+	HTMLElement.prototype.focus = function (this: HTMLElement, ...args) {
+		mark('sel.focus');
+		return focus.apply(this, args);
+	};
 	(window as unknown as { __hops: unknown }).__hops = {
 		mark,
 		arm() {
@@ -202,7 +219,12 @@ async function row(
 		await page.keyboard.press(key);
 		await settle(page);
 		const marks: Mark[] = await page.evaluate(() => (window as any).__hops.take());
-		return { key, marks, late: lateWrite(marks) };
+		return {
+			key,
+			marks,
+			late: lateWrite(marks),
+			noWrite: !marks.some((m) => m.name.startsWith('sel.'))
+		};
 	};
 	// Bounded, so a wait that never settles reads as a finding instead of a hung row.
 	let selected: unknown = null;
@@ -254,7 +276,14 @@ async function row(
 	});
 	await settle(page);
 	const pasteMarks: Mark[] = await page.evaluate(() => (window as any).__hops.take());
-	await step('paste', [{ key: 'paste', marks: pasteMarks, late: lateWrite(pasteMarks) }]);
+	await step('paste', [
+		{
+			key: 'paste',
+			marks: pasteMarks,
+			late: lateWrite(pasteMarks),
+			noWrite: !pasteMarks.some((m) => m.name.startsWith('sel.'))
+		}
+	]);
 
 	if (opts.hold) {
 		await page.evaluate(() => {
@@ -274,6 +303,7 @@ function brief(h: Hops) {
 	return {
 		key: h.key,
 		late: h.late,
+		noWrite: h.noWrite,
 		marks: h.marks.map((m) => `${m.name}@t${m.task}f${m.frame}`).join(' ')
 	};
 }
@@ -287,7 +317,8 @@ const ROWS = [
 	{ name: 'entangled', opts: { hold: true, entangle: true } },
 	{ name: 'deferred', opts: { hold: true, defer: true } }
 ];
-// `SVELTE_HOST_ROWS` (comma-separated) picks rows; the lane's four run by default.
+// `SVELTE_HOST_ROWS` (comma-separated) picks rows; the lane's four run by default, and `entangled`
+// and `deferred` are hosts whose own writes meet the editor's batch.
 const picked = process.env.SVELTE_HOST_ROWS?.split(',') ?? ['load', 'type', 'pending', 'preload'];
 
 for (const { name, opts } of ROWS.filter((r) => picked.includes(r.name))) {
