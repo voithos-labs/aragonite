@@ -3,6 +3,7 @@ import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { skipUnlessSupported } from '../../browser-engine';
 import { edgeKey } from '../../platform-keys';
 import { count, findInput, openFind, typeQuery } from '../search/helpers';
+import { overlayDrift } from '../blocks/image/helpers';
 import {
 	arrowShows,
 	carouselDoc,
@@ -204,6 +205,30 @@ test.describe('the carousel follows the caret', () => {
 		await expect(page.locator('[data-image-overlay]')).toBeVisible();
 		await hoverInPlace(frame, { position: { x: 20, y: 200 } });
 		expect(await arrowShows(page, 'next')).toBe(false);
+	});
+});
+
+// Finn's picture UI sits over the editor, outside the strip, so it has to hear the strip scroll.
+test.describe('the picture UI in the strip', () => {
+	const pictureAt = (slide: number) => `[data-block-path='[1,${slide + 1}]'] [data-image-widget]`;
+
+	test('ArrowDown onto a hidden picture: its UI rides the step to it', async ({ page }) => {
+		const editor = await openCarousel(page);
+		await editor.focusBlockAtPath([1, 1], 0);
+		await page.keyboard.press('ArrowDown');
+		await expect(page.locator('[data-image-overlay]')).toBeVisible();
+		await expectShown(page, 1);
+		await expect.poll(() => overlayDrift(page, pictureAt(1))).toBeLessThanOrEqual(1);
+	});
+
+	test('a swipe sideways with a picture selected: its UI goes with it', async ({ page }) => {
+		await openCarousel(page);
+		await clickInPlace(page.locator(pictureAt(0)));
+		await expect(page.locator('[data-image-overlay]')).toBeVisible();
+		await hoverInPlace(page.locator('.carousel'));
+		await page.mouse.wheel(700, 0);
+		await expectShown(page, 1);
+		await expect.poll(() => overlayDrift(page, pictureAt(0))).toBeLessThanOrEqual(1);
 	});
 });
 

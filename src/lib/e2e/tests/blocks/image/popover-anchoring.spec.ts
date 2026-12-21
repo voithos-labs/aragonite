@@ -1,6 +1,6 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
-import { waitForAllImagesLoaded } from './helpers';
+import { overlayDrift, waitForAllImagesLoaded } from './helpers';
 
 test.describe('image popover anchoring', () => {
 	let editor: EditorPage;
@@ -50,6 +50,9 @@ test.describe('image popover anchoring', () => {
 	// A sibling image's slow reload moves the selected widget without resizing it, so listening
 	// only for `ResizeObserver`, `edit` and window resize strands the popover over the wrong image.
 	test('overlay re-anchors when a sibling image finishes loading and reflows', async ({ page }) => {
+		// Tall enough that the reflow leaves the image in view; the editor scrolling it back into
+		// view would re-anchor the overlay before the load does.
+		await page.setViewportSize({ width: 1280, height: 1000 });
 		await editor.loadContent(
 			'![one|400](/test-fixtures/sample.png)\n\n![two|200](/test-fixtures/sample.png)\n'
 		);
@@ -124,5 +127,25 @@ test.describe('image popover anchoring', () => {
 
 		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
 		await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
+	});
+
+	// A scroller inside the document moves the image without resizing it or editing anything,
+	// and its scroll fires on that scroller alone; a host's CSS gives the quote one here.
+	test('overlay follows an image in a box that scrolls inside the document', async ({ page }) => {
+		await page.addStyleTag({
+			content: '.editor .blockquote-block { max-height: 160px; overflow-y: auto; }'
+		});
+		await editor.loadContent(
+			'> ![cat|200](/test-fixtures/sample.png)\n>\n> one\n>\n> two\n>\n> three\n>\n> four\n'
+		);
+		await waitForAllImagesLoaded(page);
+		const cat = page.locator('[data-image-widget]').first();
+		await cat.click();
+		await page.locator('.md-image-properties').waitFor({ state: 'visible' });
+		const at = (await cat.boundingBox())!;
+		await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+		await page.mouse.wheel(0, 60);
+		await expect.poll(async () => (await cat.boundingBox())!.y).toBeLessThan(at.y - 30);
+		await expect.poll(() => overlayDrift(page, '[data-image-widget]')).toBeLessThanOrEqual(1);
 	});
 });

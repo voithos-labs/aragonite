@@ -2,7 +2,8 @@ import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import type { EditorPage } from '../../editor-page';
 import { enterPresentationMode } from './helpers';
-import { URL_FIELD, commitUrl, openCardOn } from './link-card-helpers';
+import { CARD, URL_FIELD, commitUrl, openCardOn } from './link-card-helpers';
+import { textRunCenter } from '../../text-runs';
 
 // The card over links that do not live in a top-level paragraph.
 // Requirements: e2e/requirements/presentation/live-link-card-containers.md.
@@ -81,5 +82,39 @@ test.describe('live-mode link card: inside containers', () => {
 
 		await ep.undo();
 		await ep.bridge.waitForSourceContains('[beta](https://two.test)');
+	});
+});
+
+test.describe('live-mode link card: in a table scrolled sideways', () => {
+	const COLS = 12;
+	const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+	// Twelve long headers outgrow an 800px viewport, so the table scrolls sideways.
+	const WIDE = [
+		row(Array.from({ length: COLS }, (_, i) => `Header-Col-${i + 1}`)),
+		row(Array(COLS).fill('---')),
+		row(['see [alpha](https://one.test)', ...Array.from({ length: COLS - 1 }, (_, i) => `a${i}`)])
+	].join('\n');
+
+	test('the card follows its link as the table scrolls', async ({ page }) => {
+		await page.setViewportSize({ width: 800, height: 720 });
+		const ep = await enterPresentationMode(page, 'live', WIDE);
+		await openCardOn(ep, page, 'alpha');
+		const offset = async () => {
+			const card = (await page.locator(CARD).boundingBox())!;
+			return card.x - (await textRunCenter(page, 'alpha')).x;
+		};
+		const before = await offset();
+		const link = await textRunCenter(page, 'alpha');
+		await page.mouse.move(link.x, link.y);
+		await page.mouse.wheel(120, 0);
+		await expect
+			.poll(() =>
+				page
+					.locator('[role="table"]')
+					.first()
+					.evaluate((el) => el.scrollLeft)
+			)
+			.toBeGreaterThan(50);
+		await expect.poll(async () => Math.abs((await offset()) - before)).toBeLessThanOrEqual(1);
 	});
 });

@@ -37,6 +37,23 @@ export async function waitForAllImagesLoaded(page: Page): Promise<void> {
 	if ((await images.count()) > 0) await waitForImagesDecoded(images);
 }
 
+/** How far the picture overlay sits off the widget `selector` names: the largest gap between
+ *  their matching edges, in px, or null with either missing. */
+export const overlayDrift = (page: Page, selector: string) =>
+	page.evaluate((selector) => {
+		const overlay = document.querySelector('[data-image-overlay]');
+		const widget = document.querySelector(selector);
+		if (!overlay || !widget) return null;
+		const a = overlay.getBoundingClientRect();
+		const b = widget.getBoundingClientRect();
+		return Math.max(
+			Math.abs(a.left - b.left),
+			Math.abs(a.top - b.top),
+			Math.abs(a.right - b.right),
+			Math.abs(a.bottom - b.bottom)
+		);
+	}, selector);
+
 /** The document caret: the native range count and the editor's own read of the selection. */
 export async function documentCaret(page: Page): Promise<[number, unknown]> {
 	return page.evaluate(() => [

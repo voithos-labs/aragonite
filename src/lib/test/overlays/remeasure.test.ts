@@ -49,7 +49,9 @@ function queue() {
 	};
 }
 
-function wire(parts: ReturnType<typeof mountParts>, blockRef?: BlockComponent) {
+type Parts = ReturnType<typeof mountParts>;
+
+function wire(parts: Parts, blockRef?: BlockComponent) {
 	const measure = vi.fn();
 	const textMoves = createTextMoves();
 	const { measureSoon, drain } = queue();
@@ -90,16 +92,49 @@ describe('wireOverlayRemeasure', () => {
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
 
-	it('measures again when the block’s own scroll container scrolls', () => {
+	// Scroll doesn't bubble: each row fires it on the scroller alone, as the browser does.
+	it.each([
+		['inside the block', (parts: Parts, scroller: HTMLElement) => parts.el.append(scroller)],
+		[
+			'between the block and the root',
+			(parts: Parts, scroller: HTMLElement) => {
+				parts.editorRoot.append(scroller);
+				scroller.append(parts.el);
+			}
+		]
+	])('measures again when a scroller %s scrolls', (_, place) => {
 		const parts = mountParts();
-		const inner = document.createElement('div');
-		inner.style.overflowY = 'auto';
-		parts.el.appendChild(inner);
+		const scroller = document.createElement('div');
+		place(parts, scroller);
 		const { measure, drain } = wire(parts);
 		drain();
 
-		inner.dispatchEvent(new Event('scroll'));
+		scroller.dispatchEvent(new Event('scroll'));
 
+		expect(measure).toHaveBeenCalledTimes(2);
+	});
+
+	it('an overlay over the editor measures for a scroller holding its anchor, and no other', () => {
+		const parts = mountParts();
+		const strip = document.createElement('div');
+		const picture = document.createElement('span');
+		const elsewhere = document.createElement('div');
+		strip.appendChild(picture);
+		parts.editorRoot.append(strip, elsewhere);
+		const measure = vi.fn();
+		const { measureSoon, drain } = queue();
+		wireOverlayRemeasure({
+			...parts,
+			blockRef: undefined,
+			measure,
+			measureSoon,
+			anchor: () => picture
+		});
+		drain();
+
+		elsewhere.dispatchEvent(new Event('scroll'));
+		expect(measure).toHaveBeenCalledTimes(1);
+		strip.dispatchEvent(new Event('scroll'));
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
 
