@@ -20,7 +20,9 @@ export const host = $state({
 	page: Promise.resolve('page ready'),
 	text: SOURCE,
 	blocks: 0,
-	base: 0
+	base: 0,
+	insert: '',
+	control: 0
 });
 
 /** @type {Record<string, (value: string) => void>} */

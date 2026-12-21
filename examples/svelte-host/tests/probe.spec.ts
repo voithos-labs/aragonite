@@ -141,6 +141,31 @@ async function row(
 	);
 	steps.push({ step: 'load', ...(await snapshot(page)) });
 	if (name === 'load') return;
+	if (name === 'effect') {
+		await page.evaluate(() =>
+			(window as any).__host.editor.select(
+				(window as any).__host.editor.doc.text.indexOf('Last line here.') + 15
+			)
+		);
+		await page.evaluate(() => ((window as any).__host.host.insert = ' Inserted.'));
+		await settle(page);
+		steps.push({
+			step: 'insert-from-effect',
+			warnings: consoleLines.length,
+			...(await snapshot(page))
+		});
+		await page.keyboard.press('Z');
+		await settle(page);
+		steps.push({ step: 'key-after', warnings: consoleLines.length, ...(await snapshot(page)) });
+		await page.evaluate(() => ((window as any).__host.host.control = 1));
+		await settle(page);
+		steps.push({
+			step: 'bare-flush-in-effect',
+			warnings: consoleLines.length,
+			...(await snapshot(page))
+		});
+		return;
+	}
 
 	if (opts.hold) {
 		await page.evaluate(() => {
@@ -241,10 +266,13 @@ const ROWS = [
 	{ name: 'load', opts: {} },
 	{ name: 'type', opts: {} },
 	{ name: 'pending', opts: { hold: true } },
-	{ name: 'preload', opts: { hover: true } }
+	{ name: 'preload', opts: { hover: true } },
+	{ name: 'effect', opts: {} }
 ];
+// `SVELTE_HOST_ROWS` (comma-separated) picks rows; the lane's four run by default.
+const picked = process.env.SVELTE_HOST_ROWS?.split(',') ?? ['load', 'type', 'pending', 'preload'];
 
-for (const { name, opts } of ROWS) {
+for (const { name, opts } of ROWS.filter((r) => picked.includes(r.name))) {
 	test(`probe row ${name}`, async ({ page }) => {
 		test.setTimeout(120_000);
 		const result: Result = { steps: [], consoleLines: [] };
