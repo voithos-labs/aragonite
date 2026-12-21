@@ -5,6 +5,7 @@
  */
 import type { Draft } from './schema/drafts';
 import type { AnyBlockKind } from './core/nodes';
+import type { Change } from './core/change';
 import type {
 	CodeMenuItemsHook,
 	PasteImageHook,
@@ -213,6 +214,12 @@ export interface EditorInstance extends Editor {
 	 * write that landed in a range since makes the commit refuse, with the reason, rather than throw.
 	 */
 	edit(): Draft;
+	/**
+	 * Writes changes another editor made, exactly as given, with no undo entry; heard as `edit` with
+	 * `op: 'applyChanges'` and `origin`. The changes are in the bytes the editor holds now, in order,
+	 * none overlapping. One that doesn't fit throws, with nothing written.
+	 */
+	applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void;
 	/**
 	 * Insert markdown as pasting it would, less its last line ending (a snippet's terminator): the
 	 * selection deleted first (a lone URL links it), one undo entry, focus at the last place it

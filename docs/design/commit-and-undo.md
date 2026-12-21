@@ -100,7 +100,7 @@ The landing is a value, not a callback that places anything: a position (a docum
 
 Callers pick a scope; they never assemble the steps, and **this is the canonical entry for any new structural mutation** (the op-log isn't a commit step; it subscribes to `edit` downstream). The top-level and container action factories share one core through a `CommitScope` adapter, so the structural-edit sequence is single-sourced and the factories differ only in scope wiring and container-only concerns.
 
-**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event.
+**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event. Another editor's changes ask `admitsPeerWrite` instead and land there too (§ Remote writes).
 
 - A keystroke asks once, before it picks between a commit and the in-place write, and comes back with `admitted: false` and no caret. A dev build also warns `[aragonite:reading-write]`, since whatever got there offered a write it shouldn't have.
 - The reading-mode checks still left on gestures hide an affordance, or keep a promise the refusal can't keep by itself (a `run` that answers `false`, a key the editor still consumes).
@@ -139,11 +139,37 @@ Inside a list, a quote or a table at the top level, the read is smaller: just th
 
 It only goes one level down for now, so a long list inside a quote, or an outline hanging off one item, still reads its top-level block whole.
 
+**Where the caret goes.** A splice names its caret as a byte of its new bytes, or `'keep'`s the person's. `'keep'` (a peer's write, a host draft with no caret named) keeps the whole selection: a caret, a range (its start stays after text written there, its end before it), or the gap caret at its boundary. It moves only where a window reads the selection's block again or the editor's own range had to be cleared. A whole-cell table selection and an inline widget selected whole aren't kept yet.
+
+Each splice places its caret once its render lands, so a second splice before then would leave the first one's byte stale. The editor keeps one waiting caret as bytes instead: a later splice maps it through its own changes and places it, and the earlier one places nothing. Two peer writes in one task, or a host draft made from a paste's `edit`, both land the caret where the person had it.
+
 It goes through the same commit frame as everything else (reading-mode gate, undo entry, rollback, dev checks, the `edit` event, the landing), with two things missing on purpose: no list fix-up and no open-tail step. The read happens inside the frame too, so a plugin opener that throws on the new bytes fails the write and shows up on `error`, like any other write's throw. The bytes you hand it are final, with two exceptions every other write makes too. A hard break whose line a change moves out of its block loses its backslash, which a reload would read as text (`src/lib/tree-operations/stranded-breaks.ts`). An opener a change writes on a line of its own (a `$$`, a fence, a `:::note`) gets its closing line under it when a block below would close it otherwise, at whatever depth the change sits (`src/lib/tree-operations/spliced-openers.ts`). The splice makes both before it reads, and a caret you name past either moves with it. A change that joins two containers into one (two list items, say) doesn't get one yet. Blocks outside every window keep their nodes; inside one, the unchanged blocks around the change keep their ids at every depth, and so does each block read back in its own place (every block of a run read back block for block, or else the first), so their components and measured heights survive. G1.55 reads each window back together with the blocks around it, out to the blank lines, which is how a window cut short shows up in dev. Inside a container, G1.201 also reads the children's old bytes back first and warns when they don't come out as the children the container held.
 
 A range edit reads its own answer this way too. Before it commits, the range-edit core asks what its new bytes hold (where the caret lands, what a paste over a range then lands on), and the editor's host answers with this read over the tree it holds instead of parsing the document (`src/lib/range-edit/host.ts` :: `rangeHost`). That read installs nothing; the bytes still reach the tree through `commitSource`.
 
 `caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all.
+
+## Remote writes
+
+`applyChanges` is how a host writes changes another editor made (`src/lib/editor-actions/commit/remote-write.ts`). It checks them against the bytes the editor holds, throws if one doesn't fit, cuts each to the bytes that differ, and hands them to the byte splice as `history: 'remote'`.
+
+That one value changes four things:
+
+- The bytes land exactly as given. The editor that wrote them already added any closer and dropped any stranded backslash, and adding them again would make the two documents differ.
+- No undo entry is pushed, the typing burst stays open, and the redo stack stays.
+- Reading mode takes it.
+- The author's caret memory is kept unless the splice reads the caret's block again, and the caret is put back without scrolling to it.
+
+The dev checks that hold the editor's own writes to its own form (an opener closed, no stranded break, the last line as it was, CRLF pairs kept whole) skip it. The checks that the tree reads back as its bytes still run. Its `edit` names `applyChanges` and carries the caller's `origin`, so a host can tell its own echo from a person's write.
+
+A host can call it from inside the editor's own events, and then the change can't always land at once:
+
+- While a write is open, from its first change until its `edit` starts (a `selection` listener inside it, say), the call throws. The host hasn't heard that write yet, so its change has no honest bytes.
+- While a write's `edit` is being heard, while a local write's caret is landing, and while an undo or redo installs, the change waits. The waiting changes land in call order once the last hold ends, so the host hears the local `edit` first and its own change after. The bounds are checked at the call, against the bytes the changes before it will leave.
+- A public write that starts meanwhile (a draft's commit, `run`, `openMenu`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
+- `load` or a `source` swap drops what waits, since it was made for the old text.
+
+The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.
 
 ## Drafts
 

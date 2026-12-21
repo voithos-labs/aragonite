@@ -69,7 +69,10 @@ export interface SourceSplice {
 	caret: SpliceCaret | 'keep';
 	op: OpDescriptor | ScopedOpDescriptor;
 	snapshot: CommitSnapshotArg;
-	history?: UndoGrouping;
+	/** `remote` writes another editor's changes as given: no closer, no undo entry. */
+	history?: UndoGrouping | 'remote';
+	/** What the write's `edit` carries as `origin`. */
+	origin?: unknown;
 	reveal?: RevealPolicy;
 	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
 	removal?: true;
@@ -381,7 +384,8 @@ export interface CommitController {
 	continueTypingBurst(): void;
 	/** Ends what `continueTypingBurst` armed, written to or not; called at compositionend. */
 	endContinuedBurst(): void;
-	/** Whether keystrokes are joining one undo entry now, until a pause or another write ends it. */
+	/** Whether a burst is open now: keystrokes joining one undo entry, or a peer's writes, until a
+	 *  pause or another write ends it. */
 	typingBurstOpen(): boolean;
 	/** Calls `listener` each time a typing burst may have ended; returns the unsubscribe. */
 	onTypingBurstEnd(listener: () => void): () => void;

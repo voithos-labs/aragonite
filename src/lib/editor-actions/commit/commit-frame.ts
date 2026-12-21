@@ -2,7 +2,8 @@
  * The synchronous body every write to the document runs, a structural commit and a keystroke
  * written in place alike: the refusal of a write started inside another, the reading-mode check,
  * the undo entry, the write with its rollback on a throw, the dev checks over what it wrote, then
- * the content version, the gap caret and `edit`.
+ * the content version, the gap caret and `edit`. A peer's change is refused until `edit` starts,
+ * and waits while it is heard.
  */
 
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -30,7 +31,7 @@ import { lastLineOf } from '../../invariants/open-tail';
 import type { UndoManager } from '../../undo/types';
 import { byteIn, captureChange, changeAfter, type BlockReach } from './change-record';
 import type { ByteChange } from '../../tree-operations/byte-changes';
-import { admitsWrite, failWrite, startsAlone } from './reading-write-gate';
+import { admitsPeerWrite, admitsWrite, failWrite, writeOpen } from './reading-write-gate';
 import { keepOwnedNodes } from './saved-bytes';
 import type { EditorActionsDeps } from '../deps';
 import type { TopLevelChange } from '../../tree-operations/top-level-starts';
@@ -44,9 +45,10 @@ export interface WrittenNodes {
 
 type UndoStacks = ReturnType<UndoManager['getStacks']>;
 
-/** The undo entry a write goes into: a commit's declared grouping, or `burst` for the keystroke
- *  written in place, whose typing push already made its entry and which ends no burst. */
-export type FrameHistory = UndoGrouping | 'burst';
+/** The undo entry a write goes into: a commit's declared grouping, `burst` for the keystroke
+ *  written in place, whose typing push already made its entry, or `remote` for another editor's
+ *  changes, which go into none. Neither of the last two ends a burst. */
+export type FrameHistory = UndoGrouping | 'burst' | 'remote';
 
 export interface FrameWrite {
 	/** Names the write in a reading-mode refusal when there is no `op`. */
@@ -65,6 +67,8 @@ export interface FrameWrite {
 	 *  and before `apply`, only while an open draft or an `edit` listener reads what it changed. */
 	exact?(): readonly ByteChange[] | null;
 	history: FrameHistory;
+	/** What the write's `edit` carries as `origin`. */
+	origin?: unknown;
 	/** Works out what the write will write, before its undo entry; false when it can't, which
 	 *  writes nothing. A throw fails the write as one in `apply` does. */
 	prepare?(): boolean;
@@ -113,8 +117,11 @@ export function createCommitFrame(
 	undo: FrameUndo
 ): (write: FrameWrite) => FrameOutcome {
 	function run(write: FrameWrite): FrameOutcome {
-		deps.caretMemory.forget();
-		if (write.history !== 'burst') undo.endTypingBurst();
+		// Another editor's write keeps what the caret memory holds, unless it reads the caret's block
+		// again (`byte-splice.ts`).
+		const remote = write.history === 'remote';
+		if (!remote) deps.caretMemory.forget();
+		if (write.history !== 'burst' && !remote) undo.endTypingBurst();
 		if (devChecksOn) {
 			// `invariants` imports nothing at runtime, so the number[] to DocPath conversion is here.
 			assertCommitPaths(
@@ -147,10 +154,14 @@ export function createCommitFrame(
 			capture && exact
 				? { changes: exact, at: byteIn(deps.bytes.measured(), { part: capture.lo, offset: 0 }) }
 				: null;
-		// Not for a keystroke written in place, which keeps its block whole, and up to the size the
-		// other whole-document checks read.
+		// Not for a keystroke written in place, which keeps its block whole, nor another editor's
+		// bytes, which are as it wrote them; up to the size the other whole-document checks read.
 		const bytesBefore =
-			devChecksOn && !perfEnabled() && write.history !== 'burst' && deps.doc.children.length <= 2000
+			devChecksOn &&
+			!perfEnabled() &&
+			write.history !== 'burst' &&
+			!remote &&
+			deps.doc.children.length <= 2000
 				? serialize(deps.doc)
 				: null;
 		const announced = (): FrameOutcome => {
@@ -159,7 +170,7 @@ export function createCommitFrame(
 				// Inside the try: the push reads the live selection through plugin block refs.
 				undo.push(write.snapshot, write.history);
 				const wasOpen = endsOpen(deps.doc);
-				const lastLine = devChecksOn ? lastLineOf(deps.doc) : null;
+				const lastLine = devChecksOn && !remote ? lastLineOf(deps.doc) : null;
 				deps.starts.duringWrite(() => {
 					const changed = owned.during(() => write.apply(wasOpen));
 					if (write.discardIfNoop && !changed) {
@@ -206,10 +217,20 @@ export function createCommitFrame(
 		// A write moves what the gap caret's boundary index names; after the push, so the stored
 		// entry keeps the gap.
 		deps.selectionState.clearGapCaret();
-		if (write.op) {
-			emitEdit(deps, toEditEvent(write.op, write.op.eventPath, Date.now()), write.replaced());
-		}
 		return 'written';
+	}
+
+	/** Announces a written write's `edit`, with a peer's changes made from a listener held until
+	 *  every listener heard it. */
+	function announce(write: FrameWrite): void {
+		if (!write.op) return;
+		const release = deps.holds.hold(false);
+		try {
+			const event = toEditEvent(write.op, write.op.eventPath, Date.now(), write.origin);
+			emitEdit(deps, event, write.replaced());
+		} finally {
+			release();
+		}
 	}
 
 	/** The write's `prepare`, run before anything is written: null when the write goes ahead. */
@@ -234,11 +255,18 @@ export function createCommitFrame(
 	}
 
 	function runFrame(write: FrameWrite): FrameOutcome {
-		if (!startsAlone(deps, write.op)) return 'failed';
+		// Its bytes are worked out already, so the frame lands nothing that waits.
+		if (writeOpen(deps, write.op)) return 'failed';
 		const target = write.op?.eventPath ?? write.snapshot.path;
 		const op = write.op?.kind ?? write.entry;
-		if (!admitsWrite(deps, op, () => blockNodeAt(deps.doc, target)?.kind)) return 'refused';
-		return prepared(write) ?? run(write);
+		const admitted =
+			write.history === 'remote'
+				? admitsPeerWrite(deps)
+				: admitsWrite(deps, op, () => blockNodeAt(deps.doc, target)?.kind);
+		if (!admitted) return 'refused';
+		const outcome = deps.holds.opened(() => prepared(write) ?? run(write));
+		if (outcome === 'written') announce(write);
+		return outcome;
 	}
 
 	return runFrame;

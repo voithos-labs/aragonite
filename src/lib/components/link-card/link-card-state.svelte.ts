@@ -1,17 +1,15 @@
-// The open link card's target: only what identifies it, a path plus where the construct starts,
-// because every commit rebuilds the inline tree and a captured node would point at moved bytes.
+// The open link card's target: where the construct starts, or the range a create wraps, held as
+// bytes so it follows every write and is lost only to one inside it; a captured node would point
+// at moved bytes, since every commit rebuilds the inline tree.
 
 import type { LinkTarget } from '../blocks/text/link-at-point';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { rangeHolder } from '../../selection/held-selection';
+import type { BlockSpan, HeldPlace } from '../../selection/range-bytes';
 
 /** The create gesture's target: the raw range a commit would wrap. A range, not a construct,
  *  since the document holds nothing until Enter writes it, so Escape has nothing to clean up. */
-export interface CreateLinkTarget {
-	path: number[];
-	start: number;
-	end: number;
-}
+export type CreateLinkTarget = BlockSpan;
 
 export interface LinkCardState {
 	getTarget(): LinkTarget | null;
@@ -20,6 +18,10 @@ export interface LinkCardState {
 	/** Zero for a click, a fresh number for each keyboard entry; the card focuses its field when
 	 *  it changes, which also covers `Mod+K` on a card already open. */
 	getFocusEpoch(): number;
+	/** A fresh number for each entry, so the card starts over only when it opens again. */
+	getEntry(): number;
+	/** Whether a write landed inside the target, which the card closes on. */
+	lost(): boolean;
 	/** Positioned beside a live caret; the document keeps focus. The click gesture.
 	 *  False when `canOpen` refused and no card opened. */
 	open(target: LinkTarget): boolean;
@@ -44,17 +46,21 @@ export interface LinkCardOptions {
 	/** For create: requires the selection `canOpen` forbids, since the range is the target. All
 	 *  three checks refuse a range across blocks. */
 	canOpenCreate: () => boolean;
+	/** Holds a target's bytes while the card shows; null where they name none. */
+	hold: (span: BlockSpan) => HeldPlace<BlockSpan> | null;
 }
 
 /** The three entry checks over the editor's selection. A range across blocks refuses all three;
  *  a range inside one block, the editor's or the browser's, is one a create wraps. */
 export function linkCardGates(
 	selection: Pick<SelectionState, 'ownsRange' | 'rangeInOneBlock'>,
-	onOpen: () => void
+	onOpen: () => void,
+	hold: LinkCardOptions['hold']
 ): LinkCardOptions {
 	const spansBlocks = () => selection.ownsRange && !selection.rangeInOneBlock;
 	return {
 		onOpen,
+		hold,
 		canOpen: () => rangeHolder(selection) === null,
 		canEnter: () => !spansBlocks(),
 		canOpenCreate: () => selection.rangeInOneBlock || rangeHolder(selection) === 'browser'
@@ -62,23 +68,39 @@ export function linkCardGates(
 }
 
 export function createLinkCardState(options: LinkCardOptions): LinkCardState {
-	let target = $state<LinkTarget | null>(null);
-	let createTarget = $state<CreateLinkTarget | null>(null);
+	let held = $state.raw<{ edit: boolean; place: HeldPlace<BlockSpan> } | null>(null);
 	let focusEpoch = $state(0);
 	let entries = 0;
+	let entry = $state(0);
+	// One object while the bytes stay put, so a reader re-runs only when the target moves.
+	let last: BlockSpan | null = null;
+	const now = $derived.by(() => {
+		const next = held?.place.now() ?? null;
+		return (last = next && last && sameSpan(next, last) ? last : next);
+	});
 
-	function seat(next: LinkTarget, admits: () => boolean): boolean {
+	function take(span: BlockSpan, edit: boolean, admits: () => boolean): boolean {
 		if (!admits()) return false;
-		createTarget = null;
-		target = { path: [...next.path], sourceStart: next.sourceStart };
+		const place = options.hold({ ...span, path: [...span.path] });
+		if (!place) return false;
+		const was = now;
+		held?.place.release();
+		// The same target again keeps the card, and what its fields hold.
+		if (!was || held?.edit !== edit || !sameSpan(was, span)) entry++;
+		held = { edit, place };
 		options.onOpen();
 		return true;
 	}
 
+	const seat = (next: LinkTarget, admits: () => boolean) =>
+		take({ path: next.path, start: next.sourceStart, end: next.sourceStart }, true, admits);
+
 	return {
-		getTarget: () => target,
-		getCreateTarget: () => createTarget,
+		getTarget: () => (held?.edit && now ? { path: now.path, sourceStart: now.start } : null),
+		getCreateTarget: () => (held && !held.edit ? now : null),
 		getFocusEpoch: () => focusEpoch,
+		getEntry: () => entry,
+		lost: () => held !== null && now === null,
 		open: (next) => {
 			if (!seat(next, options.canOpen)) return false;
 			focusEpoch = 0;
@@ -90,16 +112,16 @@ export function createLinkCardState(options: LinkCardOptions): LinkCardState {
 			return true;
 		},
 		enterCreate: (next) => {
-			if (!options.canOpenCreate()) return false;
-			target = null;
-			createTarget = { path: [...next.path], start: next.start, end: next.end };
-			options.onOpen();
+			if (!take(next, false, options.canOpenCreate)) return false;
 			focusEpoch = ++entries;
 			return true;
 		},
 		close: () => {
-			target = null;
-			createTarget = null;
+			held?.place.release();
+			held = null;
 		}
 	};
 }
+
+const sameSpan = (a: BlockSpan, b: BlockSpan) =>
+	a.start === b.start && a.end === b.end && a.path.join() === b.path.join();

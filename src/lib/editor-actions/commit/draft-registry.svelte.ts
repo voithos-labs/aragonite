@@ -14,7 +14,7 @@ import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
 import type { ByteChange } from '../../tree-operations/byte-changes';
 import type { DocumentStamps } from './document-stamp';
-import { startsAlone, type OpenWriteCheck } from './reading-write-gate';
+import { startsAlone, type WriteEntry } from './reading-write-gate';
 import { serialize } from '../../core/serializer';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -70,6 +70,8 @@ export interface InternalDraft extends Draft {
 	close(): void;
 	/** `insertMarkdown`'s insert, at the caret or `below`: the one the plugins' paste rewrites read. */
 	insertAsPaste(markdown: string, below: boolean): this;
+	/** A draft of `plugin`'s over the bytes this one opened on; asked while this one is open. */
+	reopen(plugin: string): InternalDraft;
 }
 
 /** How a draft writes; read at its commit, so the editor can build the writers after the drafts. */
@@ -82,7 +84,7 @@ export interface DraftWrites {
 }
 
 /** `starts` and `events` refuse a commit started while another write is open. */
-export interface DraftRegistryDeps extends OpenWriteCheck {
+export interface DraftRegistryDeps extends WriteEntry {
 	/** `vouch` compares what is kept of the blocks a commit's ranges and data name with the tree. */
 	readonly starts: Pick<KeptStarts, 'writing' | 'vouch'>;
 	stamps: Pick<DocumentStamps, 'current' | 'historySwapping'>;
@@ -126,12 +128,16 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 	function draft(
 		watched: PartRange | null,
 		onEnd: (made: Draft) => void,
-		plugin?: string
+		plugin?: string,
+		// The bytes it opened on, the text for the dev check that no write went unrecorded.
+		origin: Opened & { text: string } = {
+			start: base + log.length,
+			on: deps.stamps.current(),
+			text: devChecksOn ? serialize(deps.doc()) : ''
+		}
 	): InternalDraft {
-		const openedOn = deps.stamps.current();
-		// The bytes it opened on, for the dev check that no write went unrecorded.
-		const openedText = devChecksOn ? serialize(deps.doc()) : '';
-		const opened = { start: base + log.length, on: openedOn };
+		const { on: openedOn, text: openedText } = origin;
+		const opened = { start: origin.start, on: openedOn };
 		const gone = () => !openedOn.live || torn.has(made);
 		open.add(opened);
 		const since = () => (open.has(opened) ? log.slice(opened.start - base) : []);
@@ -149,9 +155,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 		// Fixed at its end, since an ended draft stops hearing writes.
 		let touchedAtEnd = false;
 
+		// A range read once keeps its mapping, so the next read maps only the writes since.
+		const mapped = new Map<string, { at: PartRange | null; upTo: number }>();
 		const current = (range: PartRange): PartRange | null => {
-			let at: PartRange | null = range;
-			for (const change of since()) if (!(at = at && rangeThrough(at, change))) return null;
+			if (!open.has(opened)) return range;
+			const { from, to } = range;
+			const key = `${from.part}:${from.offset}:${to.part}:${to.offset}`;
+			let { at, upTo } = mapped.get(key) ?? { at: range, upTo: opened.start };
+			for (; at && upTo < base + log.length; upTo++) at = rangeThrough(at, log[upTo - base]);
+			mapped.set(key, { at, upTo: base + log.length });
 			return at;
 		};
 
@@ -167,7 +179,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			onEnd(made);
 		}
 
-		async function land(caret: number | undefined): Promise<DraftResult> {
+		async function land(caret: number | undefined, origin: unknown): Promise<DraftResult> {
 			if (!startsAlone(deps, { kind: 'replaceBlock' }))
 				return refused('busy', 'it was committed inside another write');
 			if (gone()) return refused('unloaded', 'another document replaced the one it opened on');
@@ -179,7 +191,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			if (illegal) return refused('illegal', illegal);
 			const doc = deps.doc();
 			if (writes.length === 0 && datas.length === 0 && bodies.length === 0)
-				return write(doc, [], caret);
+				return write(doc, [], caret, origin);
 			const placed: PartRange[] = [];
 			for (const pending of writes) {
 				const at = current(pending.range);
@@ -217,10 +229,16 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				if (!Array.isArray(changes)) return changes;
 				for (const change of changes) unsorted.push(change);
 			}
-			const changes = [...unsorted].sort((a, b) => a.from - b.from || a.to - b.to);
-			for (let i = 1; i < changes.length; i++) {
-				if (changes[i].from < changes[i - 1].to || changes[i].from === changes[i - 1].from)
-					return refused('overlap', `two of its ranges meet at byte ${changes[i].from}`);
+			// Sorted stably, so inserts at one byte keep the order they were called in.
+			const changes: ByteChange[] = [];
+			for (const change of [...unsorted].sort((a, b) => a.from - b.from || a.to - b.to)) {
+				const last = changes.at(-1);
+				if (last && change.from < last.to)
+					return refused('overlap', `two of its ranges meet at byte ${change.from}`);
+				// An insert followed by a write from its byte is one change: the insert's text, then the write.
+				if (last?.from === change.from)
+					changes[changes.length - 1] = { ...change, insert: last.insert + change.insert };
+				else changes.push(change);
 			}
 			const text = deps.source();
 			if (devChecksOn && lengths) {
@@ -245,10 +263,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			const changed = changes.filter((c) => text.slice(c.from, c.to) !== c.insert);
 			if (changed.length === 0 && inserts.length === 0)
 				return refused('empty', 'it writes only the bytes already there');
-			return write(doc, changed, caret);
+			return write(doc, changed, caret, origin);
 		}
 
-		async function write(doc: DocumentView, changes: ByteChange[], caret: number | undefined) {
+		async function write(
+			doc: DocumentView,
+			changes: ByteChange[],
+			caret: number | undefined,
+			origin: unknown
+		) {
 			// A draft needs no record of its own write.
 			drop(opened);
 			const writer = deps.writes();
@@ -261,7 +284,8 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 						exact: () => changes,
 						caret: caret === undefined ? 'keep' : { at: caret, holds: 'text' },
 						op: { kind: 'replaceBlock', detail: { source: 'draft' } },
-						snapshot: seed
+						snapshot: seed,
+						origin
 					});
 				}
 				for (const { markdown, below, asksRewrites } of inserts)
@@ -307,6 +331,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			insert: (markdown) => queue(markdown, false, false),
 			insertBelow: (markdown) => queue(markdown, true, false),
 			insertAsPaste: (markdown, below) => queue(markdown, below, true),
+			reopen: (by) => draft(null, () => {}, by, origin),
 			data(block, data) {
 				datas.push({ block, data });
 				return this;
@@ -321,7 +346,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			},
 			now({ from, to }) {
 				// With no write since it opened, its bytes are where they were, and nothing is read.
-				if (since().length === 0) return { from, to };
+				if (!open.has(opened) || base + log.length === opened.start) return { from, to };
 				lengths ??= lengthsBefore(partLengths(deps.doc()), since());
 				const mapped = current({ from: positionAt(lengths, from), to: positionAt(lengths, to) });
 				if (!mapped) return null;
@@ -343,7 +368,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 					// lands once that render is done, as a write from inside one corrupts it.
 					if ($effect.tracking()) await rendered();
 					answered = true;
-					return await land(options?.caret);
+					return await land(options?.caret, options?.origin);
 				} finally {
 					end();
 				}

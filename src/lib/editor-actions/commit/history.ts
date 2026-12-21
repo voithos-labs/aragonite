@@ -13,7 +13,7 @@ import { checkSnapshotIntegrity } from '../../invariants/snapshot-integrity';
 import { checkInstalledEntry } from '../../invariants/history-install';
 import { admitsHistoryRequest, startsAlone } from './reading-write-gate';
 import { installReading, tookTreeBytes } from './byte-splice';
-import { byteOfGap, gapAtByte } from '../../selection/range-bytes';
+import { selectionAtBytes, selectionBytes } from '../../selection/range-bytes';
 import { emitEdit, NOTHING_REPLACED, type ReplacedBlocks } from './emit-edit';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import { grammarStamp, sameGrammar } from './grammar-stamp';
@@ -21,7 +21,6 @@ import { captureChange, changeAfter } from './change-record';
 import { serialize } from '../../core/serializer';
 import { changesBetween } from '../../tree-operations/byte-changes';
 import { runsOf, spliceReading, type SpliceReading } from '../../tree-operations/byte-splice';
-import { documentByteMap } from '../../tree-operations/container-offsets';
 import {
 	changedRun,
 	measured,
@@ -30,9 +29,6 @@ import {
 	type TopLevelChange
 } from '../../tree-operations/top-level-starts';
 import { assertRestoredUnderGrammar } from '../../invariants/install';
-import { isGapSelection } from '../../selection/gap-caret';
-import type { DocumentView } from '../../core/node-views';
-import type { SelectionPoint } from '../../selection/primitives';
 
 export function createHistoryActions(
 	deps: EditorActionsDeps,
@@ -48,11 +44,18 @@ export function createHistoryActions(
 		// whichever side of the document write its scroll-into-view finishes on.
 		deps.caretLanding.noteTreeSwap();
 		const generation = deps.caretLanding.generation();
-		// The caret move below blurs blocks, and a block that repairs itself on blur would write.
-		await deps.stamps.duringHistorySwap(() => install(entry, op, from));
-		// Unless a later undo, redo or `source` swap has replaced the document since.
-		if (deps.caretLanding.generation() !== generation) return;
-		assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
+		// Firm: a peer's change made from the undo's `edit` lands after the check below, even past an
+		// undo started inside this one.
+		const release = deps.holds.hold(true);
+		try {
+			// The caret move below blurs blocks, and a block that repairs itself on blur would write.
+			await deps.stamps.duringHistorySwap(() => install(entry, op, from));
+			// Unless a later undo, redo or `source` swap has replaced the document since.
+			if (deps.caretLanding.generation() !== generation) return;
+			assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
+		} finally {
+			release();
+		}
 	}
 
 	async function install(entry: UndoEntry, op: 'undo' | 'redo', from: UndoEntry): Promise<void> {
@@ -128,7 +131,8 @@ export function createHistoryActions(
 	/** `reading` installed: the blocks the undo leaves alone keep their nodes, and the caret keeps
 	 *  its byte. */
 	function readAgain(entry: UndoEntry, read: Reread | null): Installed {
-		const caret = selectionBytes(entry.snapshot, entry.selection);
+		// A snapshot, which nobody keeps starts for.
+		const caret = selectionBytes(measured(entry.snapshot), entry.selection);
 		const replaced = read ? installReading(deps, read.reading, topsOf(read.was)) : NOTHING_REPLACED;
 		assertRestoredUnderGrammar(deps.doc.children, deps.reading.grammar, entry.grammar);
 		return {
@@ -186,40 +190,4 @@ interface Installed {
 	caret(): UndoEntry['selection'] | null;
 	replaced: ReplacedBlocks;
 	touched(): TopLevelChange[];
-}
-
-// ── The caret as bytes ───────────────────────────────────────────────────────
-
-/** A selection's ends, or the gap caret's boundary, as bytes of its document. */
-type SelectionBytes = { anchor: number; focus: number } | { gap: number };
-
-function selectionBytes(
-	doc: DocumentView,
-	selection: UndoEntry['selection']
-): SelectionBytes | null {
-	// A snapshot, which nobody keeps starts for.
-	const laid = measured(doc);
-	const map = documentByteMap(laid);
-	if (isGapSelection(selection)) {
-		const gap = byteOfGap(laid, selection.gapCaret);
-		return gap === null ? null : { gap };
-	}
-	// A table cell's index is no byte, so a cell end stands at its table's start.
-	const byteOf = (point: SelectionPoint) =>
-		map.byteOf(point.path, point.cellCoordinate ? 0 : point.offset);
-	const focus = byteOf(selection.focus);
-	if (focus === null) return null;
-	return { anchor: byteOf(selection.anchor) ?? focus, focus };
-}
-
-function selectionAtBytes(laid: Measured, at: SelectionBytes): UndoEntry['selection'] | null {
-	const map = documentByteMap(laid);
-	if ('gap' in at) {
-		const gap = gapAtByte(laid, at.gap);
-		if (gap) return { gapCaret: gap };
-		const leaf = map.leafAt(at.gap);
-		return leaf && { anchor: leaf, focus: leaf };
-	}
-	const focus = map.leafAt(at.focus);
-	return focus && { anchor: map.leafAt(at.anchor) ?? focus, focus };
 }

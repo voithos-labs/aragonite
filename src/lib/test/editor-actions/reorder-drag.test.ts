@@ -42,6 +42,7 @@ describe('installReorderDrag: root listener lifecycle', () => {
 			overlay: { setGhost: () => {}, setLine: () => {} },
 			getDoc: () => parse(''),
 			reading: fixtureReading(),
+			holdBlock: () => null,
 			lifetimeSignal: signal
 		};
 	}
@@ -114,7 +115,8 @@ describe('the drag ghost names what it carries', () => {
 			moveReorderUnit: async () => true,
 			overlay: { setGhost: (g) => void (label = g?.label ?? label), setLine: () => {} },
 			getDoc: () => doc,
-			reading: fixtureReading()
+			reading: fixtureReading(),
+			holdBlock: () => null
 		});
 		handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

@@ -22,7 +22,8 @@ import type { DraftRegistry } from '../../editor-actions/commit/draft-registry.s
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import type { KeptStarts } from '../../editor-actions/commit/kept-starts';
 import type { MarkHoverTracker } from '../../decorations/mark-hover';
-import { startsAlone } from '../../editor-actions/commit/reading-write-gate';
+import { writeOpen } from '../../editor-actions/commit/reading-write-gate';
+import type { WriteHolds } from '../../editor-actions/commit/remote-write';
 
 export interface ParsedDocument {
 	doc: Document;
@@ -64,6 +65,8 @@ export interface DocumentSwapDeps {
 	adoptDocument(doc: Document): void;
 	/** The window the tree changes in, as every byte writer's does; its close announces the bytes. */
 	starts: Pick<KeptStarts, 'duringWrite' | 'writing'>;
+	/** A peer's changes waiting for the outgoing document, which a swap drops. */
+	holds: Pick<WriteHolds, 'drop'>;
 	clearBlockRefs(): void;
 	layout: Pick<LayoutState, 'forgetMeasuredHeights'>;
 	undoManager: Pick<UndoManager, 'clear'>;
@@ -103,13 +106,13 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 
 	return {
 		swapTo(source) {
-			if (source !== deps.currentSource() && startsAlone(deps)) replace(source);
+			if (source !== deps.currentSource() && !writeOpen(deps)) replace(source);
 		},
 		load(source) {
-			if (startsAlone(deps)) replace(source);
+			if (!writeOpen(deps)) replace(source);
 		},
 		reparse() {
-			if (startsAlone(deps)) adopt(deps.currentSource, 'keep');
+			if (!writeOpen(deps)) adopt(deps.currentSource, 'keep');
 		},
 		generation: () => generation
 	};
@@ -118,7 +121,10 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		const source = incoming();
 		let reset = initDocument(source, deps.grammar);
 		// A re-read keeps the bytes, so a write waiting on them still lands.
-		if (history === 'clear') deps.stamps.retire();
+		if (history === 'clear') {
+			deps.stamps.retire();
+			deps.holds.drop();
+		}
 		deps.drafts.closeAll('document-swap');
 		deps.markHover.end();
 		deps.flushDebouncedCheckpoint();

@@ -47,7 +47,8 @@ const INSIDE_THE_COMMIT: Record<string, string> = {
 		'copies the leaf’s chain in the step the commit frame runs after its reading-mode check'
 };
 
-type DoorCheck = 'admitsWrite' | 'admitsSnapshot' | 'admitsHistoryRequest' | 'startsAlone';
+type DoorCheck =
+	'admitsWrite' | 'admitsSnapshot' | 'admitsHistoryRequest' | 'startsAlone' | 'writeOpen';
 
 /** Writers that must refuse reading mode, and the functions in each that must ask the check. The
  *  `source` prop swap is absent: reading mode allows the host to replace the document. */
@@ -61,13 +62,13 @@ const READING_CHECKED: Record<string, Partial<Record<DoorCheck, string[]>>> = {
 	}
 };
 
-/** Each announcer that opens a window for a write it starts, and the functions that must refuse a
- *  write started while another is open, before their first side effect (G1.211). */
+/** Each announcer that opens a window for a write it starts, and the functions that must refuse one
+ *  started inside another before their first side effect (G1.211); `writeOpen` lands nothing first. */
 const ALONE_CHECKED: Record<string, Partial<Record<DoorCheck, string[]>>> = {
-	'src/lib/editor-actions/commit/commit-frame.ts': { startsAlone: ['runFrame'] },
+	'src/lib/editor-actions/commit/commit-frame.ts': { writeOpen: ['runFrame'] },
 	'src/lib/editor-actions/commit/history.ts': { startsAlone: ['requestUndo', 'requestRedo'] },
-	'src/lib/components/editor-root/document-swap.ts': { startsAlone: ['swapTo', 'load', 'reparse'] },
-	'src/lib/testing/check-context.ts': { startsAlone: ['swap'] }
+	'src/lib/components/editor-root/document-swap.ts': { writeOpen: ['swapTo', 'load', 'reparse'] },
+	'src/lib/testing/check-context.ts': { writeOpen: ['swap'] }
 };
 
 /** Announcers that start no write of their own. */
@@ -166,7 +167,10 @@ describe('content-version entry points that write outside a commit', () => {
 				(m) => `${relPath} ${m}`
 			)
 		);
-		expect(missing, 'a door that skips `startsAlone` lets a write land inside another').toEqual([]);
+		expect(
+			missing,
+			'a door that skips `startsAlone` or `writeOpen` lets a write land inside another'
+		).toEqual([]);
 	});
 
 	it('the per-function check sees a sibling that asks while the named one does not', () => {

@@ -136,15 +136,15 @@ describe("a menu draft's opening byte now (InternalDraft.now)", () => {
 	});
 });
 
-describe("the author's caret kept through a draft landing (byte-splice.ts :: caretKept)", () => {
+describe("the author's caret kept through a draft landing (byte-splice.ts :: keptSelection)", () => {
 	it.each([
 		['lands past a key written at it: agrees', 4, { from: 4, to: 4 }, 'X', 5, 5],
 		[
-			'lands past a run replaced from it: disagrees, its own rule for its own write',
+			'stays before text that replaced the run it starts: agrees',
 			4,
 			{ from: 4, to: 7 },
 			'THREE',
-			9,
+			4,
 			4
 		],
 		['lands past a run replaced around it: agrees', 5, { from: 4, to: 7 }, 'THREE', 9, 9],

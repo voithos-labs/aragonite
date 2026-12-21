@@ -54,14 +54,15 @@ function harness(
 	const header = document.createElement('div');
 	const headerField = document.createElement('p');
 	header.append(headerField);
-	const doc = parse('```\ncode\n```\n\nprose here\n');
+	const doc = parse('```\ncode\n```\n\nprose here\n\n> quoted\n');
 	const fence = hostAt([0]);
 	const prose = hostAt([1]);
-	const nested = hostAt([1, 0]);
-	prose.append(nested);
+	const quote = hostAt([2]);
+	const nested = hostAt([2, 0]);
+	quote.append(nested);
 	const menuRow = document.createElement('div');
 	menuRow.className = 'md-menu';
-	root.append(header, fence, prose, menuRow);
+	root.append(header, fence, prose, quote, menuRow);
 	document.body.append(root);
 
 	let menu: BlockMenuModel | null = null;
@@ -315,7 +316,7 @@ describe('editor-root menus: the right-click', () => {
 			h.rightClick(h.nested.firstElementChild!);
 			expect(h.ids()).toContain('block.moveUp');
 			h.menu()!.pick('block.moveUp');
-			expect(h.move.run).toHaveBeenCalledWith([1, 0], -1);
+			expect(h.move.run).toHaveBeenCalledWith([2, 0], -1);
 		});
 
 		it('grey out the way nothing would move, and a pick there runs nothing', () => {

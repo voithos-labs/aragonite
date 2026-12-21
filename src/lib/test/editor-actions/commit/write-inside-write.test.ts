@@ -111,6 +111,7 @@ async function doors(onSelectionChange?: () => void): Promise<Doors> {
 		currentSource: () => serialize(h.deps.doc),
 		doc: () => h.deps.doc,
 		stamps: h.deps.stamps,
+		holds: h.deps.holds,
 		drafts: { closeAll() {}, watching: () => false, record() {} },
 		markHover: { end() {} },
 		flushDebouncedCheckpoint: () => h.controller.flushDebouncedCheckpoint(),

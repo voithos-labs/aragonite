@@ -13,6 +13,7 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { idleDraftRegistry } from '../harness/drafts';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 
 // `%%…%%` takes its bytes ahead of any code span inside it, in an editor that lists the plugin.
 const masker = definePlugin({
@@ -88,6 +89,7 @@ function harness(
 		showsSource: () => false,
 		editorFor: () => ({}) as Editor,
 		pickDraft: () => idleDraftRegistry().edit(),
+		hold: standingHold,
 		endBurst: () => {},
 		events,
 		report: (error) => errors.push(error.cause),
@@ -687,6 +689,7 @@ describe('a table cell', () => {
 			showsSource: () => false,
 			editorFor: () => ({}) as Editor,
 			pickDraft: () => idleDraftRegistry().edit(),
+			hold: standingHold,
 			endBurst: () => {},
 			events,
 			report: () => {},

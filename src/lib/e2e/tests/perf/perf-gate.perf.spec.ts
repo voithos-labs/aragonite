@@ -10,6 +10,7 @@ import {
 	measureListCopy,
 	measureNewParagraphLetter,
 	measurePaste,
+	measureRemoteInsert,
 	measureRangeRemoval,
 	measureStructuralRebuild,
 	measureTypingLatency,
@@ -298,6 +299,23 @@ test.describe('perf gate: a paste', () => {
 				12
 			);
 			// Printed ahead of the gate, so a run still shows the row while its baseline waits a bless.
+			console.log(
+				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
+					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`
+			);
+			const { baselineMs, ceilingMs } = gateFor(key);
+			console.log(`PERF-GATE ${key} ceiling=${ceilingMs.toFixed(1)}ms (baseline ${baselineMs}ms)`);
+			expect(m.p50Ms, `${key} p50 regressed past baseline+budget`).toBeLessThanOrEqual(ceilingMs);
+		});
+	}
+});
+
+// A peer's write is one byte splice, as a pasted block is, minus the closer and the undo push.
+test.describe("perf gate: a peer's write", () => {
+	for (const shape of ['many-small-blocks', 'giant-single-list'] as const) {
+		test(`${shape.replace(/-/g, ' ')} 1MB remote insert`, async ({ page }) => {
+			const key = `${shape}-1MB-remote-insert`;
+			const m = await measureRemoteInsert(page, new EditorPage(page), shape, SIZE_BYTES['1MB'], 12);
 			console.log(
 				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
 					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`

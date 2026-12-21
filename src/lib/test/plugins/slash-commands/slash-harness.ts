@@ -18,6 +18,7 @@ import { slashCommands, type SlashCommandsOptions } from '#packages/slash-comman
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 
 const typedEdit = (path: number[]): EditEvent => ({ op: 'input', path, timestamp: 0 }) as EditEvent;
 
@@ -101,6 +102,7 @@ export function slashHarness(
 		showsSource: () => false,
 		editorFor: () => editor,
 		pickDraft: recordingDraft,
+		hold: standingHold,
 		endBurst: () => {},
 		events,
 		report: (error) => void events.emit('error', { origin: 'subscriber', error: error.cause }),

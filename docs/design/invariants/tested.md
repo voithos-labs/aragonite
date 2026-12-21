@@ -37,6 +37,7 @@ No runtime check sees these; the test suite is the whole enforcement. Test files
 | G1.345 | Two writes moved past each other converge, the remote bytes first at a tie      | P     |
 | G1.346 | A write cut to its smallest changes gives its text and splits no pair           | P·N   |
 | G1.347 | An `edit`'s changes are each cut to the bytes that differ, on every route       | N     |
+| G1.350 | A peer's write is heard as the changes it was handed, cut to what differs       | N     |
 | G4.442 | A break after its own key's keydown writes nothing, at a caret or a range       | N     |
 | G4.512 | Cutting a write to its smallest changes keys each line and trims each pair once | N     |
 
@@ -204,6 +205,11 @@ a moving drop, each Replace All hit) hands them over as `exact` through `commit-
 and the read side reports each of them with what else it wrote, every change cut to the bytes that
 differ (`byte-changes.ts :: writeChanges`). `edit-changes-smallest.svelte.test.ts`,
 `plugins/edit-changes-ordered.spec.ts`.
+
+**G1.350 · A peer's write is heard as it was handed over.** `applyChanges` lands each change it
+is given, cut to the bytes that differ, and its one `edit` reports exactly those, with the caller's
+`origin`. A change that narrows to nothing writes nothing and fires no `edit`.
+`editor-actions/commit/remote-write.ts` · `remote-write.svelte.test.ts`.
 
 **G4.442 · A key's default break writes nothing.** A break input after its own key's keydown is that
 key's default, which the keymap already answered (ran it, or found it disabled), so it writes nothing at

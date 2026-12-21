@@ -351,6 +351,8 @@ const RULES: FileRule[] = [
 				'deep-nesting overflow guard: the bound is recursion depth, not scan length, so no N-vs-4N pair can price it',
 			'src/lib/e2e/tests/search/pathological-regex.spec.ts':
 				'main-thread responsiveness while a worker scan runs: elapsed time is the only signal, and a ratio cannot express it',
+			'src/lib/e2e/tests/collab/remote-write-queue.spec.ts':
+				'the clock holds the page busy so a key queues behind a landing; it measures nothing',
 			'src/lib/e2e/goto-ready.ts':
 				'the navigation budget: the clock divides one ceiling between the load and the waits after it, and asserts nothing about how long any took'
 		},
