@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
 import { clickInPlace } from '../../click-in-place';
+import { skipUnlessSupported } from '../../browser-engine';
 
 // A peer's change made from inside a local write's `edit` waits for that write's caret
 // (`/test/collab`). F9 starts the host's draft and the next key follows it: straight after, as
@@ -35,6 +36,7 @@ for (const { row, key, heldMs, lands, op } of ROWS) {
 	test(`a key typed while a landing waits lands at its caret, after the peer change: ${row}`, async ({
 		page
 	}) => {
+		if (heldMs) skipUnlessSupported(page, 'queuedKey');
 		await gotoReady(page, '/test/collab?paragraphs=300');
 		await clickInPlace(page.getByTestId('editor-a').getByText('Alpha paragraph'));
 		await page.keyboard.press(edgeKey('lineEnd'));

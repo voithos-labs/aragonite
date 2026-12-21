@@ -31,7 +31,8 @@ export type EngineCapability =
 	| 'nativeWordSelect'
 	| 'modifierDrop'
 	| 'nativeDrop'
-	| 'pointerAfterDrag';
+	| 'pointerAfterDrag'
+	| 'queuedKey';
 
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
@@ -67,6 +68,8 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 		"Firefox over BiDi fires no native double click, so the browser selects no word in text the editor doesn't select itself",
 	pointerAfterDrag:
 		"Playwright's WebKit sends no pointerup when a drag ends and no pointerdown for the next press, so whatever waits on the release waits on",
+	queuedKey:
+		"Firefox over BiDi makes a key in the page's own process, so a key sent while the page is busy fires, and is stamped, only once it frees",
 	nativeDrop:
 		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",
 	modifierDrop:
