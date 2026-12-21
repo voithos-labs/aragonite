@@ -1,10 +1,10 @@
 /**
  * Tells the overlays when text inside a block may have moved while the block's box kept its size,
  * which no resize observer sees. Whatever makes such a change reports it here, and each overlay
- * over that text measures once, a tick later, against the rendered result.
+ * over that text measures once, a render later, against the rendered result.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 
 export interface TextMoves {
 	/** Calls `measure` after text inside `host`, or inside a block it holds, may have moved;
@@ -29,13 +29,13 @@ export function createTextMoves(): TextMoves {
 	const due = new Set<Watcher>();
 	let flushQueued = false;
 
-	// After the tick, so the measure reads the rendered result and never writes overlay state
+	// After the render, so the measure reads the rendered result and never writes overlay state
 	// from inside a teardown (a focusout during a structural commit).
 	function queue(watcher: Watcher): void {
 		due.add(watcher);
 		if (flushQueued) return;
 		flushQueued = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			flushQueued = false;
 			const run = [...due];
 			due.clear();

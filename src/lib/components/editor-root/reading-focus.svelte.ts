@@ -5,7 +5,8 @@
  * every block at 0. `docs/design/editor.md` § Browser engines.
  */
 
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../../rendered';
 import { SvelteMap } from 'svelte/reactivity';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkReadingTabStops } from '../../invariants/reading-tab-stops';
@@ -124,7 +125,7 @@ export function createReadingFocus(deps: ReadingFocusDeps): ReadingFocus {
 						if (el.getAttribute('tabindex') !== `${tabIndex}`) el.tabIndex = tabIndex;
 					}
 					if (reading)
-						void tick().then(() =>
+						void rendered().then(() =>
 							assertInvariant('reading-tab-stops', () => checkReadingTabStops(root))
 						);
 				});

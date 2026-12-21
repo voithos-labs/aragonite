@@ -23,7 +23,7 @@ export interface DocumentStamps {
 	/** The stamp of the write being made; null for one made for the document in place. */
 	active(): DocumentStamp | null;
 	/** Run an undo or redo's install, from its document swap until its caret lands. It must
-	 *  await nothing but `tick()`, so no input event lands inside it. */
+	 *  await nothing but `rendered()`, so no input event lands inside it. */
 	duringHistorySwap<T>(install: () => Promise<T>): Promise<T>;
 	/** True while one runs. */
 	historySwapping(): boolean;

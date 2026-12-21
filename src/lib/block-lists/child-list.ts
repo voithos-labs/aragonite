@@ -12,7 +12,7 @@ export interface ChildList {
 	readonly refs: RefSlots<BlockComponent>;
 	/** Required, so a list that cannot say whether a child is in range cannot exist. */
 	readonly windowing: {
-		/** Scrolls this list so child `index` is inside the mounted range; resolves after a tick. */
+		/** Scrolls this list so child `index` is inside the mounted range; resolves once it renders. */
 		revealChild(index: number): Promise<void>;
 		/** Whether `index` is inside the mounted range. */
 		isInWindow(index: number): boolean;

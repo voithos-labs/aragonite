@@ -1,8 +1,8 @@
 // A command run while a widget's source is shown waits for the source's fold to settle, then
 // writes. The paragraph and the table cell both take this from `afterSourceCommit`.
-// Miss-analysis: every fold the command route met settled at once, so a bare tick passed for a wait.
+// Miss-analysis: every fold the command route met settled at once, so a bare render passed for a wait.
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	createInlineCommands,
 	type InlineCommandsDeps
@@ -46,8 +46,8 @@ describe('afterSourceCommit: a command waits for the reveal fold', () => {
 			},
 			5
 		);
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 
 		expect(foldedAt).toEqual([5]);
 		expect(order).toEqual([]);

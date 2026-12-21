@@ -31,7 +31,7 @@ import { splicedOpenerClosers, withSplicedClosers } from '#lib/tree-operations/s
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { offsetPastClosers } from '#lib/tree-operations/written-openers.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { dispatchKey } from '#lib/test/harness/settle.js';
+import { dispatchKey, thenDefaultAction } from '#lib/test/harness/settle.js';
 import { StubDataTransfer, dispatchClipboardEvent } from '#lib/test/harness/clipboard-events.js';
 import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { heldBy } from './laws';
@@ -310,8 +310,9 @@ async function todayAnswer(editor: Editor, input: PasteCase, row: PasteRow): Pro
 	else if ('whole' in input.via || 'gap' in input.via) {
 		// A block focused whole and the gap caret hold no text, so the chord is the only route in.
 		const at = document.activeElement as HTMLElement;
-		if (!dispatchKey(at, { key: 'v', ctrlKey: true }).defaultPrevented)
-			dispatchClipboardEvent(at, 'paste', new StubDataTransfer({ 'text/plain': input.clip }));
+		await thenDefaultAction(dispatchKey(at, { key: 'v', ctrlKey: true }), () =>
+			dispatchClipboardEvent(at, 'paste', new StubDataTransfer({ 'text/plain': input.clip }))
+		);
 		await editor.settle();
 		await editor.settle();
 	} else await pasteGesture(editor, { 'text/plain': input.clip }, input.route as PasteRoute);

@@ -6,7 +6,8 @@
  */
 
 import { imeOwnsInput, neverACommand } from '../../../browser/composition';
-import { onDestroy, tick, untrack } from 'svelte';
+import { onDestroy, untrack } from 'svelte';
+import { rendered } from '../../../rendered';
 import { createAttachmentKey } from 'svelte/attachments';
 import type { EditableLeafBlockApi, StickyColumnDirection } from '../../../block-component';
 import type { NodeView } from '../../../core/node-views';
@@ -364,7 +365,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 	async function foldAfterRange(): Promise<void> {
 		if (foldPending) return;
 		foldPending = true;
-		await tick();
+		await rendered();
 		foldPending = false;
 		const el = deps.getEl();
 		if (!isRevealed() || (el && el.contains(document.activeElement))) return;

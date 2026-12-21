@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: the language offer was tested by clicking into a fence, never by keyboard arrival.
 import { describe, it, expect, afterEach } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createCaretMemory } from '#lib/caret/caret-memory.js';
 import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { makeStubBlockEdit } from '#lib/test/harness/editor-actions.js';
@@ -29,9 +30,9 @@ async function focusFence(arrival: 'step' | 'seat' | 'removal'): Promise<void> {
 	mounted.el.focus();
 	flushSync();
 	// The offer defers past the completion's own focus work by two ticks.
-	await tick();
-	await tick();
-	await tick();
+	await rendered();
+	await rendered();
+	await rendered();
 	flushSync();
 }
 

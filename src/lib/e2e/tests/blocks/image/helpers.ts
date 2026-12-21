@@ -130,7 +130,7 @@ export async function dropNativeCaret(page: Page): Promise<void> {
 		!isWebKit(page)
 	);
 	await page.evaluate(() =>
-		(window as unknown as { __test: { drainTick(): Promise<void> } }).__test.drainTick()
+		(window as unknown as { __test: { drainRender(): Promise<void> } }).__test.drainRender()
 	);
 }
 

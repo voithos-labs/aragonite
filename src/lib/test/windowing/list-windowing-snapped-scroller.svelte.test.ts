@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Miss-analysis: every stub scroller stored a fractional `scrollTop` as given, never rounding it.
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { fixedOracle, makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
 const BLOCKS = 20;
@@ -31,7 +31,7 @@ describe('the anchor correction over a scroller that snaps to whole pixels', () 
 				readHeight: () => heights.get(id)!
 			});
 		}
-		await tick();
+		await rendered();
 
 		// Put the held block exactly at the top of the viewport, then shrink everything above it.
 		await windowing.revealChild(ANCHOR);
@@ -40,7 +40,7 @@ describe('the anchor correction over a scroller that snaps to whole pixels', () 
 			windowing.measureChildOnResize(id, SHORT);
 		}
 
-		await tick();
+		await rendered();
 		const settled = port.scrollTop();
 		await windowing.revealChild(ANCHOR);
 		expect(port.scrollTop(), 'the anchor is still at the viewport top').toBe(settled);

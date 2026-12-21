@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { neverACommand } from '../../browser/composition';
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
+	import { rendered } from '../../rendered';
 	import {
 		LINK_CARD_LABEL,
 		LINK_CARD_OPEN,
@@ -60,9 +61,9 @@
 	$effect(() => {
 		if (focusEpoch === focusedEpoch) return;
 		focusedEpoch = focusEpoch;
-		// After the tick, not now: focusing the field before the host has placed the card, while it
+		// After the render, not now: focusing the field before the host has placed the card, while it
 		// still sits at the editor's origin, scrolls the viewport to the top of the document.
-		void tick().then(() => {
+		void rendered().then(() => {
 			urlInput?.focus();
 			urlInput?.select();
 		});

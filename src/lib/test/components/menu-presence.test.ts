@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	createMenuPresence,
 	MENU_OPENED_IN_READING,
@@ -199,13 +199,13 @@ describe('closing from outside the menu', () => {
 		remove.mockRestore();
 	});
 
-	it('warns when a menu asked to close is still mounted a tick later (G1.121)', async () => {
+	it('warns when a menu asked to close is still mounted a render later (G1.121)', async () => {
 		const presence = presenceIn(false);
 		const el = document.body.appendChild(document.createElement('div'));
 		const unmount = presence.track(() => true)(el) as () => void;
 
 		press(document.body);
-		await tick();
+		await rendered();
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:menu-closes']);
 		unmount();
 	});

@@ -2,7 +2,7 @@
 // Miss-analysis: the sub-pixel noise rule was tested only on the resize route, so the mount route,
 // which re-reads a block remounting at a fractionally different height, was never run against it.
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { HeightOracle } from '../../windowing/height-estimator';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
@@ -29,7 +29,7 @@ async function remountAt(readHeight: number, measured: Record<string, number>) {
 		listHeight: 3 * ESTIMATE
 	});
 	scope.windowing.registerChild('b1', { index: 1, readHeight: () => readHeight });
-	await tick();
+	await rendered();
 	const slotHeight = scope.windowing.targetTopOf(1)?.height;
 	scope.cleanup();
 	return { recorded: oracle.recorded, slotHeight };

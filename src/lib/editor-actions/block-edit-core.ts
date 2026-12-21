@@ -4,7 +4,7 @@
  * the parent, no unwrap dispatch; the factories add those.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { CURSOR_END } from '../block-component';
 import type { CstNode } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
@@ -161,7 +161,7 @@ export function contentUpdate(
 			if (!written.wrote) return false;
 			keepsCaret = !written.relanding;
 			if (!written.relanding) return true;
-			await tick();
+			await rendered();
 			const relanding = unlessFocusMoved(written.relanding);
 			if (relanding) await scope.land(relanding);
 			return true;

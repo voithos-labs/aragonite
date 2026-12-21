@@ -2,7 +2,7 @@
 // Miss-analysis: no test edited under a selected image, so an undo that moved it went unchecked.
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
@@ -73,7 +73,7 @@ describe('a selected image whose bytes an edit moves', () => {
 		const first = { paragraphPath: [0], sourceStart: 0, preSelectOffset: 11 };
 		s.committer.commitImageEdit(first, s.firstImageFields(), { alt: 'a longer', url: 'a.png' });
 		s.editTo('![a longer](a.png) ![b](a.png)\n');
-		await tick();
+		await rendered();
 
 		expect(s.selection.widget?.sourceStart).toBe(19);
 	});

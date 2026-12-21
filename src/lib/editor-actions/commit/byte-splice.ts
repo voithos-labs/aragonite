@@ -51,8 +51,8 @@ export function createByteSplice(
 	deps: EditorActionsDeps,
 	__commit: (args: CommitArgs) => Promise<boolean>
 ): (splice: SourceSplice) => Promise<boolean> {
-	// The caret the newest written splice puts down after its tick, numbered by splice: a later one's
-	// bytes would leave an earlier one's byte stale, so the later one maps it and puts it down.
+	// The caret the newest written splice puts down after its render, numbered by splice: a later
+	// one's bytes would leave an earlier one's byte stale, so the later one maps it and puts it down.
 	let pending: { at: SpliceLanding; seq: number } | null = null;
 	let spliced = 0;
 	let newest = 0;

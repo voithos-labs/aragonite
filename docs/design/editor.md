@@ -64,7 +64,7 @@ Editor  (shell: owns the CST, the undo stack, the editor-actions contexts)
             └─ plugin blocks  (containers, editable leaves, opaque blocks)
 ```
 
-`Editor` owns the document, the undo stack and the action contexts, and it manages focus after a structural operation with `await tick()`. `BlockList` is the one rendering primitive, reused at every nesting level; a large one renders only a windowed slice ([`virtual-rendering.md`](virtual-rendering.md) is the windowing spec). `BlockHost` resolves the component for a node's kind, and it also mounts the two per-block overlays (selection, and decorations, which is what search paints through), the drag handle when the consumer asked for one, and a `<svelte:boundary>` that degrades a throwing block to a readable fallback instead of taking the document down. A kind with no registered component renders as a raw-editable text surface rather than as nothing.
+`Editor` owns the document, the undo stack and the action contexts, and it manages focus after a structural operation with `await rendered()` (`src/lib/rendered.ts`, the wait for its own render). `BlockList` is the one rendering primitive, reused at every nesting level; a large one renders only a windowed slice ([`virtual-rendering.md`](virtual-rendering.md) is the windowing spec). `BlockHost` resolves the component for a node's kind, and it also mounts the two per-block overlays (selection, and decorations, which is what search paints through), the drag handle when the consumer asked for one, and a `<svelte:boundary>` that degrades a throwing block to a readable fallback instead of taking the document down. A kind with no registered component renders as a raw-editable text surface rather than as nothing.
 
 Six terms the rest of this doc leans on:
 
@@ -92,7 +92,7 @@ The inner paragraph's path is `[0, 0]` and the outer one's is `[1]`. `leadingTri
 
 ## Data flow
 
-A block notices a boundary event (Enter, Backspace at offset 0, an arrow at an edge) and calls a typed context function. The editor shell mutates the tree, Svelte reactivity re-renders the affected blocks, and after `await tick()` the shell calls `focus()` on the target block. Four channels, and only four:
+A block notices a boundary event (Enter, Backspace at offset 0, an arrow at an edge) and calls a typed context function. The editor shell mutates the tree, Svelte reactivity re-renders the affected blocks, and after `await rendered()` the shell calls `focus()` on the target block. Four channels, and only four:
 
 | Direction | Mechanism | What flows |
 | --- | --- | --- |
@@ -360,7 +360,7 @@ The editor moves the caret for every horizontal caret key itself, since the engi
 **Source-reveal editing.** A revealed widget is drawn as its raw bytes: the block's render keeps one range open (`components/blocks/text/shown-source.svelte.ts`) and draws every widget it overlaps as plain text, tinted. Three facts orient the rest: the gesture is editor-owned end to end (pointerdown on the widget suppresses the browser's default caret placement, so the reveal's own landing has no racing writer, and a click lands where it pressed when the kind maps its render back to bytes through `revealOffsetAtPoint`); a key typed in the source takes the ordinary typed write, so the bytes are always current and a burst batches into one undo entry like typing anywhere; and the range stays open while the caret is inside it and the block keeps its kind, so `$x $` on the way to `$x y$` keeps looking like the source it is, and `#` then Space at a line's start turns `#few` into a heading at once. A caret an edit or an undo restores strictly inside such a widget opens it there (G1.115). The range closes once a key lands past the end of the widget it still reads as and doesn't join it, so a letter typed past a formula's closing `$` draws the formula again, while a tag's source stays open as its name grows. The escape rules:
 
 - An in-block escape closes in place; blur owns the focus-leaving close; a cross-block sweep keeps the source revealed, so selection rects measure real text. Clicking widget B while A is revealed closes A and reveals B as one sequenced gesture.
-- Containment is decided by raw offset through the shared walk, and an escape must survive a `tick()` re-check before closing, so a transient selection state the editor's own machinery manufactures (cross-block entry clearing the native selection) never closes a reveal the user still wants open.
+- Containment is decided by raw offset through the shared walk, and an escape must survive a re-check one render later before closing, so a transient selection state the editor's own machinery manufactures (cross-block entry clearing the native selection) never closes a reveal the user still wants open.
 - A clipboard splice and every branch of the block's command dispatch close the reveal first, so they act on the rendered block. That's what keeps Enter meaning "split" inside a revealed source (the command dispatch closes the reveal, then splits at the caret) rather than the reveal claiming the key and costing the user the press.
 - The reveal claims exactly one key of its own, Escape, which closes it and keeps what was typed (Ctrl+Z is the undo). A table cell carries one carve-out at its own keydown: a cell's Enter is a row hop rather than a split, so inside a revealed source it only closes the source and the caret stays in the cell.
 
@@ -452,7 +452,7 @@ That cached text is also what a `source` prop write gets compared with. The writ
 
 ## Block identity
 
-Nodes need stable IDs for two reasons: Svelte's keyed `{#each}` (without stable keys, a split or merge destroys and recreates DOM nodes, losing cursor and composition state) and focus management (the editor must target a specific block between the mutation and the post-`tick()` focus call). IDs are an editor-level concern, not part of round-trip serialization, and they live in two places:
+Nodes need stable IDs for two reasons: Svelte's keyed `{#each}` (without stable keys, a split or merge destroys and recreates DOM nodes, losing cursor and composition state) and focus management (the editor must target a specific block between the mutation and the focus call after its render). IDs are an editor-level concern, not part of round-trip serialization, and they live in two places:
 
 - top-level, a parallel `string[]` on the editor shell, aligned with `doc.children` and restored with every undo entry (the `blockIds` field of an undo entry, `commit-and-undo.md` § Undo / redo);
 - per-container, `childIds` on the container node itself, lazy-initialized on first mount and carried on the node, so undo snapshots and copy-on-write spine copies keep the IDs alongside `children` with no parallel structure to sync.

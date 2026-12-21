@@ -8,7 +8,7 @@
  * caret does.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { normalizeLineEndings, trimTrailingLineEnding } from '../core/lines';
 
 /** The clipboard type the editor's own entry travels as; other apps read the text alone. */
@@ -121,7 +121,7 @@ export function dropCarries(data: DataTransfer | null, importsImages: boolean): 
 /** A menu's read, the text alone; null when refused. It waits for a menu that just closed to
  *  leave the page, since Safari draws its Paste prompt over whatever still shows. */
 export async function readClipboard(plain = false): Promise<ClipboardRead | null> {
-	await tick();
+	await rendered();
 	let read: string;
 	try {
 		read = await navigator.clipboard.readText();

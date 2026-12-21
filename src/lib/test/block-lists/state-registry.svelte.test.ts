@@ -2,7 +2,8 @@
 // Miss-analysis (GH #48): teardown was faked on the suite's own array, never a real block list's.
 import { describe, it, expect } from 'vitest';
 import { DEV } from 'esm-env';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	createBlockListState,
 	type BlockListState
@@ -49,7 +50,7 @@ describe('contested-claim suppression over real scopes', () => {
 		publishChild(winner.state);
 		unpublish();
 
-		await tick();
+		await rendered();
 		expect(takeDevWarns()).toEqual([]);
 		loser.stop();
 		winner.stop();
@@ -62,7 +63,7 @@ describe('contested-claim suppression over real scopes', () => {
 		publishChild(loser.state);
 		publishChild(winner.state);
 
-		await tick();
+		await rendered();
 		const fires = takeDevWarns();
 		expect(fires).toHaveLength(1);
 		expect(fires[0].message).toContain('two live components');

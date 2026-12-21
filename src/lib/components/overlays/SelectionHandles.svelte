@@ -4,7 +4,8 @@
 	 * chrome a finger drags, so hidden from assistive tech and out of the tab order, and placed in the
 	 * root's scrolled content so a handle scrolls with its text.
 	 */
-	import { getContext, tick } from 'svelte';
+	import { getContext } from 'svelte';
+	import { rendered } from '../../rendered';
 	import {
 		EDITOR_DOC_KEY,
 		EDITOR_SERVICES_KEY,
@@ -66,7 +67,7 @@
 		let live = true;
 		// The blocks write the range in their own effects, so a read after a change waits for them.
 		async function measureAfterFlush(): Promise<void> {
-			await tick();
+			await rendered();
 			if (live) measure();
 		}
 		void measureAfterFlush();

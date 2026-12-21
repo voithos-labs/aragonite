@@ -4,7 +4,8 @@
  * merges; the pick's draft and the editor's commands are recorded instead of run, so a test reads
  * what a pick asked for: which Markdown, where, and which command.
  */
-import { tick } from 'svelte';
+import { rendered } from '#lib/plugin.js';
+import { settleEditor } from '../../harness/settle';
 import { parse, type DocumentView } from '#lib';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';
 import { createInlineMenuState } from '#lib/inline-menu/inline-menu-state.svelte.js';
@@ -110,10 +111,10 @@ export function slashHarness(
 		commitRange: async (path, start, end, bytes, caretAfter) => {
 			write(raw().slice(0, start) + bytes + raw().slice(end));
 			events.emit('edit', typedEdit(path));
-			await tick();
+			await rendered();
 			caret = caretAfter;
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 			return true;
 		},
 		undoStep: async (_path, _offset, run) => void (await run())
@@ -137,19 +138,19 @@ export function slashHarness(
 			if (!arrived) {
 				arrived = true;
 				events.emit('selectionChange', null);
-				await tick();
+				await settleEditor();
 			}
 			for (const ch of text) {
 				write(raw().slice(0, caret) + ch + raw().slice(caret));
 				caret += 1;
 				events.emit('edit', typedEdit([0]));
-				await tick();
+				await settleEditor();
 			}
 		},
 		/** Enter on the open list; false where the list holds no key and Enter would split. */
 		async pick(): Promise<boolean> {
 			const taken = menu.isOpen && menu.commit();
-			for (let i = 0; i < 4; i++) await tick();
+			await settleEditor();
 			return taken;
 		}
 	};

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // The DOM half of showing markers in preview-inline mode: md-construct-reveal is toggled on
-// the spans the render marked, hiding waits a tick (a brief cross-block state looks like the
+// the spans the render marked, hiding waits a render (a brief cross-block state looks like the
 // caret leaving), everything freezes during a cross-block selection, and both showing and
 // hiding are recorded on the interaction trace.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import type { CstNode } from '#lib/core/nodes.js';
 import { createTextRender } from '#lib/components/blocks/text/text-render.js';
@@ -113,14 +113,14 @@ describe('createConstructReveal: trigger', () => {
 
 		setCaret('alpha ', 1);
 		reveal.update();
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		expect(revealedSpans().length).toBe(0);
 		expect(moved).toEqual([el, el]);
 		expect(rewritten).toEqual([el, el]);
 	});
 
-	it('leaving the construct folds only after the recheck tick survives', async () => {
+	it('leaving the construct folds only once the recheck a render later agrees', async () => {
 		setCaret('bold', 2);
 		reveal.update();
 		expect(revealedSpans().length).toBe(2);
@@ -129,8 +129,8 @@ describe('createConstructReveal: trigger', () => {
 		reveal.update();
 		// Not yet: a brief exit must not hide them (the cross-block entry race).
 		expect(revealedSpans().length).toBe(2);
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		expect(revealedSpans().length).toBe(0);
 	});
 
@@ -140,18 +140,18 @@ describe('createConstructReveal: trigger', () => {
 		crossBlock = true;
 		setCaret('alpha ', 1);
 		reveal.update();
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		expect(revealedSpans().length).toBe(2);
 
 		crossBlock = false;
 		reveal.update();
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		expect(revealedSpans().length).toBe(0);
 	});
 
-	it('force re-applies onto fresh spans without waiting a tick', () => {
+	it('force re-applies onto fresh spans without waiting a render', () => {
 		setCaret('bold', 2);
 		reveal.update();
 		// A rebuild makes fresh spans with no class while the chain key is unchanged.
@@ -208,8 +208,8 @@ describe('createConstructReveal: trigger', () => {
 		reveal.update();
 		setCaret('alpha ', 1);
 		reveal.update();
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 
 		const entries = interactionTraceSnapshot().filter((e) => e.site === 'reveal');
 		expect(entries).toEqual([

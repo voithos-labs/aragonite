@@ -2,7 +2,7 @@
 // `Editor.element` and the `focus` event: the root a plugin reads is there from its first flush and
 // stays the same element after unmount, and focus is heard once as it comes in and once as it leaves.
 import { afterEach, beforeAll, expect, it } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import { check } from '#lib/testing.js';
 import {
@@ -57,13 +57,13 @@ it('hears focus once coming in and once leaving, and nothing for a move between 
 	const heard: boolean[] = [];
 	editor.on('focus', (focused) => heard.push(focused));
 	surfaceAt(m, [0]).focus();
-	await tick();
+	await rendered();
 	surfaceAt(m, [1]).focus();
-	await tick();
+	await rendered();
 	const outside = document.body.appendChild(document.createElement('button'));
 	outside.focus();
-	await tick();
-	await tick();
+	await rendered();
+	await rendered();
 	expect(heard).toEqual([true, false]);
 	outside.remove();
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { replaceRange } from '#lib/selection/cross-block/range-replace.js';
 import { makeRangeEnv } from './range-context';
 import { parse } from '#lib/core/parser.js';
@@ -96,7 +96,7 @@ describe('a range removal: endpoint table as a commit scope', () => {
 		);
 
 		await replaceRange(env.mutCtx, { kind: 'none', gesture: 'keyless' });
-		await tick();
+		await rendered();
 		await env.history.requestUndo();
 
 		expect(serialize(env.deps.doc)).toBe(original);

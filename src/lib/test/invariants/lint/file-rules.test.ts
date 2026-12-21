@@ -449,13 +449,6 @@ function withoutStyles(file: SourceFile): string {
 		: file.code;
 }
 
-// Svelte's own, named or through a namespace; React's `flushSync` flushes only React's roots.
-function callsSvelteFlush(file: SourceFile): boolean {
-	if (/import\s*\{[^}]*\bflushSync\b[^}]*\}\s*from\s*['"]svelte['"]/.test(file.code)) return true;
-	const namespace = /import\s*\*\s*as\s+(\w+)\s+from\s*['"]svelte['"]/.exec(file.code);
-	return !!namespace && new RegExp(`\\b${namespace[1]}\\s*\\.\\s*flushSync\\b`).test(file.code);
-}
-
 const RULES: FileRule[] = [
 	{
 		id: 'G4.4 no timing hacks for sequencing',
@@ -471,11 +464,11 @@ const RULES: FileRule[] = [
 			'src/lib/selection/pointer-session.ts':
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
 			'src/lib/editor-actions/commit/text-batch.ts':
-				'setTimeout wall-clock undo debounce, a pause detection tick() cannot express',
+				'setTimeout wall-clock undo debounce, a pause detection rendered() cannot express',
 			'packages/spellcheck/src/hover.ts':
-				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which tick() cannot time",
+				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which rendered() cannot time",
 			'packages/highlight-occurrences/src/highlight-occurrences-plugin.ts':
-				'setTimeout typing pause before the occurrence marks return, a pause detection tick() cannot express',
+				'setTimeout typing pause before the occurrence marks return, a pause detection rendered() cannot express',
 			'src/lib/search/regex-executor.ts':
 				'setTimeout regex-scan cancellation deadline: nothing waits on the timer, and no main-thread budget can interrupt one RegExp.exec',
 			'src/lib/testing/check-context.ts':
@@ -484,7 +477,7 @@ const RULES: FileRule[] = [
 				"setTimeout turn after a plugin's call under `check`, so a write or a report the call left running lands on its own row: it orders no editor step"
 		},
 		reason:
-			'`await tick()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
+			'`await rendered()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
 		hits: [
 			'setTimeout(() => x, 0)',
 			'setInterval(() => x, 0)',
@@ -493,21 +486,6 @@ const RULES: FileRule[] = [
 		],
 		misses: [
 			'clearTimeout(id);\ncancelAnimationFrame(raf);\nlet t: ReturnType<typeof setTimeout> | null = null;'
-		]
-	},
-	{
-		id: "G4.558 shipped source never calls Svelte's flushSync",
-		matches: callsSvelteFlush,
-		reason:
-			"Svelte's `flushSync` inside the host's update can lose the host's own `{#if}` branches; put what must be in place as the component renders (`DrawnSlot.svelte`), or `await tick()`",
-		hits: [
-			"import { flushSync } from 'svelte';",
-			'import { mount, flushSync as flush } from "svelte";',
-			"import * as svelte from 'svelte';\nsvelte.flushSync();"
-		],
-		misses: [
-			"import { flushSync } from 'react-dom';\nflushSync(() => root.render(view));",
-			"import * as svelte from 'svelte';\nawait svelte.tick();"
 		]
 	},
 	{

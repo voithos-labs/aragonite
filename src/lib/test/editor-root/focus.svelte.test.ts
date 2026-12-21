@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createFocusAttribution } from '#lib/components/editor-root/focus.svelte.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
@@ -104,7 +105,7 @@ describe('editor-root focus attribution: the per-level pin', () => {
 		);
 		flushSync();
 		const settle = async () => {
-			await tick();
+			await rendered();
 			flushSync();
 		};
 		e.focusIn(e.first.leaf);

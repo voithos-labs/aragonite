@@ -13,7 +13,8 @@
 	} from '../../../a11y-strings';
 	import MenuIcon from '../../menu/MenuIcon.svelte';
 	import type { MenuIconName } from '../../../menu-icons';
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import type { MenuCloseCause, MenuPresence } from '../../menu/menu-presence.svelte';
 	import type { ClipboardAction } from '../../menu/clipboard-actions';
 
@@ -117,7 +118,7 @@
 	/** Open a group's flyout and land on its first enabled item. */
 	function openFlyout(id: 'row' | 'column'): void {
 		openGroup = id;
-		void tick().then(() => {
+		void rendered().then(() => {
 			const first = menuEl?.querySelector<HTMLElement>(
 				'.table-action-menu-flyout [role="menuitem"]:not([disabled])'
 			);

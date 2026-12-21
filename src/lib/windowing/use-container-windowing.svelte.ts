@@ -9,7 +9,7 @@ import {
 } from '../editor-keys';
 import type { NodeView } from '../core/node-views';
 import type { ContainerBytes } from './child-bytes';
-import { measureAfterTick, type RootListScroll } from './scroll-owner';
+import { measureAfterRender, type RootListScroll } from './scroll-owner';
 import { laidOutBox, observeResize } from './observe-resize';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { foreignMeasureViolation } from '../invariants/measures-in-own-list';
@@ -102,7 +102,7 @@ function windowingUnit(opts: UnitOpts): ListWindowing {
 		: {
 				beginRound: () => {},
 				roundOpen: () => false,
-				measureSoon: measureAfterTick,
+				measureSoon: measureAfterRender,
 				scrollToMount: () => {}
 			};
 

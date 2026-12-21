@@ -97,7 +97,6 @@ describe('a whole-block delete places one caret, on the side its key points', ()
 		async (_route, run, expected) => {
 			const t = harness(RULE);
 			await run(t);
-			await settleEditor(() => t.read().length > 0);
 			await settleEditor();
 			expect(t.read()).toEqual([expected]);
 		}

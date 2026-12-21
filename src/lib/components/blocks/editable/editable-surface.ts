@@ -6,7 +6,7 @@
  */
 
 import type { ContainerChords } from '../../../editor-actions/container-chords';
-import { tick } from 'svelte';
+import { rendered } from '../../../rendered';
 import { createAttachmentKey } from 'svelte/attachments';
 import type {
 	BlockEditActions,
@@ -1094,7 +1094,7 @@ export function createEditableSurface(deps: EditableSurfaceDeps): EditableSurfac
 				const removal = remove(range);
 				if (!(await (removal === REMOVED_IN_PLACE || removal))) return;
 				// The command reads the caret the removal's render puts back.
-				await tick();
+				await rendered();
 				if (!isDetached()) run(true);
 			})
 			// Nothing awaits the key's step, so a throw in it reaches the host as a command's would.

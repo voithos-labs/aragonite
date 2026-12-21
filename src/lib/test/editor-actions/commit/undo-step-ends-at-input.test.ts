@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -32,7 +32,7 @@ describe('an undo step ends at the author’s next input', () => {
 			await blockEdit.insertParagraph(1, 'b');
 			await new Promise(() => {});
 		});
-		await tick();
+		await rendered();
 
 		controller.endUndoStep();
 		await blockEdit.insertParagraph(2, 'c');
@@ -49,7 +49,7 @@ describe('an undo step ends at the author’s next input', () => {
 			await hold.promise;
 			await blockEdit.insertParagraph(3, 'late');
 		});
-		await tick();
+		await rendered();
 
 		controller.endUndoStep();
 		await blockEdit.insertParagraph(2, 'typed');
@@ -70,7 +70,7 @@ describe('an undo step ends at the author’s next input', () => {
 			await blockEdit.insertParagraph(1, 'b');
 			await new Promise(() => {});
 		});
-		await tick();
+		await rendered();
 		controller.endUndoStep();
 
 		await controller.undoStep(SEED, async () => {

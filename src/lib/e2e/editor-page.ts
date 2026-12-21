@@ -413,7 +413,7 @@ export class EditorPage {
 	}
 
 	/** Reading mode records no key decisions, so the signal is that no editable element remains,
-	 *  plus one drained tick for whatever an effect would still write. */
+	 *  plus one drained render for whatever an effect would still write. */
 	async expectSurfaceInert(): Promise<void> {
 		try {
 			await this.page.waitForFunction(
@@ -425,7 +425,7 @@ export class EditorPage {
 			const live = await this.editorContainer.locator('[contenteditable="true"]').count();
 			throw new Error(`expectSurfaceInert: ${live} editable surface(s) under the editor root`);
 		}
-		await this.page.evaluate(() => (window as any).__test.drainTick());
+		await this.page.evaluate(() => (window as any).__test.drainRender());
 	}
 
 	/**

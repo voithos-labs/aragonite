@@ -4,7 +4,7 @@
 // Miss-analysis: the column's cost probes counted its scans, never its reads of the item ids,
 // which every undo snapshot handed it afresh, so a paused key read every id and no row counted it.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { UNDO_DEBOUNCE_MS } from '#lib/editor-actions/commit/text-batch.js';
 import {
 	disablePerfInstruments,
@@ -42,7 +42,7 @@ const columnOf = (editor: MountedEditor) =>
 
 async function typeInItem(editor: MountedEditor, item: number, text: string): Promise<void> {
 	typeInto(surfaceAt(editor, [0, item, 0]), text);
-	await tick();
+	await rendered();
 }
 
 /** The marker reads `gesture` costs beyond the items its rebuild joined in full. */
@@ -56,7 +56,7 @@ async function readsBeyondRebuild(gesture: () => Promise<void>): Promise<number>
 describe('the cost of a list’s marker column', () => {
 	it('reads no item at load, where the parse counts the markers it reads', async () => {
 		const editor = mountEditor({ source: LONG_LIST, presentationMode: 'live' });
-		await tick();
+		await rendered();
 
 		expect(perfSnapshot().listMarkerReads).toBe(0);
 		expect(columnOf(editor)).toBe('calc(5 * 1ch)');
@@ -67,7 +67,7 @@ describe('the cost of a list’s marker column', () => {
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		onTestFinished(() => void vi.useRealTimers());
 		const editor = mountEditor({ source: LONG_LIST, presentationMode: 'live' });
-		await tick();
+		await rendered();
 		const reads: Record<string, number> = {};
 		let text = 'item';
 		const key = () => typeInItem(editor, 3, (text += 'x'));
@@ -86,13 +86,13 @@ describe('the cost of a list’s marker column', () => {
 
 	it('reads at most the rewritten item when a marker changes in place or an item comes', async () => {
 		const editor = mountEditor({ source: LONG_LIST, presentationMode: 'source' });
-		await tick();
+		await rendered();
 		await typeInItem(editor, 3, 'item!');
 
 		const marker = await readsBeyondRebuild(() => typeInItem(editor, 3, '[ ] item!'));
 		const enter = await readsBeyondRebuild(async () => {
 			await pressKeyAt(editor, [0, 3, 0], 5, { key: 'Enter' });
-			await tick();
+			await rendered();
 		});
 
 		expect(editor.source()).toContain('4. [ ] item!\n5. [ ] \n');
@@ -103,7 +103,7 @@ describe('the cost of a list’s marker column', () => {
 describe('the list’s marker column', () => {
 	it('widens when an item’s marker changes in place', async () => {
 		const editor = mountEditor({ source: '- a\n- b\n', presentationMode: 'live' });
-		await tick();
+		await rendered();
 		const before = columnOf(editor);
 
 		await typeInItem(editor, 0, '[ ] a');
@@ -114,7 +114,7 @@ describe('the list’s marker column', () => {
 
 	it('narrows again when an undo takes the marker change back, with no recount', async () => {
 		const editor = mountEditor({ source: '- a\n- b\n', presentationMode: 'live' });
-		await tick();
+		await rendered();
 		const before = columnOf(editor);
 		await typeInItem(editor, 0, '[ ] a');
 
@@ -131,7 +131,7 @@ describe('the list’s marker column', () => {
 
 	it('comes back when an undo takes back a to-do, from counts the edit left alone', async () => {
 		const editor = mountEditor({ source: '- a\n- [ ] b\n', presentationMode: 'live' });
-		await tick();
+		await rendered();
 		const before = columnOf(editor);
 		// After a first key, which joins every item once, the undo entry and the edited list share
 		// the counts the to-do replaces.
@@ -149,11 +149,11 @@ describe('the list’s marker column', () => {
 
 	it('widens when an item with a wider marker comes', async () => {
 		const editor = mountEditor({ source: '8. a\n9. b\n', presentationMode: 'live' });
-		await tick();
+		await rendered();
 		const before = columnOf(editor);
 
 		await pressKeyAt(editor, [0, 1, 0], 1, { key: 'Enter' });
-		await tick();
+		await rendered();
 
 		expect(editor.source()).toBe('8. a\n9. b\n10. \n');
 		expect(columnOf(editor)).not.toBe(before);
@@ -161,7 +161,7 @@ describe('the list’s marker column', () => {
 
 	it('changes when the mode starts drawing to-do boxes', async () => {
 		const editor = mountEditor({ source: '- [ ] a\n- b\n', presentationMode: 'source' });
-		await tick();
+		await rendered();
 		const before = columnOf(editor);
 
 		editor.props.presentationMode = 'live';

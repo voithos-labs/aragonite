@@ -8,7 +8,7 @@
  * and wears its theme, and the editor treats what's in it as the host's, as it does the header. It
  * holds its block as a plugin holds one: once a write replaces the block, it comes off.
  */
-import { tick } from 'svelte';
+import { rendered } from './rendered';
 import type { Block } from './schema/doc-view';
 import type { EditorView, View } from './schema/view';
 import type { EditorRects } from './editor-rects';
@@ -50,7 +50,7 @@ export function createEditorView(deps: {
 	function settle(): void {
 		if (pending) return;
 		pending = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			pending = false;
 			placeAll();
 		});

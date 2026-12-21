@@ -4,7 +4,7 @@
  * Precondition: `source.length === sourceEnd - sourceStart`, asserted at entry (G1.26).
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import type { CaretWriter } from '../browser/caret-writer';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkRevealSourceLength } from '../invariants/inline-transitions';
@@ -51,7 +51,7 @@ export function createSourceReveal(deps: SourceRevealDeps): SourceReveal {
 		);
 		if (!deps.isRevealed()) deps.showSource();
 		if (!deps.isRevealed()) return; // swap declined (the widget is not in the DOM)
-		await tick();
+		await rendered();
 		const settled = deps.container;
 		if (!settled) return;
 		// Focus before the caret write: a caret placed in an unfocused editable receives no
@@ -64,7 +64,7 @@ export function createSourceReveal(deps: SourceRevealDeps): SourceReveal {
 	async function commit(): Promise<void> {
 		if (!deps.isRevealed()) return;
 		deps.showRendered();
-		await tick();
+		await rendered();
 		const settled = deps.container;
 		if (!settled) return;
 		placeCaret(settled, deps.sourceEnd);

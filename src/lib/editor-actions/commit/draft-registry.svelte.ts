@@ -7,7 +7,8 @@
  * undo, the redo and the mode change that close the drafts save them first.
  */
 
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Draft, DraftCloseCause, DraftResult, DraftSpec } from '../../schema/drafts';
 import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
@@ -365,7 +366,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				try {
 					// A commit made inside a render (a drawing saved as windowing removes its block)
 					// lands once that render is done, as a write from inside one corrupts it.
-					if ($effect.tracking()) await tick();
+					if ($effect.tracking()) await rendered();
 					answered = true;
 					return await land(options?.caret, options?.origin);
 				} finally {

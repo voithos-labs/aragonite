@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { setContext, getContext, untrack, tick } from 'svelte';
+	import { setContext, getContext, untrack } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import type { CellPosition, TableAxisAction, TableContext } from '../../../action-contracts';
 	import {
 		CURSOR_END,
@@ -98,11 +99,11 @@
 	// Plain `let`, not $state: writes happen during keyed-each reconcile via
 	// the focusout handler, which Svelte 5 traps as state_unsafe_mutation.
 	let focusedCell: { rowIdx: number; colIdx: number } | null = null;
-	// The reactive mirror the edge affordances read, written a microtask after the plain one so
+	// The reactive mirror the edge affordances read, written a render after the plain one so
 	// a focusout fired mid-reconcile never mutates state inside the render.
 	let caretCell = $state<{ rowIdx: number; colIdx: number } | null>(null);
 	function mirrorCaretCell(): void {
-		void tick().then(() => {
+		void rendered().then(() => {
 			caretCell = focusedCell;
 		});
 	}
@@ -324,7 +325,7 @@
 				height: el.offsetHeight
 			};
 		};
-		void tick().then(measure);
+		void rendered().then(measure);
 		return observeResize(el, measure);
 	});
 
@@ -405,7 +406,7 @@
 		const { clipboardSel: held, editorRange } = menu;
 		const { rowIdx, colIdx } = menuTarget;
 		menu = null;
-		await tick();
+		await rendered();
 		const path = [...myPath, rowIdx, colIdx];
 		if (held && held.start !== held.end && !editorRange) {
 			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };
