@@ -568,20 +568,6 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		deps.selection.clearWidget();
 	}
 
-	async function handleSelectedWidgetKeydown(e: KeyboardEvent): Promise<boolean> {
-		const handled = await keydownOnSelectedWidget(e);
-		if (!handled) {
-			assertInvariant('selected-widget-motion', () =>
-				checkMotionLeftWidget(
-					e.key,
-					caretMotionOf(e) !== null,
-					deps.selection.widgetIn(deps.myPath) !== null
-				)
-			);
-		}
-		return handled;
-	}
-
 	// Reading mode still takes the text, since a selected widget owns what is typed at it, but
 	// writes nothing.
 	function spliceSelected(
@@ -621,12 +607,25 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		return true;
 	}
 
-	async function keydownOnSelectedWidget(e: KeyboardEvent): Promise<boolean> {
+	// A key passed on is checked here, before the one await: once the key's own write renders, the
+	// block may be gone, and its path with it.
+	function passOn(e: KeyboardEvent): false {
+		assertInvariant('selected-widget-motion', () =>
+			checkMotionLeftWidget(
+				e.key,
+				caretMotionOf(e) !== null,
+				deps.selection.widgetIn(deps.myPath) !== null
+			)
+		);
+		return false;
+	}
+
+	async function handleSelectedWidgetKeydown(e: KeyboardEvent): Promise<boolean> {
 		const node = deps.node;
 		const selectedWidget = deps.selection.widgetIn(deps.myPath);
 		if (selectedWidget === null) return false;
 		const widget = widgetNodeIn(node, selectedWidget.sourceStart, deps.reading);
-		if (widget === null) return false;
+		if (widget === null) return passOn(e);
 
 		// The kind's editing policy takes its own keys first; an `inline()` widget's `key` gets the
 		// props its drawing holds.
@@ -664,11 +663,11 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		// The key goes on to the shared keydown, which moves the caret from the widget's edge.
 		if (motion) {
 			leaveWidgetBy(motion, widget);
-			return false;
+			return passOn(e);
 		}
 		// A modified arrow a later handler would read a caret for stops here: no read answers the caret
 		// a selected widget keeps, so it would read offset 0. Any other modified chord goes on.
-		if (!selectedWidgetKeeps(e)) return false;
+		if (!selectedWidgetKeeps(e)) return passOn(e);
 		if (hasModifier(e)) {
 			e.preventDefault();
 			return true;

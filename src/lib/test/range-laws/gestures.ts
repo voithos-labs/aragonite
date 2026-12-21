@@ -16,7 +16,7 @@ import {
 	placeCaret,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
-import { dispatchKey, settleEditor } from '#lib/test/harness/settle.js';
+import { dispatchKey, settleEditor, thenDefaultAction } from '#lib/test/harness/settle.js';
 import {
 	StubDataTransfer,
 	dispatchClipboardEvent,
@@ -166,18 +166,15 @@ async function writeClipboard(
 			: systemClipboardRead();
 	}
 	const at = focused();
-	const key = dispatchKey(at, chord(type === 'copy' ? 'c' : 'x'));
-	if (key.defaultPrevented) {
-		await editor.settle();
-		return systemClipboardRead();
-	}
 	const data = new StubDataTransfer();
-	// Chromium aims the event at the body only where the selection's end has no caret: a range or
-	// a widget the editor holds. A range in one block's text gets it at that block.
-	const atBody = route === 'key at body' && editor.instance.__test.ownsRange();
-	dispatchClipboardEvent(atBody ? document.body : at, type, data);
+	const key = await thenDefaultAction(dispatchKey(at, chord(type === 'copy' ? 'c' : 'x')), () => {
+		// Chromium aims the event at the body only where the selection's end has no caret: a range
+		// or a widget the editor holds. A range in one block's text gets it at that block.
+		const atBody = route === 'key at body' && editor.instance.__test.ownsRange();
+		dispatchClipboardEvent(atBody ? document.body : at, type, data);
+	});
 	await editor.settle();
-	return Object.fromEntries(data.data);
+	return key.defaultPrevented ? systemClipboardRead() : Object.fromEntries(data.data);
 }
 
 // ── Paste ────────────────────────────────────────────────────────────────────
@@ -202,8 +199,9 @@ async function paste(editor: Editor, payload: Payload, route: PasteRoute): Promi
 	}
 	if (route === 'menu') return pickMenuRow(editor, 'Paste');
 	const at = focused();
-	if (dispatchKey(at, chord('v')).defaultPrevented) return editor.settle();
-	dispatchClipboardEvent(at, 'paste', new StubDataTransfer(payload));
+	await thenDefaultAction(dispatchKey(at, chord('v')), () =>
+		dispatchClipboardEvent(at, 'paste', new StubDataTransfer(payload))
+	);
 	await editor.settle();
 }
 
@@ -222,8 +220,9 @@ export async function shiftPaste(editor: Editor, clip: string): Promise<void> {
 		systemClipboard.clear();
 		systemClipboard.set('text/plain', clip);
 		const at = focused();
-		if (dispatchKey(at, { ...chord('V'), shiftKey: true }).defaultPrevented) return editor.settle();
-		dispatchClipboardEvent(at, 'paste', new StubDataTransfer({ 'text/plain': clip }));
+		await thenDefaultAction(dispatchKey(at, { ...chord('V'), shiftKey: true }), () =>
+			dispatchClipboardEvent(at, 'paste', new StubDataTransfer({ 'text/plain': clip }))
+		);
 		await editor.settle();
 	});
 }
