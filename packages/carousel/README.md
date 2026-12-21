@@ -42,8 +42,16 @@ Hand `plugins` to the editor. No options: it draws with your theme's tokens, so 
 
 - On React, Vue or plain JS, import `@voithos-labs/aragonite-carousel/style.css` beside the editor's.
 - The caption under a picture is its alt text.
-- The arrow keys walk the slides like any other blocks, and the carousel follows the caret.
+- The arrow keys walk the slides like any other blocks, and the carousel follows the caret. Alt+ArrowUp and Alt+ArrowDown move the slide you're on a place back or forward (past either end, the whole carousel moves).
 - "Ungroup pictures" in its menu turns it back into plain pictures, the title kept as a paragraph.
+
+## Adding pictures
+
+Drop picture files on a carousel and they land where you dropped them. Paste them and they land beside the slide you're on. The `+` on the title line adds them after the picture showing.
+
+All three hand the files to the editor's `onPasteImage`, your app's hook that stores a picture and answers with its Markdown (the consumer guide's [Image paste](https://github.com/voithos-labs/aragonite/blob/main/docs/guide/consumer-guide.md#image-paste) has the details). No hook, no `+`, and dropped or pasted files aren't taken in. A picture by URL still works, since that's just Markdown.
+
+While your hook uploads, a dropped or added picture waits as a dimmed slide. If the hook fails on one, the carousel says so, with Retry and Dismiss.
 
 ## More
 
