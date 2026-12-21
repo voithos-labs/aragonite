@@ -14,7 +14,6 @@ import { withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { createSurfaceWrite } from '#lib/components/blocks/editable/surface-write.js';
 import { stubBlockEdit } from '#lib/testing/headless-actions.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { recordingPendingMarks } from '#lib/test/harness/editor-actions.js';
 import { asPresentationMode } from '#lib/presentation-mode.js';
 import { documentOf, fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
 import { createInsertionRecords } from '#lib/caret/next-insertion.js';
@@ -115,7 +114,6 @@ export function makeEdgeDispatch(
 		isRevealing: () => false,
 		enterWidget: () => {},
 		isReading: () => false,
-		pendingMarks: recordingPendingMarks(),
 		...overrides
 	};
 	const placement = createTypedPlacement({
