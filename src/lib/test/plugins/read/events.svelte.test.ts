@@ -4,7 +4,8 @@
 // only when asked.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
-import type { Change, EditInfo, Events } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
+import type { EditInfo, Events } from '#lib/editor-events.js';
 import { modeOf } from '#lib/presentation-mode.js';
 import {
 	disablePerfInstruments,

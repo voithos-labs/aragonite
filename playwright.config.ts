@@ -75,7 +75,8 @@ const PROJECT_DIRS = [
 	'a11y',
 	'search',
 	'clipboard',
-	'recordings'
+	'recordings',
+	'collab'
 ];
 
 // The browser every project runs in. Firefox is the installed release over WebDriver BiDi, not

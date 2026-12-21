@@ -20,6 +20,7 @@ type ReadyGlobal =
 const READY_BY_ROUTE = {
 	'/': '__parityDocuments',
 	'/changelog': '__parityDocuments',
+	'/test/collab': '__test',
 	'/test/editor': '__test',
 	'/test/flow': '__flow',
 	'/test/host-chords': '__parityDocuments',

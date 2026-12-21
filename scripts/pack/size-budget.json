@@ -1,12 +1,12 @@
 {
 	"rows": {
 		"minimalAppSvelteFirstLoadGzip": {
-			"baseline": 379228,
+			"baseline": 381192,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppSvelteTotalGzip": {
-			"baseline": 379228,
+			"baseline": 381192,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -16,12 +16,12 @@
 			"unit": "chunks"
 		},
 		"minimalAppPrebuiltFirstLoadGzip": {
-			"baseline": 380676,
+			"baseline": 382495,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"minimalAppPrebuiltTotalGzip": {
-			"baseline": 380676,
+			"baseline": 382495,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -31,12 +31,12 @@
 			"unit": "chunks"
 		},
 		"highlightAppSvelteFirstLoadGzip": {
-			"baseline": 400444,
+			"baseline": 403769,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"highlightAppSvelteTotalGzip": {
-			"baseline": 426589,
+			"baseline": 430685,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -46,27 +46,27 @@
 			"unit": "chunks"
 		},
 		"allLanguagesAppSvelteFirstLoadGzip": {
-			"baseline": 404536,
+			"baseline": 407949,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"allLanguagesAppSvelteTotalGzip": {
-			"baseline": 731436,
+			"baseline": 742962,
 			"tolerance": 40000,
 			"unit": "B"
 		},
 		"allLanguagesAppSvelteChunks": {
-			"baseline": 186,
+			"baseline": 187,
 			"tolerance": 10,
 			"unit": "chunks"
 		},
 		"highlightAppPrebuiltFirstLoadGzip": {
-			"baseline": 401748,
+			"baseline": 405139,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"highlightAppPrebuiltTotalGzip": {
-			"baseline": 427893,
+			"baseline": 432055,
 			"tolerance": 4000,
 			"unit": "B"
 		},
@@ -76,17 +76,17 @@
 			"unit": "chunks"
 		},
 		"allLanguagesAppPrebuiltFirstLoadGzip": {
-			"baseline": 405809,
+			"baseline": 409382,
 			"tolerance": 4000,
 			"unit": "B"
 		},
 		"allLanguagesAppPrebuiltTotalGzip": {
-			"baseline": 732709,
+			"baseline": 744395,
 			"tolerance": 40000,
 			"unit": "B"
 		},
 		"allLanguagesAppPrebuiltChunks": {
-			"baseline": 186,
+			"baseline": 187,
 			"tolerance": 10,
 			"unit": "chunks"
 		}

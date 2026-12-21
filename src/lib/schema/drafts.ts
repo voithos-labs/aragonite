@@ -47,8 +47,8 @@ export interface Draft {
 	 *  no paste rewrite reads it. */
 	insertBelow(markdown: string): this;
 	/** Write it all as one undo step, the caret at byte `caret` of the text as written (past any
-	 *  closing line the editor added above it) or left where it is. */
-	commit(options?: { caret?: number }): Promise<DraftResult>;
+	 *  closing line the editor added above it) or left where it is; its replacements carry `origin`. */
+	commit(options?: { caret?: number; origin?: unknown }): Promise<DraftResult>;
 	/** Drop it, writing nothing: a closed edit box, a wait given up on. */
 	end(): void;
 }

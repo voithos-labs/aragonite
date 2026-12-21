@@ -70,20 +70,11 @@
 		return linkCard.syncCardToLink(() => cardEl ?? null);
 	});
 
-	// A target that stops resolving closes the card, or a later write that makes it resolve
-	// again would bring it back holding an old draft.
+	// A write inside the target, or one that leaves no link at its start, closes the card, or a
+	// later write that makes it resolve again would bring it back holding an old draft.
 	$effect(() => {
 		const target = card.getTarget();
-		if (target && !linkCard.resolve(target)) card.close();
-	});
-
-	// A create target is a bare range, which any other write would shift under it; the card's own
-	// commit closes it before writing, so only an outside edit closes it here.
-	$effect(() => {
-		if (!card.getCreateTarget()) return;
-		return events.on('edit', () => {
-			if (card.getCreateTarget()) card.close();
-		});
+		if (card.lost() || (target && !linkCard.resolve(target))) card.close();
 	});
 
 	// Only a card holding the focus takes Escape and gives the caret back, so beside a live caret a
@@ -128,7 +119,7 @@
 			class="md-link-card-anchor"
 			{@attach menuPresence.track(closeCard, { edits: true })}
 		>
-			{#key `${target.path.join(',')}@${target.sourceStart}`}
+			{#key card.getEntry()}
 				<LinkCard
 					bind:this={cardView}
 					text={resolved.text}
@@ -152,7 +143,7 @@
 		class="md-link-card-anchor"
 		{@attach menuPresence.track(closeCard, { edits: true })}
 	>
-		{#key `${create.path.join(',')}@${create.start}-${create.end}`}
+		{#key card.getEntry()}
 			<LinkCard
 				bind:this={cardView}
 				text={linkCard.createText(create)}

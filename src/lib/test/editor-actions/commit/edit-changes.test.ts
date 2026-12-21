@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import type { DocumentView } from '#lib/core/node-views.js';
-import type { Change } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
 import { blockBytes, type TopLevelChange } from '#lib/tree-operations/top-level-starts.js';
 import { createEditChanges } from '#lib/editor-actions/commit/edit-changes.js';
 

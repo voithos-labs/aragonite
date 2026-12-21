@@ -75,8 +75,6 @@ const POSITION_READERS: Record<string, string> = {
 	'src/lib/editor-actions/search-replace.ts': 'each hit’s byte for `edit`, which writes no byte',
 	'src/lib/inline-menu/inline-menu-state.svelte.ts':
 		'a pick’s draft vouches its range as it commits; a query taken out is written by its leaf’s path',
-	'src/lib/components/editor-root/menus.ts':
-		'Replace with clipboard holds its block’s bytes inside `holdRange`’s `rangeRead`, and writes by the block read back',
 	'src/lib/components/editor-root/paste.ts':
 		'the person’s selection read as bytes to tell whether they moved, and put back after a late landing; it writes none'
 };

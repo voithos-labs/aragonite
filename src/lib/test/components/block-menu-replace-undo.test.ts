@@ -39,6 +39,7 @@ function fenceMenu(source: string) {
 		stamps: editor.deps.stamps,
 		starts: editor.deps.starts,
 		events: editor.events,
+		holds: editor.deps.holds,
 		doc: () => editor.doc,
 		measured: () => editor.deps.bytes.measured(),
 		source: () => editor.deps.bytes.source(),

@@ -32,6 +32,7 @@ import type { Measured } from '../tree-operations/top-level-starts';
 import {
 	gapEligibleAt,
 	gapScopeChildren,
+	isGapSelection,
 	type GapCaretPosition,
 	type GapCaretSelection
 } from './gap-caret';
@@ -44,7 +45,7 @@ import { documentLayout, type LaidBlock, type Layout } from '../range-edit/layou
 import { readsAsText } from '../range-edit/document';
 import { pathsEqual } from './path-math';
 import { boundaryHidden, previousCaretPath } from './path-lookup';
-import { cellPoint, type Landing, type SelectionPoint } from './primitives';
+import { cellPoint, type EditorSelection, type Landing, type SelectionPoint } from './primitives';
 import { caretTargetFor } from './caret-target';
 import { CURSOR_END } from '../block-component';
 import { startsOnAtom, titleRowOwner, type RangeCoverage } from './range-coverage';
@@ -441,6 +442,41 @@ export function holdRange(
 			held = null;
 		}
 	};
+}
+
+/** Raw offsets `start` to `end` of the block at `path`; equal, they name a place. */
+export interface BlockSpan {
+	path: number[];
+	start: number;
+	end: number;
+}
+
+/** `span` held while a card or menu shows over it, read back where its bytes are now: null once a
+ *  write landed inside it, while one at either edge lands outside. */
+export function holdSpan(bytes: DocumentBytes, span: BlockSpan): HeldPlace<BlockSpan> | null {
+	const ends = [span.start, span.end].map((offset) => ({ path: span.path, offset }));
+	const held = holdRange(bytes, { anchor: ends[0], focus: ends[1], start: ends[0] }, () => {
+		const [from, to] = ends.map((end) => byteOfEnd(bytes.doc(), bytes.layout(), end));
+		return from == null || to == null ? null : { from, to };
+	});
+	return (
+		held && {
+			now() {
+				const now = held.now();
+				return now && { path: now.anchor.path, start: now.anchor.offset, end: now.focus.offset };
+			},
+			release: held.release
+		}
+	);
+}
+
+/** The block at `path` held while its menu shows or its row runs: where it is now, or nothing
+ *  once a write landed inside it. */
+export function holdBlock(bytes: DocumentBytes, path: readonly number[]): HeldRange | null {
+	const at = { path: [...path], offset: 0 };
+	return holdRange(bytes, { anchor: at, focus: at, start: at }, () =>
+		wholeBlockBytes(bytes.doc(), bytes.layout(), path)
+	);
 }
 
 /** The boundary `gap` names, held by the block after it, else the block before it, else, inside a
@@ -842,4 +878,41 @@ export function gapAtByte(measured: Measured, at: number): GapCaretPosition | nu
 		held = inner.childAt(offset);
 		near = held.index;
 	}
+}
+
+// ── A selection as bytes ─────────────────────────────────────────────────────
+
+/** A selection's ends, or the gap caret's boundary, as bytes of its document. */
+export type SelectionBytes = { anchor: number; focus: number } | { gap: number };
+
+export function selectionBytes(
+	laid: Measured,
+	selection: EditorSelection | GapCaretSelection
+): SelectionBytes | null {
+	const map = documentByteMap(laid);
+	if (isGapSelection(selection)) {
+		const gap = byteOfGap(laid, selection.gapCaret);
+		return gap === null ? null : { gap };
+	}
+	// A table cell's index is no byte, so a cell end stands at its table's start.
+	const byteOf = (point: SelectionPoint) =>
+		map.byteOf(point.path, point.cellCoordinate ? 0 : point.offset);
+	const focus = byteOf(selection.focus);
+	if (focus === null) return null;
+	return { anchor: byteOf(selection.anchor) ?? focus, focus };
+}
+
+export function selectionAtBytes(
+	laid: Measured,
+	at: SelectionBytes
+): EditorSelection | GapCaretSelection | null {
+	const map = documentByteMap(laid);
+	if ('gap' in at) {
+		const gap = gapAtByte(laid, at.gap);
+		if (gap) return { gapCaret: gap };
+		const leaf = map.leafAt(at.gap);
+		return leaf && { anchor: leaf, focus: leaf };
+	}
+	const focus = map.leafAt(at.focus);
+	return focus && { anchor: map.leafAt(at.anchor) ?? focus, focus };
 }
