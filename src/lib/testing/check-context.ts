@@ -372,7 +372,13 @@ function standIn(
 		edit: () => tracked(drafts.edit()),
 		blockAt: (at) => read.blockAt(at),
 		select: asked('select', async () => false),
-		repaint: () => {}
+		repaint: () => {},
+		// A checked editor has no host, so no image import: every file is declined.
+		importsImages: false,
+		importImages: (files) => ({
+			slot: () => null,
+			settled: Promise.resolve({ landed: [], declined: files.slice(), failed: [] })
+		})
 	};
 	return {
 		editor,

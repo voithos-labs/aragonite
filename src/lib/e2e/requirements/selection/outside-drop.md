@@ -30,6 +30,8 @@ else already handled.
 - with a registered paste rewrite, drop text it rewrites: the rewrite runs, as on a paste
 - with the host's image import installed, drop an image file: the import is called once and its
   Markdown lands at the drop point, one undo step
+- with the import installed, drop an image file: one `edit` is heard, and a letter typed after it
+  lands right after the Markdown
 - with the import installed, drop an image file beside text: the image lands alone, as the same
   clipboard pasted lands
 - drag a double-clicked word from one editor into another on the page: it leaves the first and

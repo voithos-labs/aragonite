@@ -366,6 +366,7 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
 | `reservedChords()` / `claims(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
+| `importsImages` | Whether `onPasteImage` is installed |
 
 And what you can write:
 
@@ -379,6 +380,7 @@ And what you can write:
 | `run(command, arg?)` | Runs an editor command by id, or a plugin's command, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
 | `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect, or a mark's `at`) or at it (a point), taking no focus. The rows take ArrowUp, ArrowDown and Enter from the caret, unless `anchor` is the `at` a mark's `hover` got: those leave every key but Escape to the caret until you call `takeKeys()` (see [Selection actions](plugin-api.md#selection-actions)). Hands back `{ isOpen, close(), takeKeys() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `importImages(files, place)` | Hands files to `onPasteImage` and lands what it answers as children of a box, at a slot, moving no caret and no focus: a toolbar's or a plugin's "add picture" (see [Image paste](#image-paste)) |
 | `repaint(blocks?)` | Asks every listed plugin's `paint` again, for those blocks or every one on screen (see [Decorations](#decorations)) |
 | `use(plugins)` | Swaps this editor's plugin list for a new one. Where the new list reads the text differently (a block type or an inline it adds or drops), it reads the document again, keeping the bytes and the undo history but not the selection. A list that only adds or drops paint, menus, commands or listeners keeps the selection too. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
 
@@ -490,7 +492,7 @@ One call runs the whole paste route:
 
 The caret is read when you call, and the promise resolves once the edit has landed and the caret is placed, so `doc.text` after an `await` sees it. `false` means nothing changed: no caret in this editor, or reading mode. A caret parked between two blocks takes the insert as blocks there.
 
-`placement: 'below'` is what the right-click "Insert block" rows do: an empty paragraph goes in after the top-level block holding the caret, and the text is pasted into it, so a sentence is never split around a new block. On an empty line, an empty item or an empty to-do it goes in right there instead. The paragraph and the insert are one undo entry. An `edit` listener hears the two as `insertBlock` and then `paste`, and on an empty line just the `paste`.
+`placement: 'below'` is what the right-click "Insert block" rows do: an empty paragraph goes in after the top-level block holding the caret, and the text is pasted into it, so a sentence is never split around a new block. On an empty line, an empty item or an empty to-do it goes in right there instead. Inside a box whose type takes the insert as children (a carousel's slide), it goes in as the next child instead, with no paragraph. The paragraph and the insert are one undo entry. An `edit` listener hears the two as `insertBlock` and then `paste`, and on an empty line or inside such a box just the `paste`.
 
 `inserts` lists the blocks those rows offer, in their order: an `id`, a `label`, an `icon` name, maybe some `keywords`, and `insert`, the Markdown to hand this call. On the code block and the table, `insert` is a function of a typed word (`/table 3x4`) instead, returning `{ markdown, detail }`; call it with `''` and hand over its `markdown` for the plain block. A plugin's block is in the list while this editor lists its plugin, so a `+` button or a menu of your own shows it without naming it. Hand its Markdown over with `placement: 'below'`: an entry such as `- ` is one line, and one line after text goes in as text.
 
@@ -697,7 +699,7 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 
 ### Image paste
 
-`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret. The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
+`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret (on a box whose type takes children, such as a carousel, as children at the slot under the pointer, leaving the caret where it was). The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
 
 ```svelte
 <Editor
@@ -710,7 +712,9 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 />
 ```
 
-**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it.
+A plugin's own "add picture" button (or yours) reaches the same hook through `importImages(files, { into, slot })`. What it lands fires `edit` as a paste does, and a picture that can't land, or that your hook threw on, reports on `error` with `origin: 'clipboard'`.
+
+**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it. One exception: Safari may not say what kind of file is dragged until it's dropped, so there any file dropped on a box that takes children is the editor's, and one that isn't a picture lands nothing.
 
 - **Once per image, in clipboard order, one undo entry.** The images are offered one after another and what they return lands as a single edit, so a single Ctrl+Z takes the whole paste back. In text they sit side by side. Where the paste lands between blocks (a gap, a selected block, an empty line), each image gets a block of its own.
 - **Failure is skip-and-continue.** A hook that rejects on one image surfaces on the `error` channel with `origin: 'clipboard'`, and the remaining images still land. A hook that answers `null` for every image still consumes the paste; there's no `text/plain` waiting behind it.
