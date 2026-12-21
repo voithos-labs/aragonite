@@ -1,0 +1,42 @@
+# Feature: the carousel, at rest, stepping and following the caret
+
+A `:::carousel` box shows its pictures one at a time under its title line. Driven on
+`/test/plugins?seed=carousel` in live mode: `Before`, a carousel "Hike, May" of three pictures (the
+middle one has no alt), a `:::note` beside it for scale, then `After`.
+
+## Happy paths
+
+- At rest: the title line with three dots (the first current), the first picture in a 3:2 frame, its alt "The ridge" as the caption, and no arrows
+- The pointer over it, or the caret on its title line: the next arrow shows, the previous one stays hidden at the first picture
+- The next arrow: the strip steps to the second picture, the second dot is current, the caption names picture 2 of 3, the note below holds still and a caret in `After` stays there
+
+- The third dot: the strip steps to the third picture, its caption "Cloud coming in"
+- Eleven slides: a counter "1 / 11" in place of the dots; ten slides: ten dots
+- ArrowDown from `Before`: the title line, then each picture in turn with the strip following, then the note; ArrowUp walks back
+- End then ArrowRight, and Home then ArrowLeft, walk the pictures the same way
+- "Ungroup pictures" in its menu: `Hike, May` as a paragraph, then the pictures as they stood, no colon lines, the caret at the first picture's start; one undo puts the box back
+
+## Edge cases
+
+- The last picture shown: the next arrow is disabled and a step past it lands nowhere new
+- The step slides over 180 ms: right after the press the strip hasn't moved yet; with reduced motion it is there at once
+- The caret on the picture with no alt: the caption says "Add alt text"; that picture shown with the caret elsewhere: the caption is blank
+- An edit in the third picture's line, the strip stepped back to the first, then Ctrl+Z: the strip shows the third again
+- Find of a word in a text slide off to the side: the strip shows that slide
+- Empty, as the insert row writes it (`:::carousel` and `:::` with a blank line between): the title line says "Title" and one line says "No pictures yet. Drop or paste some, or add pictures."; no frame, dots or caption. A box with no line between its colon lines says the same
+
+## User interactions
+
+- A picture clicked: Finn's picture UI shows and the arrows stay hidden, even with the pointer over the frame
+- On a phone (touch, no hover): no arrows; a tapped dot still steps
+
+## Each mode
+
+- Source mode: the box as an unclaimed `:::` box draws it, every picture stacked under the opening line, a rule down the left, no dots, arrows or caption
+- Print: every picture stacked, no dots, arrows or caption
+
+## Miss-analysis
+
+- The caption kept a minimum height, not a height, so an empty caption drew 4px shorter than one with an alt and the page under it moved on a step; the row comparing the note's top before and after a step caught it before it shipped
+- The rule hiding the arrows over a selected picture was outweighed by the hover rule's selector, so they showed over Finn's resize pill; the first row read the arrows mid-fade and passed for the wrong reason, and only reading them with fades off, beside a control that shows them, went red
+- The print rule was outweighed by the strip's own, so paper got one picture; the row reading every slide's box under print media caught it
