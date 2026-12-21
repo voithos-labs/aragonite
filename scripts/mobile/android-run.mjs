@@ -1,11 +1,12 @@
 // Runs every Android row, then the probes, each on a freshly loaded harness page, and writes
 // `result.json` to the out dir. Exits 1 when any row fails; a probe never fails the run. A row the
-// device dropped during runs once more, and says so; a second drop fails it.
+// device dropped during runs once more, or a Gboard tap it lost is tapped once more, and the row's
+// line says so; a second of either fails it.
 // Usage: node android-run.mjs <out dir>, on a booted emulator with Chrome's flags set.
 // `ANDROID_DROP_ROW=<row name>` drops the device's connection once during that row, to test that.
 import { appendFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { createDevice, HARNESS_URL, retryOnDrop, sleep } from './android-device.mjs';
+import { createDevice, HARNESS_URL, retryOnDrop, rowRun, sleep } from './android-device.mjs';
 import { probes, rows } from './android-rows.mjs';
 
 const out = process.argv[2];
@@ -61,22 +62,27 @@ async function runEach(entries, onError) {
 		const started = Date.now();
 		let outcome;
 		let drops = [];
+		ctx.row = rowRun(name);
+		const attempt = () => {
+			ctx.row = rowRun(name);
+			return run(withDropTest(name)).catch((error) => onError(String(error?.stack ?? error)));
+		};
 		if (gone) outcome = onError(`not run: ${gone}`);
 		else {
 			try {
-				({ outcome, drops } = await retryOnDrop(
-					() => run(withDropTest(name)).catch((error) => onError(String(error?.stack ?? error))),
-					ctx
-				));
+				({ outcome, drops } = await retryOnDrop(attempt, ctx));
 			} catch (error) {
 				gone = `the device dropped and never came back (${error.message})`;
 				outcome = onError(gone);
 			}
 		}
+		// A row that caught the lost tap's error still fails.
+		if (ctx.row.lost) outcome = onError(ctx.row.lost);
 		if (drops.length === 2)
 			outcome = onError(`the device dropped on both runs: ${drops.join('; ')}`);
 		const retried = drops.length === 1 ? { retried: drops[0] } : {};
-		outcomes.push({ ...outcome, ...retried, name, ms: Date.now() - started });
+		const { retaps } = ctx.row;
+		outcomes.push({ ...outcome, ...retried, retaps, name, ms: Date.now() - started });
 	}
 	return outcomes;
 }
@@ -93,7 +99,12 @@ writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2));
 const lines = result.rows.map(
 	(row) =>
 		`- ${row.pass ? 'PASS' : 'FAIL'} ${row.name}${row.pass ? '' : `: ${row.reasons.join('; ')}`}` +
-		(row.retried ? ` (run again after the device dropped: ${row.retried})` : '')
+		(row.retried ? ` (run again after the device dropped: ${row.retried})` : '') +
+		row.retaps
+			.map(
+				(retap) => ` (tapped Gboard's ${JSON.stringify(retap.key)} again: the page heard nothing)`
+			)
+			.join('')
 );
 const summary = `### Android rows\n\n${lines.join('\n')}\n\n`;
 console.log(summary);
