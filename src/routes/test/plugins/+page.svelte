@@ -133,8 +133,9 @@
 		pins: [pinsPlugin],
 		// Two `:::` types a plugin value makes on `colonLines`; nothing else turns directives on here.
 		asides: [asidesPlugin],
-		// A `:::` type whose children sit side by side and all stay mounted; its type opens only here.
-		strip: [stripPlugin],
+		// A `:::` type whose children sit side by side and all stay mounted, and the `/` menu that
+		// inserts into it; its type opens only here.
+		strip: [stripPlugin, DEMO_SLASH_COMMANDS],
 		// The admonitions alone, a pasted alert landing as a `:::` box.
 		'admonitions-alone': [admonitions({ convertAlertsOnPaste: true })],
 		// A table of contents on `depends`; its type opens only in this seed.

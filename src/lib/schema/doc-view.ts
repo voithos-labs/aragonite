@@ -278,9 +278,9 @@ class NodeBlock {
 	get children(): readonly Block[] {
 		const state = this[STATE];
 		return (state.children ??= lazyList(
-			() => Math.max(0, (state.node.children?.length ?? 0) - titled(state.node)),
+			() => Math.max(0, (state.node.children?.length ?? 0) - titleRows(state.node)),
 			(i) => {
-				const at = i + titled(state.node);
+				const at = i + titleRows(state.node);
 				const path = pathOf(state);
 				return state.reading.blockOf(state.node.children![at], path && [...path, at]);
 			}
@@ -302,7 +302,7 @@ class NodeBlock {
 		if (!path) return -1;
 		const last = path[path.length - 1];
 		const up = path.length > 1 ? state.reading.nodeAt(path.slice(0, -1)) : null;
-		return up && isReservedChromeChild(up, 0) ? last - 1 : last;
+		return up ? last - titleRows(up) : last;
 	}
 
 	get prose(): boolean {
@@ -311,7 +311,7 @@ class NodeBlock {
 
 	get title(): Block['title'] {
 		const state = this[STATE];
-		const row = titled(state.node) ? state.node.children![0] : null;
+		const row = titleRows(state.node) ? state.node.children![0] : null;
 		if (!row) return null;
 		const { start, end } = rowContentRange(state.node, row);
 		// Its bytes are found when first asked: a drawing reading the text on each key asks none.
@@ -400,7 +400,7 @@ function bodyOf(node: NodeView, type: BlockType<unknown>): string {
 	const kids = node.children;
 	if (kids && !isGridDescriptor(tryGetBlockKindDescriptor(node.kind))) {
 		// A title row is `title`, and a gap before the first child is no text of the block's.
-		const first = titled(node);
+		const first = titleRows(node);
 		let text = '';
 		for (let i = first; i < kids.length; i++)
 			text += (i === first ? '' : (kids[i].leadingTrivia ?? '')) + kids[i].raw;
@@ -439,8 +439,8 @@ function leafText(node: NodeView, reading: BlockReading): string {
 	return readerText(reading.inline(node), node.raw, reading.widgetText);
 }
 
-// A title row is child 0 and stands outside `children`.
-const titled = (node: NodeView): number =>
+/** How many of a container's children its title row is: child 0, which `Block.children` leaves out. */
+export const titleRows = (node: NodeView): number =>
 	node.children?.length && isReservedChromeChild(node, 0) ? 1 : 0;
 
 /** `blocks` and everything inside them, depth first, a title row (its container's child 0) right

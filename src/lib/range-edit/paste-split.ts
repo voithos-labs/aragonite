@@ -409,6 +409,8 @@ interface SetIn extends Edit {
 	follows: boolean;
 	/** The place is where its line's text starts, so the block above ends before that line. */
 	leads: boolean;
+	/** The place named the end of a holder that closes on a line of its own, past that line. */
+	closed: boolean;
 }
 
 /** `clip` on lines of its own at `at`, a place between the children of `holder`: what follows the
@@ -439,7 +441,8 @@ function setIn(doc: RangeDoc, at: number, holder: LaidBlock | undefined, clip: s
 	const line = out.lastIndexOf('\n', place + lead.length - 1) + 1;
 	const marks = marked || past ? out.slice(line, place + lead.length) : '';
 	const leads = marked || past;
-	return { source: out, caret: stop, place, line, marks, stop, under, follows, leads };
+	const closed = at > end && !!holder && closedByOwnLine(doc, holder);
+	return { source: out, caret: stop, place, line, marks, stop, under, follows, leads, closed };
 }
 
 /** The clipboard as blocks of its own at `at`, between the children of the block at `parent`: with
@@ -520,7 +523,11 @@ function setApart(
 		const oneLine = !/\n./.test(pair.upper);
 		const bare = blocks.length === 1 && oneLine && markersOnly(doc, pair.upper, 0);
 		out = parted(doc, out, under, edit.under, { ...pair, always: always && pair.placed, bare });
-	} else if (always && under > 0 && !closes(doc, edit.follows ? place : next)) {
+	} else if (always && under > 0 && closes(doc, edit.follows ? place : next)) {
+		// Only a place past the closing line is the box's end; above it, the blank line is the place's.
+		if (edit.closed && blankOverClose(doc, holder!))
+			out = parted(doc, out, under, edit.under, null);
+	} else if (always && under > 0) {
 		// What follows the holder's last child is no child of it, yet a last pasted paragraph would
 		// read it as its own next line: a blank line keeps it out, unless that line reads as a block.
 		const read = readDoc(out, doc.host, doc.mode);
@@ -564,6 +571,14 @@ function flushAt(tree: DocumentView, path: readonly number[], index: number): Do
 		return copy;
 	};
 	return { ...tree, children: flushed(tree.children, path) };
+}
+
+/** Whether a blank line stands over the closing line of `holder`, under its opening line. */
+function blankOverClose(doc: RangeDoc, holder: LaidBlock): boolean {
+	const close = lastLine(holder).from;
+	const above = lineStart(doc.source, close - 1);
+	const text = doc.source.slice(doc.host.pastMarkers(doc.source, above), close);
+	return above > holder.from && isBlankText(text);
 }
 
 /** Whether `byte` sits on the line that closes a container. */

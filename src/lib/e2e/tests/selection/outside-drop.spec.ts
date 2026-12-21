@@ -368,6 +368,15 @@ test.describe('an image file dropped from outside', () => {
 		await expect.poll(() => editor.bridge.getSource()).toBe(DOC);
 	});
 
+	test('is heard as one edit and leaves the caret after its Markdown', async ({ page }) => {
+		await page.evaluate(() => (window as any).__test.startEditOpCapture());
+		await firedDropFromOutside(page, {}, await pastLineEnd(page, 'bravo'), [PNG]);
+		await editor.bridge.waitForSourceContains(PICTURE);
+		expect(await page.evaluate(() => (window as any).__test.stopEditOpCapture())).toHaveLength(1);
+		await page.keyboard.type('X');
+		await editor.bridge.waitForSourceContains(`bravo${PICTURE}X`);
+	});
+
 	test('an image beside text lands the image alone, as its paste does', async ({ page }) => {
 		const to = await pastLineEnd(page, 'bravo');
 		await firedDropFromOutside(page, { 'text/plain': 'caption' }, to, [PNG]);

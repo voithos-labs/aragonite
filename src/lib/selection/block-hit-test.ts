@@ -1,7 +1,8 @@
 /**
  * Finds the block under a viewport point for pointer hit-testing. The hit carries the
  * point-to-cell hooks the block's kind descriptor declares, so a caller can resolve a table
- * cell without knowing the kind, and it reports no text element for a block that has none.
+ * cell without knowing the kind, and it reports no text element for a block that has none. A
+ * picture dragged over a box whose type takes children finds its slot here too.
  */
 
 import type { AnyBlockKind } from '../core/nodes';
@@ -12,6 +13,10 @@ import { caretOffsetAtPoint, elementAtPoint, offsetFromViewportPoint } from '../
 import { readBlockPath } from './path-lookup';
 import { pathsEqual } from './path-math';
 import { BLOCK_TEXT_SELECTOR, SELECTION_PAINT_SELECTOR } from '../caret/block-content-selector';
+import type { DocumentView } from '../core/node-views';
+import { blockNodeAt } from '../tree-operations/node-primitives';
+import { slotGap } from './range-bytes';
+import type { GapCaretPosition } from './gap-caret';
 
 export interface BlockHit {
 	path: number[];
@@ -93,4 +98,43 @@ export function endpointAtPoint(
 		? caretOffsetAtPoint(hit.charSurface, clientX, clientY)
 		: offsetFromViewportPoint(hit.charSurface, clientX, clientY);
 	return offset === null ? null : { path: hit.path, offset };
+}
+
+/** The boundary a picture dropped at a point lands at, in the innermost box there whose type takes
+ *  children: before the first child past the point along the box's layout, or the title row's. */
+export function childGapAtPoint(
+	editorRoot: HTMLElement,
+	doc: DocumentView,
+	clientX: number,
+	clientY: number
+): GapCaretPosition | null {
+	let child: number[] | null = null;
+	for (
+		let el = elementAtPoint(editorRoot.ownerDocument, clientX, clientY);
+		el;
+		el = el.parentElement
+	) {
+		if (el === editorRoot) return null;
+		const path = readBlockPath(el);
+		if (!path) continue;
+		const node = blockNodeAt(doc, path);
+		const descriptor = node && tryGetBlockKindDescriptor(node.kind);
+		if (!node?.children || !descriptor?.takesChildren) {
+			child = path;
+			continue;
+		}
+		const first = slotGap(doc, path, 0)!.index;
+		if (child && child[path.length] < first) return { parentPath: path, index: first };
+		const strip = descriptor.layout === 'strip';
+		let index = first;
+		for (; index < node.children.length; index++) {
+			const box = el
+				.querySelector(`[data-block-path='${JSON.stringify([...path, index])}']`)
+				?.getBoundingClientRect();
+			if (box && (strip ? clientX < box.left + box.width / 2 : clientY < box.top + box.height / 2))
+				break;
+		}
+		return { parentPath: path, index };
+	}
+	return null;
 }
