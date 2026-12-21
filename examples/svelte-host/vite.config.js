@@ -1,5 +1,19 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
-export default defineConfig({ plugins: [sveltekit({ preprocess: vitePreprocess() })] });
+// `SVELTE_HOST_ASYNC=1` compiles the host and the editor in Svelte's async mode, and `$pending`
+// picks the pieces written for that mode.
+const async = process.env.SVELTE_HOST_ASYNC === '1';
+const pending = new URL(`./src/pending/${async ? 'async' : 'sync'}`, import.meta.url);
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			preprocess: vitePreprocess(),
+			...(async ? { compilerOptions: { experimental: { async: true } } } : {})
+		})
+	],
+	resolve: { alias: { $pending: fileURLToPath(pending) } }
+});

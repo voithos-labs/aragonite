@@ -11,9 +11,11 @@ export default defineConfig({
 	outputDir: `${app}/test-results`,
 	reporter: 'list',
 	webServer: {
-		command: `npx vite preview --port ${port} --strictPort`,
+		// `SVELTE_HOST_DEV=1` serves a dev build, the only one that prints Svelte's dev warnings.
+		command: `npx vite ${process.env.SVELTE_HOST_DEV === '1' ? 'dev' : 'preview'} --port ${port} --strictPort`,
 		cwd: app,
 		url: `http://localhost:${port}/reading`,
+		timeout: 180_000,
 		reuseExistingServer: false
 	},
 	use: { baseURL: `http://localhost:${port}` }
