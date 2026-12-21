@@ -466,6 +466,8 @@ const RULES: FileRule[] = [
 				'frame-time paint of a caret the browser moved: reads layout, writes only the caret element (G4.143)',
 			'src/lib/selection/pointer-session.ts':
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
+			'packages/carousel/src/CarouselBlock.svelte':
+				"rAF frames of a carousel's 180 ms step: an animation cadence that orders nothing",
 			'src/lib/editor-actions/commit/text-batch.ts':
 				'setTimeout wall-clock undo debounce, a pause detection tick() cannot express',
 			'packages/spellcheck/src/hover.ts':
@@ -513,7 +515,9 @@ const RULES: FileRule[] = [
 			'src/lib/windowing/scroll-owner.ts':
 				'`showSideways`, which every reveal of a position passes: a caret, a match, a byte, a cell',
 			'src/lib/selection/autoscroll.ts':
-				"a drag's autoscroll cadence, which follows the pointer, not a position"
+				"a drag's autoscroll cadence, which follows the pointer, not a position",
+			'packages/carousel/src/CarouselBlock.svelte':
+				"a carousel's step between its own slides; a caret, a match or a reveal in a slide still goes through `showSideways`"
 		},
 		reason:
 			'a position revealed by hand misses the boxes around it that scroll sideways; show it through `showSideways` or the scroll owner',

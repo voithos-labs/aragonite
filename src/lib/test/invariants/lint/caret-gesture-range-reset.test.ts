@@ -59,6 +59,8 @@ const CARET_GESTURE_DOORS: Record<string, Door> = {
 /** Click handlers that place no caret. A new click-handling file joins this map or the one
  *  above; there is no third answer. */
 const NON_CARET_PRESS_FILES: Record<string, string> = {
+	'packages/carousel/src/CarouselBlock.svelte':
+		"a press on a carousel's arrow or dot keeps the caret where it is; the click steps the strip",
 	'src/lib/components/drawn-block/stopped-press.ts':
 		'notes a press entering a drawing and names one the drawing stopped, in dev; places no caret',
 	'src/lib/components/overlays/DecorationOverlay.svelte':

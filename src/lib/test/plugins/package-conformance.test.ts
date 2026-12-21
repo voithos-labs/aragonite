@@ -19,11 +19,12 @@ describe('every bundled plugin passes its own published conformance suite', () =
 
 	it('enrolls every bundled plugin, the plugin values among them through check', async () => {
 		const dirs = bundledPluginDirs();
-		expect(dirs).toHaveLength(12);
+		expect(dirs).toHaveLength(13);
 		const values = [];
 		for (const dir of dirs) if ('plugin' in (await suiteOf(dir))) values.push(dir);
 		expect(values).toEqual([
 			'admonitions',
+			'carousel',
 			'details',
 			'emoji',
 			'footnotes',

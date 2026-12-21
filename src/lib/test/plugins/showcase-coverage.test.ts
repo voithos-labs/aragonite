@@ -36,6 +36,7 @@ const NOT_YET_DEMONSTRATED: Record<string, string> = {
 	setextHeading: 'GAP: every heading is ATX; the underlined form is unshown',
 	indentedCode: 'GAP: code is fenced throughout; the four-space form is unshown',
 	linkReferenceDefinition: 'GAP: every link is inline; the reference form is unshown',
+	'carousel/carousel': 'GAP: no carousel on the tour yet; the owner adds one to the document',
 	// Kinds a finished tour must not contain.
 	htmlBlock:
 		'BY DESIGN: the only raw HTML is the `<details>` block, which the details plugin claims',
@@ -49,6 +50,7 @@ const NOT_YET_DEMONSTRATED: Record<string, string> = {
  *  against the directory listing so a plugin dropped from the demo set fails here. */
 const PLUGIN_DEMONSTRATED_BY: Record<string, string[]> = {
 	admonitions: [ADMONITION, ALERT],
+	carousel: ['carousel/carousel'],
 	details: ['details/details'],
 	emoji: [EMOJI],
 	footnotes: [DEFINITION, REFERENCE],

@@ -5,6 +5,7 @@
 	import { calloutPlugin } from './callout/callout-plugin';
 	import {
 		DEMO_ADMONITIONS,
+		DEMO_CAROUSEL,
 		DEMO_DETAILS,
 		DEMO_EMOJI,
 		DEMO_FOOTNOTES,
@@ -136,6 +137,8 @@
 		// A `:::` type whose children sit side by side and all stay mounted, and the `/` menu that
 		// inserts into it; its type opens only here.
 		strip: [stripPlugin, DEMO_SLASH_COMMANDS],
+		// The carousel package, a `:::note` beside it for scale; its type opens only here.
+		carousel: [DEMO_CAROUSEL],
 		// The admonitions alone, a pasted alert landing as a `:::` box.
 		'admonitions-alone': [admonitions({ convertAlertsOnPaste: true })],
 		// A table of contents on `depends`; its type opens only in this seed.
@@ -230,6 +233,8 @@
 	const SEEDS: Record<string, string> = {
 		callout: ':::callout Title\nFirst\n:::\n',
 		details: '<details open>\n<summary>Summary</summary>\n\nBody\n\n</details>\n',
+		carousel:
+			'Before\n\n:::carousel Hike, May\n\n![The ridge](/test-fixtures/photos/mountain-500x350.png)\n\n![](/test-fixtures/photos/square-300x300.png)\n\n![Cloud coming in](/test-fixtures/photos/shot-500x300.png)\n\n:::\n\n:::note Beside it\nA note for scale.\n:::\n\nAfter\n',
 		admonitions: ADMONITIONS_SEED,
 		'admonitions-alone': ADMONITIONS_SEED,
 		math: 'Before $x^2$ after\n\nNext\n',
@@ -365,7 +370,7 @@
 	// The seeds whose suites switch mode or theme for real through the header controls. Kept
 	// per seed, so no other suite's DOM gains extra buttons.
 	const MODE_TOGGLE_SEEDS = ['mathblock', 'details'];
-	const THEME_TOGGLE_SEEDS = ['mermaid', 'fence-lines', 'shrink'];
+	const THEME_TOGGLE_SEEDS = ['mermaid', 'fence-lines', 'shrink', 'carousel'];
 	// Its controls stay on screen while the page box scrolls to the document's end.
 	const PINNED_CONTROLS_SEEDS = ['shrink'];
 	// The seeds whose links follow on a plain click, as a host that opts in, with a toggle to
