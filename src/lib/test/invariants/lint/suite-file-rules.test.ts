@@ -715,8 +715,6 @@ const svelteImport = (names: string) => `import { ${names} } from ${quoted("'", 
 
 const ONE_WAIT: FileRule = {
 	id: 'G4.4 the one wait is rendered(): no tick, settled or flushSync from svelte',
-	// The bundled plugins can't import the editor's wait until the plugin entry exports it.
-	population: notUnder(SOURCE_DIR.plugins),
 	matches: (file) => takesFromSvelte(file, TEST_CODE(file) ? TEST_WAITS : SVELTE_WAITS),
 	allowed: {
 		[SOURCE.rendered]:

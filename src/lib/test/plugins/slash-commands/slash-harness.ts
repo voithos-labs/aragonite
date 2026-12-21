@@ -4,7 +4,7 @@
  * merges; the pick's draft and the editor's commands are recorded instead of run, so a test reads
  * what a pick asked for: which Markdown, where, and which command.
  */
-import { rendered } from '#lib/rendered.js';
+import { rendered } from '#lib/plugin.js';
 import { settleEditor } from '../../harness/settle';
 import { parse, type DocumentView } from '#lib';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';

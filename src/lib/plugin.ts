@@ -163,3 +163,6 @@ export { createScanIndex } from './scan-index';
 // A keydown handler of your own that acts on a key starts with `if (neverACommand(e)) return;`,
 // the question every editor keydown handler asks first.
 export { neverACommand } from './browser/composition';
+// Resolves once the editor's render of every state write made before the call is in the DOM, in
+// either Svelte mode: await it before focusing or measuring what your block's last write drew.
+export { rendered } from './rendered';

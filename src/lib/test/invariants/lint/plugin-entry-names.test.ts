@@ -145,7 +145,8 @@ const PINNED = [
 	'menu',
 	'neverACommand',
 	'pasteRewrite',
-	'renderSourceFallback'
+	'renderSourceFallback',
+	'rendered'
 ];
 
 describe('G4.415 the plugin entry publishes the pinned names', () => {

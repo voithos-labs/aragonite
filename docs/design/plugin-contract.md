@@ -75,6 +75,7 @@ Verdict is whether a surface has to freeze now (breaking-if-deferred) or can be 
 | `Selection` shape: document bytes, with `cells` for a table | breaking-if-deferred | In the freeze | One numeric space for every position, so no field reads characters in one block and cells in another; a table's cells are a separate member by row and column |
 | A drawing's own pointer gesture (`Drawn.keep`) | additive-later | Built now | A declaration the editor reads at press time, not a hook, so it's additive by construction, and it stops no press, since a drawing sits inside the editor (G1.252). mermaid claims its pan with it |
 | Scroll hold across a drawing swap (`ctx.keepScroll()`) | additive-later | Built now | One more call on the drawing context; a drawing that never calls it sees nothing |
+| The editor's wait for its own render (`rendered` on `/plugin`) | additive-later | Built now, an added export | A component that focuses or measures what its block's last write drew awaits the wait the editor itself takes, which means the same in both Svelte modes, where Svelte's own `tick()` waits a frame in async mode. Nothing a plugin already binds changes |
 
 ## The frozen foundation
 

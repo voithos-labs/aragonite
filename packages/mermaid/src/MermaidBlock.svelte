@@ -2,9 +2,10 @@
 	// A diagram drawn whole (`edit: 'box'`): its picture and a toolbar, or while editing a textarea
 	// of its own. The box holds no draft: it writes the fence's body through `Draft.body` once, as
 	// it closes or when the editor asks (`save`).
-	import { getContext, tick } from 'svelte';
+	import { getContext } from 'svelte';
 	import {
 		neverACommand,
+		rendered,
 		type BoxDrawContext,
 		type BoxFocus
 	} from '@voithos-labs/aragonite/plugin';
@@ -44,7 +45,7 @@
 
 	// ── Rendering ───────────────────────────────────────────────────────────────
 
-	let rendered = $state<MermaidRenderResult | null>(null);
+	let picture = $state<MermaidRenderResult | null>(null);
 	$effect(() => {
 		const current = code;
 		// Mermaid writes colors into the SVG, so a new theme draws again.
@@ -55,9 +56,9 @@
 			if (stale) return;
 			// A redraw replaces only the rendered element, so only focus inside it is handed back.
 			const hadFocus = focusSurfaceEl()?.contains(document.activeElement) ?? false;
-			rendered = result;
+			picture = result;
 			if (hadFocus) {
-				await tick();
+				await rendered();
 				focusSurfaceEl()?.focus({ preventScroll: true });
 			}
 		});
@@ -71,9 +72,9 @@
 			? 'empty'
 			: !renders.configured
 				? 'no-renderer'
-				: rendered?.error
+				: picture?.error
 					? 'error'
-					: rendered?.svg
+					: picture?.svg
 						? 'rendered'
 						: 'loading'
 	);
@@ -202,7 +203,7 @@
 
 	// An empty diagram keeps its box open, so the caret stays in the box.
 	function refocusBlock(): void {
-		void tick().then(() =>
+		void rendered().then(() =>
 			editing ? textareaEl?.focus({ preventScroll: true }) : ctx.focusWhole()
 		);
 	}
@@ -300,7 +301,7 @@
 	function openFocusView(): void {
 		focusView = true;
 		overlayView.reset();
-		void tick().then(() => overlayEl?.focus({ preventScroll: true }));
+		void rendered().then(() => overlayEl?.focus({ preventScroll: true }));
 	}
 
 	function closeFocusView(): void {
@@ -369,7 +370,7 @@
 			>
 				<div class="mermaid-canvas" style:transform={view.transform}>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html rendered?.svg ?? ''}
+					{@html picture?.svg ?? ''}
 				</div>
 			</div>
 		{:else}
@@ -391,7 +392,7 @@
 						<pre class="mermaid-static">{displayCode}</pre>
 						<div class="mermaid-note">Mermaid renderer not configured</div>
 					{:else if surfaceState === 'error'}
-						<div class="mermaid-error">Mermaid error: {rendered?.error}</div>
+						<div class="mermaid-error">Mermaid error: {picture?.error}</div>
 						<pre class="mermaid-static">{displayCode}</pre>
 					{:else}
 						<div class="mermaid-loading">Rendering diagram…</div>
@@ -425,9 +426,9 @@
 				onpointerup={(e) => overlayView.endPan(e)}
 			>
 				<div class="mermaid-canvas" style:transform={overlayView.transform}>
-					{#if rendered?.svg}
+					{#if picture?.svg}
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						{@html rendered.svg}
+						{@html picture.svg}
 					{:else}
 						<pre class="mermaid-static">{displayCode}</pre>
 					{/if}

@@ -128,6 +128,7 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'plugin.ts -> components',
 	'plugin.ts -> core',
 	'plugin.ts -> render-fallback.ts',
+	'plugin.ts -> rendered.ts',
 	'plugin.ts -> scan-index.ts',
 	'plugin.ts -> schema',
 	'range-edit -> core',

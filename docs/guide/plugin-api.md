@@ -529,6 +529,7 @@ _(pre-freeze / unstable)_
 | --- | --- |
 | [`renderSourceFallback`](#rendersourcefallback) | The typed source in the code font, with a message on hover: a decent output for a drawing whose renderer is missing or threw |
 | `createScanIndex` | Turn a per-block position collector into a "first candidate at or after this offset" lookup (-1 when none), so a recognizer's decline costs one block scan instead of one per trigger |
+| `rendered` | `await rendered()` resolves once the editor's render of every state write made before the call is in the DOM. Await it before focusing or measuring what your block's last write drew; Svelte's own `tick()` waits a whole frame in async mode |
 
 #### `renderSourceFallback`
 
