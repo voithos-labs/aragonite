@@ -30,6 +30,10 @@ const THREE = carousel(A, B, C);
 const EMPTY = 'Before\n\n:::carousel\n\n:::\n\nAfter\n';
 const BARE = 'Before\n\n:::carousel\n:::\n\nAfter\n';
 const EMPTY_N = `Before\n\n:::carousel\n\n${N}\n\n:::\n\nAfter\n`;
+// A carousel inside a `:::note`, and both written with nothing between their colon lines.
+const NESTED = (...slides: string[]) =>
+	`Before\n\n::::note Outer\n\n:::carousel Hike\n\n${slides.map((s) => `${s}\n\n`).join('')}:::\n\n::::\n\nAfter\n`;
+const NESTED_BARE = 'Before\n\n::::note Outer\n:::carousel\n:::\n::::\n\nAfter\n';
 const PHOTO = readFileSync(resolve('static/test-fixtures/photos/sunset-120x80.png'));
 
 async function open(page: Page, source = THREE, hook = true): Promise<PluginsPage> {
@@ -94,6 +98,15 @@ const called = (page: Page, calls: number) =>
 	expect.poll(() => getCalls(page).then((c) => c.length)).toBe(calls);
 const source = (editor: PluginsPage) => editor.bridge.getSource();
 const caption = (page: Page) => carouselState(page).then((state) => state.caption);
+type Caret = { path: number[]; offset: number };
+/** The waiting ring's slot: how many slide dots stand before it. */
+const ringAt = (marks: Element[]) =>
+	marks
+		.slice(
+			0,
+			marks.findIndex((mark) => mark.classList.contains('waiting'))
+		)
+		.filter((mark) => mark.classList.contains('carousel-dot')).length;
 
 test.describe('a picture dropped on a carousel lands as a slide', () => {
 	// [row, the carousel, where the files go down, their names, the bytes after]
@@ -115,7 +128,7 @@ test.describe('a picture dropped on a carousel lands as a slide', () => {
 		[
 			'on the title line: first',
 			THREE,
-			(p) => pointIn(p, [1, 0], 0.3),
+			(p) => pointIn(p, [1, 0], 0.6),
 			['n.png'],
 			carousel(N, A, B, C)
 		],
@@ -125,6 +138,27 @@ test.describe('a picture dropped on a carousel lands as a slide', () => {
 			(p) => pointIn(p, [1, 1]),
 			['n.png'],
 			EMPTY_N
+		],
+		[
+			'one slide, its right half',
+			carousel(A),
+			(p) => pointIn(p, [1, 1], 0.75),
+			['n.png'],
+			carousel(A, N)
+		],
+		[
+			'one slide, its left half',
+			carousel(A),
+			(p) => pointIn(p, [1, 1], 0.25),
+			['n.png'],
+			carousel(N, A)
+		],
+		[
+			'a carousel in a note: in the carousel, the note’s lines untouched',
+			NESTED(A, B),
+			(p) => pointIn(p, [1, 1, 1], 0.75),
+			['n.png'],
+			NESTED(A, N, B)
 		]
 	];
 	for (const [name, before, where, names, after] of ROWS)
@@ -182,7 +216,7 @@ test.describe('the cue while a picture is dragged over', () => {
 		expect(await arrowShows(page, 'next')).toBe(false);
 		await drag.over(await pointIn(page, [1, 1], 0.25));
 		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
-		await drag.over(await pointIn(page, [1, 0], 0.3));
+		await drag.over(await pointIn(page, [1, 0], 0.6));
 		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
 		await drag.over(await pointIn(page, [0]));
 		await expect.poll(() => cue(page)).toEqual({ dragging: false, edge: null, tick: -1 });
@@ -215,7 +249,13 @@ test.describe('the `+`', () => {
 		['one picture: after the slide shown', THREE, ['n.png'], carousel(A, N, B, C)],
 		['three: in file order', THREE, ['n.png', 'm.png', 'l.png'], carousel(A, N, M, L, B, C)],
 		['on an empty carousel: a blank line off both colons', EMPTY, ['n.png'], EMPTY_N],
-		['on a carousel with nothing between its colons', BARE, ['n.png'], EMPTY_N]
+		['on a carousel with nothing between its colons', BARE, ['n.png'], EMPTY_N],
+		[
+			'on a bare carousel in a bare note: the carousel’s lines only',
+			NESTED_BARE,
+			['n.png'],
+			NESTED_BARE.replace(':::carousel\n', `:::carousel\n\n${N}\n\n`)
+		]
 	];
 	for (const [name, before, names, after] of ROWS)
 		test(name, async ({ page }) => {
@@ -286,20 +326,64 @@ test.describe('the wait, and a failed import', () => {
 		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C));
 	});
 
-	test('typing while it waits: the letters stay where typed, the caret after them', async ({
-		page
-	}) => {
-		const editor = await open(page);
-		await setResponses(page, [{ markdown: N, hold: true }]);
-		await pickFiles(page, ['n.png']);
-		await called(page, 1);
-		await caretInAfter(editor);
-		await page.keyboard.type('xyz');
-		const was = await standing(page);
-		await releaseImport(page);
-		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C).replace('After', 'Afterxyz'));
-		expect(await standing(page)).toEqual(was);
-	});
+	// [row, where the caret goes and what's typed, the bytes after, the caret after, the slot it
+	// lands at, which the frame shows]
+	const TYPING: [string, (editor: PluginsPage) => Promise<void>, string, Caret, number][] = [
+		[
+			'letters typed in `After` stay, the caret after them',
+			async (editor) => {
+				await caretInAfter(editor);
+				await editor.page.keyboard.type('xyz');
+			},
+			carousel(A, N, B, C).replace('After', 'Afterxyz'),
+			{ path: [2], offset: 8 },
+			1
+		],
+		[
+			'letters typed on the title line stay, the caret after them',
+			async (editor) => {
+				await editor.focusBlockAtPath([1, 0], ':::carousel Hike'.length);
+				await editor.page.keyboard.type('xy');
+			},
+			carousel(A, N, B, C).replace('Hike', 'Hikexy'),
+			{ path: [1, 0], offset: ':::carousel Hikexy'.length },
+			1
+		],
+		[
+			'a letter typed after the next slide’s picture stays, the caret after it',
+			async (editor) => {
+				await editor.focusBlockAtPath([1, 2], B.length);
+				await editor.page.keyboard.type('z');
+			},
+			carousel(A, N, `${B}z`, C),
+			{ path: [1, 3], offset: B.length + 1 },
+			1
+		],
+		[
+			'Enter at the shown slide’s start: the slot moves down one, and the frame follows it',
+			async (editor) => {
+				await editor.focusBlockAtPath([1, 1], 0);
+				await editor.page.keyboard.press('Enter');
+			},
+			carousel(A, N, B, C).replace('Hike\n\n', 'Hike\n\n\n'),
+			{ path: [1, 2], offset: 0 },
+			2
+		]
+	];
+	for (const [name, act, after, caret, shown] of TYPING)
+		test(`while it waits, ${name}`, async ({ page }) => {
+			const editor = await open(page);
+			await setResponses(page, [{ markdown: N, hold: true }]);
+			await pickFiles(page, ['n.png']);
+			await called(page, 1);
+			await act(editor);
+			// The ring stands at the slot the ticket reads now, among the slides typed around it.
+			await expect.poll(() => page.locator('.carousel-dots > *').evaluateAll(ringAt)).toBe(shown);
+			await releaseImport(page);
+			await expect.poll(() => source(editor)).toBe(after);
+			expect(await standing(page).then((s) => s.caret?.focus)).toEqual(caret);
+			await expectShown(page, shown);
+		});
 
 	test('a failed import says so in the caption, and Dismiss takes it away', async ({ page }) => {
 		const editor = await open(page);
@@ -330,6 +414,19 @@ test.describe('the wait, and a failed import', () => {
 		await expect.poll(() => source(editor)).toBe(carousel(A, M, L, B, C));
 		expect(await caption(page)).toBe("Couldn't add n.png. Retry Dismiss");
 		await setResponses(page, [{ markdown: N }]);
+		await page.getByRole('button', { name: 'Retry' }).click();
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, M, L, B, C));
+	});
+
+	test('the middle of three failing: Retry puts it back between the two that landed', async ({
+		page
+	}) => {
+		const editor = await open(page);
+		await setResponses(page, [{ markdown: N }, { reject: true }, { markdown: L }]);
+		await pickFiles(page, ['n.png', 'm.png', 'l.png']);
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, L, B, C));
+		expect(await caption(page)).toBe("Couldn't add m.png. Retry Dismiss");
+		await setResponses(page, [{ markdown: M }]);
 		await page.getByRole('button', { name: 'Retry' }).click();
 		await expect.poll(() => source(editor)).toBe(carousel(A, N, M, L, B, C));
 	});

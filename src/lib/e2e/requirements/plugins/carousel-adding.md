@@ -11,13 +11,17 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - One file dropped on the frame's right half: a new slide after the one shown. The caret stays
   where it was and nothing takes focus; one undo takes it back
 - Three files on the frame's left half: three slides before the one shown, in file order
-- Dropped on the title line: the first slide, never the title's text
+- Dropped on the title line, even past the frame's middle: the first slide, never the title's text
 - Dropped on an empty carousel: the first slide, a blank line off both colon lines
 - Dropped on a strip stepped to its third picture, right half: after the third, and the strip shows
   the new slide
+- One slide, dropped on its right half: after it; on its left half: before it
+- Dropped on a carousel inside a `:::note`: in the carousel, and the note's own lines don't move
 - The `+`: one picture lands after the slide shown; three land in file order. Focus stays on the
   `+`, no caret is placed, and one undo takes it back
 - The `+` on an empty carousel, or one with nothing between its colon lines: a blank line off both
+- The `+` on a carousel with nothing between its colon lines, in a `:::note` written the same way:
+  the blank lines go inside the carousel, and the note's lines stay flush
 - The empty line says "No pictures yet. Drop or paste some, or add pictures.", and "add pictures"
   opens the chooser too
 
@@ -36,7 +40,10 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
   caption says "Adding n.png…"; the bytes don't change until it lands, then the frame shows it
 - A dropped picture waits the same way
 - Typing in `After` while it waits: the letters stay where typed, and the caret stays after them
-  when the picture lands
+  when the picture lands. The same on the carousel's title line, and after the picture of the
+  slide past the slot
+- Enter at the start of the shown slide while it waits: the ring moves down a slot with it, the
+  picture lands there, and the frame shows it
 
 ## Error cases
 
@@ -45,17 +52,26 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - Retry hands the same picture over again and it lands at its slot, the frame showing it
 - The first of three failing: the other two land, the note names the first, and Retry lands it
   before them
+- The middle of three failing: Retry lands it between the two that did
 - A declined picture leaves quietly: no note, no byte
 - No image import from the host: no `+`, and the empty line offers none. Reading mode: no `+`
 
 ## A paste
 
-- A picture pasted at a slide's end: a new slide after it. At a slide's start: before it. Over a
-  selected picture: in its place. On an empty carousel's blank slide: a blank line off both colon
-  lines. At the title's end: the first slide. Each time the caret lands after the picture, as for
-  any paste. A paste has no wait drawn: the editor holds its import, and the carousel can't see it
+- At a slide's end: a new slide after it
+- At a slide's start: a new slide before it
+- Over a selected picture: in its place
+- On an empty carousel's blank slide: a blank line off both colon lines
+- At the title's end: the first slide
+
+Each time the caret lands after the picture, as for any paste. A paste has no wait drawn: the
+editor holds its import, and the carousel can't see it.
 
 ## Miss-analysis
 
 - The first picture into an empty carousel was written flush against both colon lines, so GitHub
   read the colons into its paragraph; every landing row ran into a box that already had children
+- Nothing guarded the wait's slot read back from the editor, or where Retry puts a file that failed
+  among others that landed: every wait row typed outside the carousel, and the one failing row of
+  three failed the first file. The title-line drop went down left of the frame's middle, where the
+  slot is the first one anyway
