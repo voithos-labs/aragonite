@@ -11,12 +11,15 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - One file dropped on the frame's right half: a new slide after the one shown. The caret stays
   where it was and nothing takes focus; one undo takes it back
 - Three files on the frame's left half: three slides before the one shown, in file order
-- Dropped on the title line, even past the frame's middle: the first slide, never the title's text
+- Dropped on the title line, even past the frame's middle: the first slide, never the title's text.
+  The dots and the `+` sit on that line, so a drop on either lands first too
 - Dropped on an empty carousel: the first slide, a blank line off both colon lines
 - Dropped on a strip stepped to its third picture, right half: after the third, and the strip shows
   the new slide
 - One slide, dropped on its right half: after it; on its left half: before it
 - Dropped on a carousel inside a `:::note`: in the carousel, and the note's own lines don't move
+- In source mode, where the slides stack: the slot is read down the stack, so the upper half of the
+  second slide is before it
 - The `+`: one picture lands after the slide shown; three land in file order. Focus stays on the
   `+`, no caret is placed, and one undo takes it back
 - The `+` on an empty carousel, or one with nothing between its colon lines: a blank line off both
@@ -29,7 +32,8 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 
 - A file over the frame's right half: the box takes the drag tint, a line stands at the frame's
   right edge, a tick stands between the first two dots, and the arrows hide. Over the left half:
-  the line at the left edge, the tick before the first dot. Over the title line: the same
+  the line at the left edge, the tick before the first dot. Over the title line, its dots and its
+  `+`: the same
 - Moved off the carousel: every cue goes
 - Over an empty carousel: an accent line under its hint, and the box keeps its height (no frame
   opens under the drag)
@@ -75,3 +79,6 @@ editor holds its import, and the carousel can't see it.
   among others that landed: every wait row typed outside the carousel, and the one failing row of
   three failed the first file. The title-line drop went down left of the frame's middle, where the
   slot is the first one anyway
+- A drop on the dots or the `+` landed after the shown slide, and in source mode a drop was read
+  across the stacked slides: the editor read the title row only under its own text and the strip
+  only sideways, and no row dropped on the carousel's own chrome or in source mode

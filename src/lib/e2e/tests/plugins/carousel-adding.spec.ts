@@ -76,6 +76,16 @@ const pointIn = (page: Page, path: number[], fx = 0.5, fy = 0.5) =>
 		{ path, fx, fy }
 	);
 
+/** The centre of the `index`th element `selector` names: the carousel's own chrome. */
+const centreOf = (page: Page, selector: string, index = 0) =>
+	page.evaluate(
+		({ selector, index }) => {
+			const box = document.querySelectorAll(selector)[index].getBoundingClientRect();
+			return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+		},
+		{ selector, index }
+	);
+
 /** `names` dropped from the desktop at the point `where` gives, each a real PNG. */
 async function dropAt(page: Page, names: string[], where: (page: Page) => Promise<unknown>) {
 	const at = (await where(page)) as { x: number; y: number };
@@ -133,6 +143,20 @@ test.describe('a picture dropped on a carousel lands as a slide', () => {
 			carousel(N, A, B, C)
 		],
 		[
+			'on the dots: first',
+			THREE,
+			(p) => centreOf(p, '.carousel-dot', 2),
+			['n.png'],
+			carousel(N, A, B, C)
+		],
+		[
+			'on the `+`: first',
+			THREE,
+			(p) => centreOf(p, '.carousel-add'),
+			['n.png'],
+			carousel(N, A, B, C)
+		],
+		[
 			'on an empty carousel: a blank line off both colons',
 			EMPTY,
 			(p) => pointIn(p, [1, 1]),
@@ -175,6 +199,16 @@ test.describe('a picture dropped on a carousel lands as a slide', () => {
 			await expect.poll(() => source(editor)).toBe(before);
 		});
 
+	test('in source mode, the slot is read down the stacked slides', async ({ page }) => {
+		skipUnlessSupported(page, 'cdp');
+		const editor = await open(page);
+		await editor.setPresentationMode('source');
+		await setResponses(page, [{ markdown: N }]);
+		// The upper half of the second slide, left of its middle: before it, not first.
+		await dropAt(page, ['n.png'], (p) => pointIn(p, [1, 2], 0.25, 0.25));
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C));
+	});
+
 	test('on a strip stepped sideways: at the slot beside the slide shown', async ({ page }) => {
 		skipUnlessSupported(page, 'cdp');
 		const editor = await open(page);
@@ -216,8 +250,15 @@ test.describe('the cue while a picture is dragged over', () => {
 		expect(await arrowShows(page, 'next')).toBe(false);
 		await drag.over(await pointIn(page, [1, 1], 0.25));
 		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
-		await drag.over(await pointIn(page, [1, 0], 0.6));
-		await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
+		// The whole title line is the first slot, the dots and the `+` drawn over it included.
+		for (const at of [
+			pointIn(page, [1, 0], 0.6),
+			centreOf(page, '.carousel-dot', 2),
+			centreOf(page, '.carousel-add')
+		]) {
+			await drag.over(await at);
+			await expect.poll(() => cue(page)).toEqual({ dragging: true, edge: 'left', tick: 0 });
+		}
 		await drag.over(await pointIn(page, [0]));
 		await expect.poll(() => cue(page)).toEqual({ dragging: false, edge: null, tick: -1 });
 		await drag.cancel(await pointIn(page, [0]));
