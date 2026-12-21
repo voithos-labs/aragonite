@@ -4,6 +4,7 @@ import type { EditorPage } from '../../editor-page';
 import { enterPresentationMode } from './helpers';
 import { CARD, URL_FIELD, commitUrl, openCardOn } from './link-card-helpers';
 import { textRunCenter } from '../../text-runs';
+import { clickInPlace } from '../../click-in-place';
 
 // The card over links that do not live in a top-level paragraph.
 // Requirements: e2e/requirements/presentation/live-link-card-containers.md.
@@ -63,7 +64,7 @@ test.describe('live-mode link card: inside containers', () => {
 	}) => {
 		await openCardOn(ep, page, 'alpha');
 
-		await page.getByRole('button', { name: 'Remove link' }).click();
+		await clickInPlace(page.getByRole('button', { name: 'Remove link' }));
 
 		await ep.bridge.waitForSourceContains('| see alpha |');
 		expect(await ep.bridge.getSource()).not.toContain('[alpha]');
