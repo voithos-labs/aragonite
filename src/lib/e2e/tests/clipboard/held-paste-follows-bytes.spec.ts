@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { gotoReady } from '../../goto-ready';
-import { edgeKey, extendKey } from '../../platform-keys';
+import { edgeKey, extendKey, isMacOS } from '../../platform-keys';
 import { wholeBlockInput } from '../../whole-block-input';
 import { TABLE_THEN_FENCE, arriveAtBoundary } from '../selection/gap-caret-fixtures';
 import { holdClipboardRead, releaseClipboardRead } from '../../clipboard-arm';
@@ -293,8 +293,9 @@ test.describe('the block menu’s Paste waiting on its clipboard read', () => {
 
 	test('at a caret, lands in its paragraph after a paragraph written above it', async () => {
 		const host = async () => hostWrite(editor, [0, 0, 'top\n\n']);
+		// macOS selects the word under a right-click, as Safari does, so the Paste replaces `beta`.
 		expect(await menuPastedWhile(editor, ALPHA, atOffset([0], 6), 'Paste', 'PASTED', host)).toBe(
-			'top\n\nalpha PASTEDbeta\n'
+			isMacOS ? 'top\n\nalpha PASTED\n' : 'top\n\nalpha PASTEDbeta\n'
 		);
 	});
 
@@ -473,11 +474,18 @@ test.describe('a picture and the menu’s Paste waiting together', () => {
 		editor = await gotoWithHook(page);
 	});
 
-	const ROWS: [first: 'picture' | 'read', typed: string, bytes: string, at: string][] = [
-		['picture', '', 'alpha ![[held.png]]PASTEDbeta\n', '0@25'],
-		['read', '', 'alpha PASTED![[held.png]]beta\n', '0@25'],
-		['picture', 'Z', 'alpha ![[held.png]]ZPASTEDbeta\n', '0@20']
-	];
+	// macOS selects the word under a right-click, as Safari does, so the Paste replaces `beta`.
+	const ROWS: [first: 'picture' | 'read', typed: string, bytes: string, at: string][] = isMacOS
+		? [
+				['picture', '', 'alpha ![[held.png]]PASTED\n', '0@25'],
+				['read', '', 'alpha ![[held.png]]PASTED\n', '0@19'],
+				['picture', 'Z', 'alpha ![[held.png]]ZPASTED\n', '0@20']
+			]
+		: [
+				['picture', '', 'alpha ![[held.png]]PASTEDbeta\n', '0@25'],
+				['read', '', 'alpha PASTED![[held.png]]beta\n', '0@25'],
+				['picture', 'Z', 'alpha ![[held.png]]ZPASTEDbeta\n', '0@20']
+			];
 	for (const [first, typed, bytes, at] of ROWS) {
 		const name = `the ${first === 'picture' ? 'picture' : 'menu’s read'} released first`;
 		test(`${name}${typed ? `, ${typed} typed between` : ''}: the caret at ${at}`, async ({

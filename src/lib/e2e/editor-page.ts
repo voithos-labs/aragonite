@@ -177,8 +177,8 @@ export class EditorPage {
 		}
 	}
 
-	/** Opens the block menu by a right-click that keeps the selection (a block held whole, a range,
-	 *  a caret's boundary): under the driver, Shift+F10 opens it in Chromium alone. */
+	/** Opens the block menu by a right-click that keeps the selection (a block whole, a range, a
+	 *  caret, though macOS selects the word under it): Shift+F10 opens it in Chromium alone. */
 	async openBlockMenuAtSelection(): Promise<void> {
 		const point = await this.page.evaluate(() => {
 			const whole = document.activeElement?.closest('[data-whole-block-input]');
