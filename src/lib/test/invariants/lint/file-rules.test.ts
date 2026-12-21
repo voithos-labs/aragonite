@@ -373,7 +373,9 @@ const ONE_WRITE: FileRule = {
 		[SOURCE.rangeRemoval]:
 			"a range's removal, which reads the selection as bytes and lands the range-edit core's answer",
 		'src/lib/components/Editor.svelte':
-			"the test bridge's splice, which tests the splice commit itself"
+			"the test bridge's splice, which tests the splice commit itself",
+		'src/lib/editor-actions/commit/remote-write.ts':
+			"another editor's changes, in the bytes they name now, which no draft opened on"
 	},
 	reason:
 		'a plugin or a host writes bytes through a `Draft`, which maps its ranges past the writes since it opened and refuses with a reason; an editor route that knows its bytes joins this list with why',
@@ -401,7 +403,9 @@ const SPLICE_READS: FileRule = {
 		[SOURCE.historyActions]:
 			"an undo puts back its entry's exact bytes, which were legal when written",
 		[SOURCE.rangeHost]:
-			'a range edit’s read of its own answer, held for the gesture and never put in the tree'
+			'a range edit’s read of its own answer, held for the gesture and never put in the tree',
+		'src/lib/editor-actions/commit/byte-splice.ts':
+			'another editor’s changes, read as given: the editor that wrote them closed their openers'
 	},
 	reason:
 		'a route that reads bytes into the tree itself skips the closer every write gives an opener it puts above a block that would close it; hand the bytes to `commitSource` instead',

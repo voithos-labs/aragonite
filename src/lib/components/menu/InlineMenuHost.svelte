@@ -110,7 +110,8 @@
 		if (view === null || !root) return;
 		const onFocusOut = (e: FocusEvent) => {
 			const next = e.relatedTarget instanceof Node ? e.relatedTarget : null;
-			if (!next || !root.contains(next)) menu.close();
+			// After the tick, since a block removed under the caret drops focus mid-render.
+			if (!next || !root.contains(next)) void tick().then(() => menu.close());
 		};
 		root.addEventListener('focusout', onFocusOut);
 		return () => root.removeEventListener('focusout', onFocusOut);

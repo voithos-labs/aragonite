@@ -84,6 +84,7 @@ function swapDoor(write: (swap: DocumentSwap, source: string) => void, draftThro
 		currentSource: () => serialize(doc),
 		doc: () => doc,
 		stamps: { retire() {} },
+		holds: { drop() {} },
 		drafts: { closeAll() {}, watching: () => draftThrows, record: blowUp },
 		markHover: { end() {} },
 		flushDebouncedCheckpoint() {},

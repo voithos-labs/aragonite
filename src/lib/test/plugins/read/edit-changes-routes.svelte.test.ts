@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import { definePluginUnit } from '#lib/schema/plugin-unit.js';
-import type { Change } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,

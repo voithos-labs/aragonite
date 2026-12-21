@@ -34,6 +34,8 @@ export interface OperationDetailMap {
 	metadataUpdate: { fields: string[] };
 	undo: undefined;
 	redo: undefined;
+	/** Changes another editor made, written as given (`applyChanges`). */
+	applyChanges: undefined;
 	tableInsertRow: { rowIdx: number; side: 'above' | 'below' };
 	tableDeleteRow: { rowIdx: number; crossBlock?: true };
 	tableInsertColumn: { colIdx: number; side: 'left' | 'right' };

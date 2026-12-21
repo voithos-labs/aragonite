@@ -376,6 +376,7 @@ And what you can write:
 | `load(text)` | Replaces the document, clearing undo, and hands back the new `doc` (see [Loading another document](#loading-another-document)) |
 | `setMode(mode)` / `setTheme(theme)` | Switches the presentation mode or the theme until the prop of that name next changes, so a wrapper re-rendering with the same prop keeps it |
 | `insertMarkdown(md, options?)` | Inserts Markdown at the caret, or as a block of its own, exactly as pasting it would, less its last line ending (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
+| `applyChanges(changes, options?)` | Writes changes another editor made, exactly as given, with no undo entry (see [Collaboration](#collaboration)) |
 | `edit()` | Writes byte ranges of the document as one undo step, now or after a wait, and is refused with a reason if the author wrote over them meanwhile (see [`Draft`](plugin-api.md#draft-draftresult)) |
 | `run(command, arg?)` | Runs an editor command by id, or a plugin's command, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
@@ -580,7 +581,7 @@ off();
 
 | Channel | Fires | Payload |
 | --- | --- | --- |
-| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo | `EditInfo`: `op`, its `detail`, the `doc` after the write and its `changes` |
+| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo, another editor's changes | `EditInfo`: `op`, its `detail`, the `doc` after the write, its `changes` and its `origin` |
 | `selection` | Whenever the selection changes | `{ selection }`, a `Selection` or `null` |
 | `focus` | As focus comes into the editor, and once it has left (a move between blocks is neither) | `true` or `false` |
 | `load` | A whole document replaced the last: a `source` write or `load()`. No `edit` fires for it | `{ doc, generation }` |
@@ -606,6 +607,25 @@ editor.on('edit', ({ changes }) => {
 ```
 
 One edit at a time, since each edit's `changes` count bytes as they stood before it. Text typed right where the position stands goes before it; pass `-1` as the third argument to keep the position in front instead.
+
+### Collaboration
+
+To keep two editors in step, hand each one's `changes` to the other with `applyChanges`, and drop the write that comes back by its `origin`:
+
+```ts
+const RELAY = {};
+a.on('edit', ({ changes, origin }) => {
+	if (origin !== RELAY) b.applyChanges(changes, { origin: RELAY });
+});
+```
+
+- The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text.
+- Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way, except on what its `insert` or `insertBelow` adds.
+- A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
+- Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
+- Called from an `edit` listener, or while an undo lands, the change waits for that write's caret and lands right after.
+
+So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
 
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
@@ -642,7 +662,7 @@ A plugin error raised while the editor mounts fires before a Svelte parent's `on
 | `'preview-inline'` | Rendered, except the construct under the caret shows its markers | yes |
 | `'live'` | Rendered, markers never shown | yes |
 
-**`'reading'`** is a rendered reading view, and it writes no bytes. Every edit is refused, whatever asked for it (your own `source` write still replaces the document, though). Switching into it counts as leaving the block the caret was in, same as clicking elsewhere: an edit still open there gets committed first, and an empty heading the caret sat in turns back into a blank line. So yes, the switch itself can emit `edit`. Markers are hidden, inline widgets (an image, a rendered emoji) draw, and list bullets and numbers show as rendered chrome (chrome: what the editor paints around the text, not bytes in the document). Blocks aren't `contenteditable` here, so there's no caret inside a block, the same deal as other reading views (Obsidian's reading mode has no caret either). The keyboard is the page's: Tab and Shift+Tab walk the document's links, footnote references and buttons, and the editor itself is one stop in that walk (the block you last clicked or jumped to, else the first one), the way any web page works. Safari's Tab skips plain links unless the reader turned on its "Press Tab to highlight each item" setting, and the editor leaves that choice to them. The arrows step from block to block (a block taller than the editor scrolls a line at a time until its end shows), and a click anywhere on a block (its text, its padding, a quote's bar) focuses that block without leaving a caret. That also means Shift+Arrow has no caret to move, so it selects nothing. Selecting is the mouse's job here, like on any page: a drag, a double click, a click then Shift+click, or select-all. Switch back out and the caret picks up where you were: on whatever reading mode last focused (the footnote you jumped to, the word you clicked), or where it sat before you switched in.
+**`'reading'`** is a rendered reading view, and it writes no bytes. Every edit is refused, whatever asked for it (your own `source` write still replaces the document, though, and another editor's changes through `applyChanges` still land). Switching into it counts as leaving the block the caret was in, same as clicking elsewhere: an edit still open there gets committed first, and an empty heading the caret sat in turns back into a blank line. So yes, the switch itself can emit `edit`. Markers are hidden, inline widgets (an image, a rendered emoji) draw, and list bullets and numbers show as rendered chrome (chrome: what the editor paints around the text, not bytes in the document). Blocks aren't `contenteditable` here, so there's no caret inside a block, the same deal as other reading views (Obsidian's reading mode has no caret either). The keyboard is the page's: Tab and Shift+Tab walk the document's links, footnote references and buttons, and the editor itself is one stop in that walk (the block you last clicked or jumped to, else the first one), the way any web page works. Safari's Tab skips plain links unless the reader turned on its "Press Tab to highlight each item" setting, and the editor leaves that choice to them. The arrows step from block to block (a block taller than the editor scrolls a line at a time until its end shows), and a click anywhere on a block (its text, its padding, a quote's bar) focuses that block without leaving a caret. That also means Shift+Arrow has no caret to move, so it selects nothing. Selecting is the mouse's job here, like on any page: a drag, a double click, a click then Shift+click, or select-all. Switch back out and the caret picks up where you were: on whatever reading mode last focused (the footnote you jumped to, the word you clicked), or where it sat before you switched in.
 
 - Inert: typing, paste, cut, Enter and Backspace, undo and redo, block commands, checkbox toggles, drag handles, table structure edits.
 - Still live: text selection, copy (the rendered text inside one block, the Markdown across blocks), scrolling, find (not replace), and links, which open on plain click since there's no caret to place.

@@ -89,7 +89,8 @@ export type { Mode } from './presentation-mode';
 export type { View } from './schema/view';
 export type { Selection, SelectionInput } from './schema/selection-read';
 // What `editor.on` hears; `EditInfo` pairs each operation name with its detail.
-export type { Change, EditInfo, EditorError, Events } from './editor-events';
+export type { Change } from './core/change';
+export type { EditInfo, EditorError, Events } from './editor-events';
 // Text read as an editor running these plugins reads it, with no editor mounted.
 export { grammar } from './components/editor-root/headless-grammar';
 export type { Grammar } from './components/editor-root/headless-grammar';
