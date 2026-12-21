@@ -48,7 +48,7 @@ import type { KindCue } from './components/kind-cue.svelte';
 import type { TextMoves } from './components/overlays/text-moves';
 import type { ContainerChords } from './editor-actions/container-chords';
 import type { ReadingFocus } from './components/editor-root/reading-focus.svelte';
-import type { Editor } from './schema/plugin-unit';
+import type { Editor, ImportTicket } from './schema/plugin-unit';
 import type { PlaceholderPolicy } from './components/blocks/placeholder-hint.svelte';
 import type { BlockElLookup } from './caret/block-el-lookup';
 import type {
@@ -183,6 +183,8 @@ export interface EditorServices {
 	containerChords: ContainerChords;
 	/** The slot pictures dragged over the box at `path` would land at, or null; a tracked read. */
 	dragSlot(path: readonly number[]): number | null;
+	/** The picture imports waiting to land as children of the box at `path`; a tracked read. */
+	importsIn(path: readonly number[]): readonly ImportTicket[];
 }
 
 /** Host-supplied render/behavior policies. The getter members read live editor state

@@ -138,6 +138,7 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		readingFocus: {} as EditorServices['readingFocus'],
 		containerChords: {} as EditorServices['containerChords'],
 		dragSlot: () => null,
+		importsIn: () => [],
 		// A bare mount has no editor root to take a range's copy, and no block to paste into.
 		menuClipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		stamps,

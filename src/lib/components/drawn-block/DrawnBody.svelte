@@ -268,7 +268,7 @@
 			return focused();
 		},
 		get depends() {
-			return keys?.keys() ?? NO_ANSWERS;
+			return keys?.keys() ?? NONE;
 		},
 		source,
 		get typed() {
@@ -291,6 +291,9 @@
 			const slot = dragSlot();
 			return slot === null ? null : { slot };
 		},
+		get imports() {
+			return importsHere();
+		},
 		leave(edge, x) {
 			if (!box || !target) return;
 			box.leave(edge, x === undefined ? null : editorXOf(target, x));
@@ -301,7 +304,8 @@
 	const read = () =>
 		services ? services.read.blockOf(node, myPath) : makeBlock(node, DETACHED_READING, null);
 	const dragSlot = () => (container && services?.dragSlot(myPath)) ?? null;
-	const NO_ANSWERS: readonly string[] = Object.freeze([]);
+	const importsHere = () => (container && services?.importsIn(myPath)) || NONE;
+	const NONE: readonly never[] = Object.freeze([]);
 
 	// ── Mount, update, destroy ────────────────────────────────────────────────
 
@@ -422,7 +426,15 @@
 		const mode = editorDoc.reading.mode();
 		return {
 			written: [node.raw, typed],
-			shown: [myPath.join(), mode, policies.theme(), focused(), closedNow(), dragSlot()]
+			shown: [
+				myPath.join(),
+				mode,
+				policies.theme(),
+				focused(),
+				closedNow(),
+				dragSlot(),
+				importsHere().length
+			]
 		};
 	}
 

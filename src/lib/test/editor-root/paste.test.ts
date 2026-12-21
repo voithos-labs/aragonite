@@ -135,6 +135,7 @@ function harness(options: HarnessOptions = {}) {
 			}
 		} as never,
 		asking: createPluginAsking(),
+		imports: new Map(),
 		// A menu's paste reads the focused block's caret at the press: its end here.
 		keepCaret: (run) => run(),
 		liveSelection: () => {

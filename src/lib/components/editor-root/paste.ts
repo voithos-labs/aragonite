@@ -4,6 +4,7 @@
  * where the paste goes (a range, a gap caret, a block's own answer, a block held whole, a named slot,
  * a box that takes it as children) and hands both to the range-edit core. A text field inside the
  * root, a block with no answer and an event something else already handled keep the browser's paste.
+ * Every picture import starts here too, listed in the box it lands in until it settles.
  */
 
 import { claimsBodyChord, isFormField } from '../../active-editor';
@@ -86,22 +87,18 @@ export interface RootPasteDeps {
 	isHostChrome(node: Node | null): boolean;
 	stamps: Pick<DocumentStamps, 'current'>;
 	asking: Pick<PluginAsking, 'awaiting'>;
+	/** Each import waiting on the host, with where it lands as a child now; a reactive map, so a
+	 *  box's drawing follows it (`importsIn`). */
+	imports: Map<ImportTicket, () => GapCaretPosition | null>;
 }
 
 /** A paste aimed at the place the editor held when it was made; true once it was taken: bytes
  *  moved into the document, or a shown source drafted them. */
 export type AimedPaste = ((clip: PastedClip) => Promise<boolean>) & Joins;
 
-/** Whether the place a paste is aimed at, read back as it lands, takes `apart` (several blocks) as
- *  blocks of its own, and the boundary it stands at now, for a place held as one. */
+/** Whether the place a paste is aimed at takes `apart` (several blocks) as blocks of its own, read
+ *  as it lands; and where among a box's children it lands now, from the boxes alone, or null. */
 type Joins = { blocks?(apart: string): boolean; at?(): GapCaretPosition | null };
-
-/** A landing at a named boundary: where it stands now, null once it's gone or landed, and where
- *  each of its files went. */
-export interface SlotLanding {
-	at(): GapCaretPosition | null;
-	settled: Promise<ImportOutcome>;
-}
 
 export interface RootPaste {
 	/** `root` is the element the installing effect captured, not a live binding. */
@@ -117,11 +114,10 @@ export interface RootPaste {
 	dropAt(clip: ClipboardRead): Promise<boolean>;
 	/** Whether the host imports pasted and dropped images (`onPasteImage`). */
 	importsImages(): boolean;
-	/** Lands `clip` at boundary `gap` as a paste there would, its images through the host's import:
-	 *  the one landing at a slot a caller names. Null where the editor takes no write. */
-	landAt(gap: GapCaretPosition, clip: ClipboardRead): SlotLanding | null;
 	/** `Editor.importImages` at slot `slot` of the container at `path` (null: gone). */
 	importImages(files: readonly File[], path: readonly number[] | null, slot: number): ImportTicket;
+	/** The imports waiting to land as children of the box at `path`, oldest first; a tracked read. */
+	importsIn(path: readonly number[]): ImportTicket[];
 	/** Whether a drop on `target` is the editor's to land as a paste, as a paste event there is. */
 	takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
 }
@@ -267,11 +263,14 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			};
 		};
 		if (holder.at === 'block') return now ? askedNow(holder, live) : askedLate(holder, live);
-		if (holder.at === 'range')
-			return heldLanding(deps.holdRange(), live, async (read, clip) => {
+		if (holder.at === 'range') {
+			const held = deps.holdRange();
+			const ready = heldLanding(held, live, async (read, clip) => {
 				const ends = read();
 				return !!ends && (await deps.pasteOverRange(clip, ends));
 			});
+			return ready && Object.assign(ready, { at: () => boxPlaceOf(held!.now()) });
+		}
 		// A gap caret, the boundary under a block focused whole, one a caller named: places that take
 		// blocks.
 		const whole = holder.at === 'whole' && holder.path;
@@ -409,7 +408,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			const ends = held?.now();
 			return blankParagraphAt(ends?.anchor.path ?? path) || !!(ends && childOfPaste(ends, apart));
 		};
-		return ready && Object.assign(ready, { blocks });
+		return ready && Object.assign(ready, { blocks, at: () => boxPlaceOf(held!.now()) });
 	}
 
 	/** The block's caret held now, the block asked once the clipboard has text. */
@@ -442,34 +441,55 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** The boundary a caret at `ends` lands `text` at as a child of the box its block sits in, where
 	 *  that box takes it; null where the paste lands in the line. */
-	function childOfPaste({ anchor, focus }: HeldEnds, text: string): GapCaretPosition | null {
-		const caret = pathsEqual(anchor.path, focus.path) && anchor.offset === focus.offset;
-		// A literal body takes text.
-		const inLine = !caret || literalAt(anchor.path);
-		return inLine ? null : childGap(anchor.path, anchor.offset, text);
+	function childOfPaste(ends: HeldEnds, text: string): GapCaretPosition | null {
+		const { anchor } = ends;
+		return inLine(ends) ? null : childGap(anchor.path, anchor.offset, text);
 	}
 
-	/** Where `text` lands as a child of the nearest box around `path` that takes it, or null: a
-	 *  paste (`offset` set) only in its own box, before its child from that child's start. */
+	/** Whether a paste at `ends` lands in its line: over a selection, or in a literal body, which
+	 *  takes text. */
+	function inLine({ anchor, focus }: HeldEnds): boolean {
+		const caret = pathsEqual(anchor.path, focus.path) && anchor.offset === focus.offset;
+		return !caret || literalAt(anchor.path);
+	}
+
+	/** Where `text` lands as a child of the nearest box around `path` that takes it, or null. */
 	function childGap(
 		path: readonly number[],
 		offset: number | null,
 		text: string
 	): GapCaretPosition | null {
+		const box = boxAround(path, offset);
+		return box && takesAsChildren(box.kind, text, ctx.activePlugins, ctx.reading.grammar)
+			? box.gap
+			: null;
+	}
+
+	/** The nearest box around `path` whose type takes children, and where a block lands among them:
+	 *  a paste (`offset` set) only in its own box, before its child from that child's start. */
+	function boxAround(path: readonly number[], offset: number | null) {
 		const doc = ctx.getDoc();
 		for (let depth = path.length - 1; depth > 0; depth--) {
 			const box = path.slice(0, depth);
 			const kind = blockNodeAt(doc, box)?.kind;
 			if (!kind || !tryGetBlockKindDescriptor(kind)?.takesChildren) continue;
 			if (offset !== null && depth < path.length - 1) return null;
-			if (!takesAsChildren(kind, text, ctx.activePlugins, ctx.reading.grammar)) return null;
 			const first = slotGap(doc, box, 0)!;
 			const child = blockNodeAt(doc, path.slice(0, depth + 1))!;
-			if (path[depth] < first.index) return first;
+			if (path[depth] < first.index) return { kind, gap: first };
 			const before = offset !== null && offset <= getContentRange(child).start;
-			return { parentPath: box, index: path[depth] + (before ? 0 : 1) };
+			return { kind, gap: { parentPath: box, index: path[depth] + (before ? 0 : 1) } };
 		}
 		return null;
+	}
+
+	/** Where a paste at `ends` lands among a box's children, from the boxes alone: beside a caret's
+	 *  child, or, landing in a line, at the child its start sits in. */
+	function boxPlaceOf(ends: HeldEnds | null): GapCaretPosition | null {
+		if (!ends) return null;
+		const lined = inLine(ends);
+		const at = lined ? ends.start : ends.anchor;
+		return boxAround(at.path, lined ? 0 : at.offset)?.gap ?? null;
 	}
 
 	/** A paste at the boundary `gap`, under the block before it where the paste was made on that
@@ -550,13 +570,30 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = imagesIn(clip);
-		return images.length ? (await imported(aimed, images)).landed : aimed(clip);
+		return images.length ? (await imported(aimed, images).settled).landed.length > 0 : aimed(clip);
 	}
 
-	/** `images` through the host's import, its Markdown landed where `aimed` stands; whether it
-	 *  landed, and each image's answer. */
-	async function imported(aimed: AimedPaste, images: File[]) {
-		const answers = await imageArm.run(images);
+	/** `images` through the host's import, landed where `aimed` stands: the one place an import
+	 *  starts, so the box it lands in lists its ticket until it settles. `files` are the outcome's. */
+	function imported(aimed: AimedPaste, images: File[], files: readonly File[] = images) {
+		const at = () => aimed.at?.() ?? null;
+		const ticket: ImportTicket = {
+			files: images,
+			slot() {
+				const gap = at();
+				return gap && slotOfGap(ctx.getDoc(), gap);
+			},
+			settled: imageArm
+				.run(images)
+				.then(async (answers) => outcomeOf(files, images, answers, await landed(aimed, answers)))
+				.finally(() => deps.imports.delete(ticket))
+		};
+		deps.imports.set(ticket, at);
+		return ticket;
+	}
+
+	/** The host's `answers` landed where `aimed` stands; whether they did. */
+	async function landed(aimed: AimedPaste, answers: ImageAnswer[]): Promise<boolean> {
 		const parts = answers
 			.filter((answer) => typeof answer === 'string')
 			.map(trimTrailingLineEnding);
@@ -565,25 +602,13 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		const apart = parts.join('\n\n');
 		const joined = aimed.blocks?.(apart) ? apart : parts.join('');
 		const answered = scriptedClip(trimTrailingLineEnding(joined), false);
-		const landed = await aimed(answered);
-		if (!landed && answered.text)
+		const took = await aimed(answered);
+		if (!took && answered.text)
 			// The asset is imported and nothing shows it, which only the host can clean up.
 			emitClipboardError(deps.events, {
 				error: new Error('an imported image had nowhere to land; nothing inserted')
 			});
-		return { landed, answers };
-	}
-
-	function landAt(gap: GapCaretPosition, clip: ClipboardRead): SlotLanding | null {
-		const aimed = aimAt({ at: 'named', gap, still: true }, true, true);
-		if (!aimed) return null;
-		const images = imagesIn(clip);
-		const settled = images.length
-			? imported(aimed, images).then(({ landed, answers }) =>
-					outcomeOf(clip.files, images, answers, landed)
-				)
-			: aimed(clip).then(() => outcomeOf(clip.files, [], [], false));
-		return { at: aimed.at!, settled };
+		return took;
 	}
 
 	return {
@@ -627,21 +652,17 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			return aimed ? pasteRead(aimed, clip) : Promise.resolve(false);
 		},
 		importsImages: () => !!deps.onPasteImage(),
-		landAt,
 		importImages(files, path, slot) {
-			const doc = ctx.getDoc();
-			const gap = path && slotGap(doc, path, slot);
-			const clip = { ...scriptedClip('', false), files };
-			const landing = gap && imagesIn(clip).length ? landAt(gap, clip) : null;
-			if (!landing)
-				return { slot: () => null, settled: Promise.resolve(outcomeOf(files, [], [], false)) };
-			return {
-				slot() {
-					const at = landing.at();
-					return at && slotOfGap(ctx.getDoc(), at);
-				},
-				settled: landing.settled
-			};
+			const gap = path && slotGap(ctx.getDoc(), path, slot);
+			const images = imageArm.filesOf(files);
+			const aimed = gap && images.length && aimAt({ at: 'named', gap, still: true }, true, true);
+			if (aimed) return imported(aimed, images, files);
+			const settled = Promise.resolve(outcomeOf(files, [], [], false));
+			return { files: [], slot: () => null, settled };
+		},
+		importsIn(path) {
+			const here = [...deps.imports].filter(([, at]) => pathsEqual(at()?.parentPath ?? [], path));
+			return here.map(([ticket]) => ticket);
 		},
 		takesDropAt(target, root) {
 			if (!(target instanceof Element) || leftAlone(target, root)) return false;

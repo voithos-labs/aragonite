@@ -402,6 +402,7 @@ function standInDraw(stage: Stage): TextDrawContext & ContainerDrawContext & Box
 		closed: false,
 		setClosed: () => {},
 		drag: null,
+		imports: [],
 		leave: () => {},
 		focusWhole: () => {}
 	};

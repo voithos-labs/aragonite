@@ -3525,6 +3525,48 @@ const READS_WALK_NOTHING: FileRule = {
 	misses: [at(DOCUMENT_READ, 'return walkFrom(this.#reads.blocks);')]
 };
 
+// ── G4.601 a picture import starts in one function ───────────────────────────
+
+const ROOT_PASTE = `${SOURCE_DIR.components}editor-root/paste.ts`;
+
+/** Whether `file` makes an image arm or runs one's import anywhere but the paste entry's
+ *  `imported`, which lists each import in the box it lands in. */
+function importsOutsideTheDoor(file: SourceFile): boolean {
+	const classes = fileClasses(file);
+	const sites = [
+		...file.code.matchAll(/(?<!function\s+)\bcreateImagePasteArm\s*\(|\bimageArm\s*\.\s*run\s*\(/g)
+	].filter(({ index }) => classes[index] === CODE);
+	return sites.some(({ 0: call, index }) => {
+		if (file.relPath !== ROOT_PASTE) return true;
+		return (
+			!call.startsWith('create') && enclosingFunction(file.code, index, classes) !== 'imported'
+		);
+	});
+}
+
+const IMPORT_DOOR: FileRule = {
+	id: 'G4.601 a picture import starts in one function, which lists it in its box',
+	matches: importsOutsideTheDoor,
+	reaches: [ROOT_PASTE],
+	reason:
+		'an import started anywhere else is listed in no box, so the box it lands in draws no wait for it (`ctx.imports`): hand the files to `paste.ts :: imported`, through a paste or `importImages`',
+	hits: [
+		at(ROOT_PASTE, 'function pasteRead(aimed, images) { return imageArm.run(images); }'),
+		at(`${SOURCE_DIR.components}x.ts`, 'const arm = createImagePasteArm(deps);')
+	],
+	misses: [
+		at(
+			ROOT_PASTE,
+			'function imported(aimed, images) { return { settled: imageArm.run(images) }; }'
+		),
+		at(ROOT_PASTE, 'const imageArm = createImagePasteArm(deps);'),
+		at(
+			`${SOURCE_DIR.components}x.ts`,
+			'export function createImagePasteArm(deps: D): A { return a; }'
+		)
+	]
+};
+
 const SOURCES = collectEditorSources();
 describeFileRules(
 	[
@@ -3543,7 +3585,8 @@ describeFileRules(
 		ONE_WRITE,
 		SPLICE_READS,
 		PAINT_CALLERS,
-		READS_WALK_NOTHING
+		READS_WALK_NOTHING,
+		IMPORT_DOOR
 	],
 	SOURCES
 );
