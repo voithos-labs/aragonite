@@ -91,7 +91,14 @@ async function snapshot(page: Page) {
 		const blocks = doc?.blocks.length ?? -1;
 		const text: string = doc?.text ?? '';
 		const grownShouldShow = blocks > h.host.base;
+		const domBlocks = [...document.querySelectorAll<HTMLElement>('[data-block-path]')].filter(
+			(el) => JSON.parse(el.dataset.blockPath ?? '[]').length === 1
+		).length;
+		const counts = (window as any).__rendered;
 		return {
+			domBlocks,
+			domCurrent: domBlocks === blocks,
+			rendered: counts ? { calls: counts.calls, effective: counts.effective } : null,
 			preloads: ((window as any).__preloads ?? []).length,
 			forkRenders: ((window as any).__slowRenders ?? []).length,
 			source: text,
@@ -105,6 +112,9 @@ async function snapshot(page: Page) {
 				? { blocks: grown.dataset.blocks, len: grown.dataset.len, page: grown.dataset.page }
 				: null,
 			hostCurrent: h.host.text === text && h.host.blocks === blocks,
+			grownPageCurrent:
+				!grown ||
+				grown.dataset.page === document.querySelector('[data-testid=page-await]')?.textContent,
 			grownCurrent:
 				!!grown === grownShouldShow &&
 				(!grown ||
@@ -123,7 +133,7 @@ type Result = {
 async function row(
 	page: Page,
 	name: string,
-	opts: { hold?: boolean; hover?: boolean },
+	opts: { hold?: boolean; hover?: boolean; entangle?: boolean; defer?: boolean },
 	{ steps, consoleLines }: Result
 ) {
 	page.on('console', (m) => {
@@ -170,11 +180,14 @@ async function row(
 		return;
 	}
 
+	if (opts.defer) await page.evaluate(() => ((window as any).__host.defer = true));
 	if (opts.hold) {
-		await page.evaluate(() => {
+		// One task, so the held promises and the entangled write land in one batch.
+		await page.evaluate((entangle) => {
 			(window as any).__host.hold('layout');
 			(window as any).__host.hold('page');
-		});
+			if (entangle) (window as any).__host.entangle();
+		}, !!opts.entangle);
 		await settle(page);
 		steps.push({ step: 'held', ...(await snapshot(page)) });
 	}
@@ -270,7 +283,9 @@ const ROWS = [
 	{ name: 'type', opts: {} },
 	{ name: 'pending', opts: { hold: true } },
 	{ name: 'preload', opts: { hover: true } },
-	{ name: 'effect', opts: {} }
+	{ name: 'effect', opts: {} },
+	{ name: 'entangled', opts: { hold: true, entangle: true } },
+	{ name: 'deferred', opts: { hold: true, defer: true } }
 ];
 // `SVELTE_HOST_ROWS` (comma-separated) picks rows; the lane's four run by default.
 const picked = process.env.SVELTE_HOST_ROWS?.split(',') ?? ['load', 'type', 'pending', 'preload'];
