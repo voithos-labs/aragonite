@@ -282,6 +282,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.484 | A block's own removal of a selection is written in one file | L |
 | G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
 | G4.558 | Shipped source never calls Svelte's `flushSync` | L |
+| G4.569 | A pending mark is promised by a format chord alone | L |
 
 ### The entries
 
@@ -825,3 +826,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
 
 **G4.558 · No forced Svelte flush.** Shipped source never calls Svelte's `flushSync`. Called inside the host app's update, it can drop the app's own `{#if}` branches (Svelte 5.58.1 on). Whatever must be in place when a call returns gets placed while the component renders, the way a drawn block's `<Slot>` does with a raw snippet (`components/drawn-block/DrawnSlot.svelte`); the rest waits with `await tick()`. React's `flushSync` flushes only React, so it passes. `lint/file-rules.test.ts`; `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
+
+**G4.569 · Only a chord pends a format.** A key that empties a run takes its format with it, whichever route emptied it (`live-mode.md` § 4.3), so a call that toggles a pending mark outside the chord's command and the caret memory fails. The edge delete can't reach one at all: its dispatch is handed no pending marks. `lint/file-rules.test.ts`.

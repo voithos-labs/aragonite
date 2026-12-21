@@ -14,8 +14,6 @@ import type { CstNode, Document } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { asEditorX, asDocPath, docPathFrom } from '#lib/core/coordinate-spaces.js';
 import type { CaretMemory } from '#lib/caret/caret-memory.js';
-import type { BlockPendingMarks } from '#lib/caret/pending-marks.js';
-import type { InlineMarkKind } from '#lib/schema/inline-construct-policy.js';
 import type { EditorActionsDeps, UndoController } from '#lib/editor-actions/deps.js';
 import type { CommitScope, ScopeCommitArgs } from '#lib/editor-actions/block-edit-scope.js';
 import type { ContainerBlockComponentDeps } from '#lib/editor-actions/container-block-component.js';
@@ -120,12 +118,6 @@ export function makeEmptyGapScope(): GapStopScope {
 export function makeCaretMemory(x: number | null = null): Mocked<CaretMemory> {
 	const column = x === null ? null : asEditorX(x);
 	return spyEvery({ ...stubCaretMemory(), column: () => column });
-}
-
-/** A block's pending marks that list every kind a toggle pends, for a test of what pends them. */
-export function recordingPendingMarks(): BlockPendingMarks & { pended: InlineMarkKind[] } {
-	const pended: InlineMarkKind[] = [];
-	return { pended, toggle: (kind) => void pended.push(kind), end: () => {} };
 }
 
 // ── BlockListState ───────────────────────────────────────────────────────────

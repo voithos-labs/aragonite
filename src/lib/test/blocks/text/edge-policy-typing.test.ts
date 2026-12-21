@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The caret-edge dispatch's typing branches: marker completion, the marks a delete hands back,
-// branch order, and what a keystroke reads of the tree.
+// The caret-edge dispatch's typing branches: marker completion, branch order, and what a
+// keystroke reads of the tree.
 import { describe, expect, it } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { trimTrailingLineEnding } from '#lib/core/lines.js';
@@ -15,7 +15,6 @@ import {
 	type EdgeDispatchHarness
 } from './edge-policy-fixture';
 import { type CstNode, type Document } from '#lib/core/nodes.js';
-import { recordingPendingMarks } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import TextEditableBlock from '#lib/components/blocks/text/TextEditableBlock.svelte';
 import { nodeAt } from '#lib/tree-operations/node-primitives.js';
@@ -195,48 +194,6 @@ describe('marker completion', () => {
 		it('declines in reading mode, which stands every editing branch down', () => {
 			const h = mount('>\n', [0, 0], true);
 			expect(h.handleKeydown(key(' '), at(0))).toBe(false);
-		});
-	});
-});
-
-describe('pending marks', () => {
-	interface Harness extends EdgeDispatchHarness {
-		marks: ReturnType<typeof recordingPendingMarks>;
-	}
-
-	function mount(source: string): Harness {
-		const node = parse(source).children[0];
-		const el = mountSurface(trimTrailingLineEnding(node.raw), 'live');
-		const marks = recordingPendingMarks();
-		return { ...makeEdgeDispatch(node, el, { pendingMarks: marks }), marks };
-	}
-
-	// A construct the key empties is unwrapped, so its mark is handed back: the next byte keeps the
-	// format, and the next chord still turns it off.
-	describe('a press that empties a construct hands its mark back', () => {
-		it('leaves the emptied construct’s mark pending for the next byte', () => {
-			const h = mount('plain*x*\n');
-
-			expect(h.dispatch.deleteAtCaret(7, BACKSPACE)).toBe('taken');
-			expect(h.edits).toEqual([[0, 'plain\n', 7, 5]]);
-			expect(h.marks.pended).toEqual(['emphasis']);
-		});
-
-		it('pends nothing where the press empties no construct', () => {
-			const h = mount('Some **bold** text\n');
-
-			expect(h.dispatch.deleteAtCaret(13, BACKSPACE)).toBe('taken');
-			expect(h.marks.pended).toEqual([]);
-		});
-
-		// A link unwraps on empty like a mark does, but no chord writes one, so there is nothing to
-		// hand back and a pended `link` would be a promise the insertion cannot keep.
-		it('pends nothing for an unwrapped kind no format chord writes', () => {
-			const h = mount('a [x](u) b\n');
-
-			expect(h.dispatch.deleteAtCaret(4, BACKSPACE)).toBe('taken');
-			expect(h.edits).toEqual([[0, 'a  b\n', 4, 2]]);
-			expect(h.marks.pended).toEqual([]);
 		});
 	});
 });

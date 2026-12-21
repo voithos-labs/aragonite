@@ -91,8 +91,7 @@ describe('a destructive key inside a reference link', () => {
 	it('unwraps a link the cut empties', () => {
 		expect(del('a [t][ref]`c` d', 4, 'backward')).toEqual({
 			raw: 'a `c` d',
-			caret: 2,
-			unwrappedMarks: []
+			caret: 2
 		});
 	});
 });
