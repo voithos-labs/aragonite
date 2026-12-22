@@ -103,7 +103,7 @@ export type ReadPaste = (clip: ClipboardRead) => Promise<boolean>;
 
 /** Whether the place a paste is aimed at takes `apart` (several blocks) as blocks of its own, read
  *  as it lands; and where among a box's children it lands now, from the boxes alone, or null. */
-type Joins = { blocks?(apart: string): boolean; at?(): GapCaretPosition | null; ask?(): unknown };
+type Joins = { blocks?(apart: string): boolean; at?(): GapCaretPosition | null; ask?(): void };
 
 export interface RootPaste {
 	/** `root` is the element the installing effect captured, not a live binding. */
@@ -421,10 +421,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	function askedLate({ path, block }: BlockHolder, live: Live): ReadyPaste | null {
 		const span = caretIn(path);
 		const held = span && heldSpan(ctx, { path, ...span });
-		let answer: PreparedPaste | null | undefined;
-		const ask = () => (answer ??= block.preparePaste?.() ?? null);
+		// Boxed, so a block that refused (null) is asked no second time.
+		let asked: { answer: PreparedPaste | null } | undefined;
+		const ask = () => (asked ??= { answer: block.preparePaste?.() ?? null }).answer;
 		// The block's records go once the paste settled, landed or not, wherever it was asked.
-		const finish = () => answer?.finish?.(true);
+		const finish = () => asked?.answer?.finish?.(true);
 		const land = (read: (() => HeldEnds | null) | null, clip: RewrittenClip) =>
 			intoBlock(path, ask(), clip, read, span ?? undefined);
 		if (held) {
@@ -581,8 +582,8 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = imagesIn(clip);
 		if (!images.length) return aimed(clip);
-		// Asked before the import waits, as a paste event's block is, so a caret moved meanwhile in
-		// the block leaves the place the paste was made.
+		// The block is asked before the import waits, as a paste event's is, so the picture lands
+		// where the paste was made even if the caret moves in the block meanwhile.
 		aimed.ask?.();
 		return (await imported(aimed, images).settled).landed.length > 0;
 	}

@@ -603,16 +603,22 @@ describe('a paste carrying images', () => {
 			pngFile()
 		]);
 		await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true));
+		expect(finish).toHaveBeenCalledOnce();
 		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
 
-	it('reports an imported image that found nowhere to land', async () => {
-		const h = harness({ onPasteImage: async () => '![[shot.png]]' });
-		const el = h.block([0], { preparePaste: () => null });
-
-		h.fire(el, { text: '', files: [pngFile()] });
-		await vi.waitFor(() => expect(h.errors.map((e) => e.origin)).toEqual(['clipboard']));
-	});
+	// Miss-analysis: the refusing block's row fired a paste event alone, so a menu's second ask
+	// of a block that answered null went unseen.
+	it.each(PICTURE_ROUTES)(
+		'from %s, asks a block that refuses once, and reports the picture that found nowhere to land',
+		async (_, paste) => {
+			const h = harness({ onPasteImage: async () => '![[shot.png]]' });
+			const preparePaste = vi.fn(() => null);
+			paste(h, h.block([0], { preparePaste }), [pngFile()]);
+			await vi.waitFor(() => expect(h.errors.map((e) => e.origin)).toEqual(['clipboard']));
+			expect(preparePaste).toHaveBeenCalledOnce();
+		}
+	);
 
 	it('reports nothing for an imported image a shown source drafted', async () => {
 		const h = harness({ onPasteImage: async () => '![[shot.png]]' });
