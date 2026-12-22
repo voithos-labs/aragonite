@@ -32,9 +32,11 @@ it, and the strip draws a `+` that picks files and lands them after the last chi
 ## User interactions
 
 - C-1, the caret in `after` when a call lands: it stays there
-- C-2, the strip's own `+` pressed and a picture picked: focus stays on the `+`, and nothing
-  takes a caret
-- C-3, a button in the host page pressed: focus stays on that button
+- C-2, the strip's own `+` pressed and a picture picked: focus stays where the press left it, on the
+  `+` (in Safari, which focuses no clicked button, on the editor around it), and nothing takes a
+  caret
+- C-3, a button in the host page pressed: focus stays where the press left it, on that button (in
+  Safari, on the page)
 - C-4, a click back in `after` while it waits: the caret stays in `after`
 - C-5, `Z` typed in `after` while it waits: the caret stays after `Z`
 
