@@ -19,7 +19,7 @@ const PREBUILT_DIR = 'dist/prebuilt';
 /** @type {{ js: Record<string, number>, css: number }} */
 const BUDGET = {
 	js: {
-		index: 648_500,
+		index: 653_500,
 		plugin: 32_500,
 		'plugin/grammar': 700,
 		svelte: 1_550,

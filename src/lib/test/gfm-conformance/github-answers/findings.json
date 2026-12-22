@@ -1,0 +1,1708 @@
+[
+	{
+		"cause": "lone carriage return",
+		"documents": [
+			{
+				"id": 298,
+				"ours": "paragraph: strong"
+			},
+			{
+				"id": 249,
+				"ours": "paragraph: html"
+			},
+			{
+				"id": 99,
+				"ours": ""
+			},
+			{
+				"id": 438,
+				"ours": "block_quote /   paragraph: html em"
+			},
+			{
+				"id": 189,
+				"ours": "paragraph"
+			},
+			{
+				"id": 579,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 696,
+				"ours": "paragraph"
+			},
+			{
+				"id": 751,
+				"ours": "code_block / paragraph"
+			},
+			{
+				"id": 267,
+				"ours": "list bullet /   item /     list bullet /       item /         paragraph"
+			},
+			{
+				"id": 596,
+				"ours": "paragraph"
+			},
+			{
+				"id": 669,
+				"ours": "paragraph"
+			},
+			{
+				"id": 424,
+				"ours": "heading 2"
+			},
+			{
+				"id": 493,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 510,
+				"ours": "paragraph"
+			},
+			{
+				"id": 22,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item /           paragraph"
+			},
+			{
+				"id": 462,
+				"ours": "paragraph: code code"
+			},
+			{
+				"id": 236,
+				"ours": "block_quote"
+			},
+			{
+				"id": 125,
+				"ours": "paragraph"
+			},
+			{
+				"id": 73,
+				"ours": "paragraph: code code"
+			},
+			{
+				"id": 252,
+				"ours": "paragraph: code"
+			},
+			{
+				"id": 127,
+				"ours": "paragraph: html html"
+			},
+			{
+				"id": 12,
+				"ours": "paragraph: html"
+			},
+			{
+				"id": 619,
+				"ours": "code_block / paragraph"
+			},
+			{
+				"id": 154,
+				"ours": "paragraph: em(em(em)) code"
+			},
+			{
+				"id": 170,
+				"ours": "block_quote /   paragraph: strong img"
+			},
+			{
+				"id": 725,
+				"ours": "paragraph: strong strong em(em(em)) em(autolink) code del"
+			},
+			{
+				"id": 773,
+				"ours": "paragraph: del"
+			},
+			{
+				"id": 213,
+				"ours": "paragraph: del(em(autolink) code link)"
+			},
+			{
+				"id": 555,
+				"ours": "paragraph: link"
+			},
+			{
+				"id": 648,
+				"ours": "paragraph: img html html strong html"
+			},
+			{
+				"id": 312,
+				"ours": "paragraph / paragraph / paragraph: link"
+			},
+			{
+				"id": 798,
+				"ours": "paragraph: em"
+			},
+			{
+				"id": 784,
+				"ours": "list bullet /   item [x] /     paragraph: em(autolink)"
+			},
+			{
+				"id": 376,
+				"ours": "paragraph: del code em(autolink) del(del) img link"
+			},
+			{
+				"id": 357,
+				"ours": "paragraph: link link del html"
+			},
+			{
+				"id": 743,
+				"ours": "heading 1: em(em(em)) code em(strong) link del"
+			},
+			{
+				"id": 771,
+				"ours": "paragraph: em(autolink) em(autolink) em(em(em)) code del img"
+			},
+			{
+				"id": 248,
+				"ours": "list bullet /   item /     paragraph: code / block_quote /   paragraph /   heading 3 /   heading 2: html"
+			},
+			{
+				"id": 92,
+				"ours": "list bullet /   item /     paragraph: strong code link"
+			},
+			{
+				"id": 181,
+				"ours": "block_quote /   paragraph: link link link"
+			},
+			{
+				"id": 309,
+				"ours": "block_quote"
+			},
+			{
+				"id": 336,
+				"ours": "list ordered /   item /     heading 1: em(em autolink) link /     thematic_break / paragraph: code"
+			},
+			{
+				"id": 631,
+				"ours": "paragraph: strong code link strong autolink del(del)"
+			},
+			{
+				"id": 119,
+				"ours": "block_quote /   paragraph: link html"
+			},
+			{
+				"id": 392,
+				"ours": "list bullet /   item /     list bullet /       item /         paragraph: html html"
+			},
+			{
+				"id": 393,
+				"ours": "list bullet /   item [x] /     paragraph /     code_block /   item [x] /     paragraph /     code_block / heading 2 / thematic_break"
+			},
+			{
+				"id": 150,
+				"ours": "paragraph: html code strong"
+			},
+			{
+				"id": 757,
+				"ours": "list bullet /   item [x] /     paragraph: del html del"
+			},
+			{
+				"id": 204,
+				"ours": "paragraph: link(strong) em(autolink) code code"
+			},
+			{
+				"id": 477,
+				"ours": "heading 1: em em(em(em)) em(em(em)) link em link(strong) code code"
+			},
+			{
+				"id": 60,
+				"ours": "paragraph: autolink em(em) em em(em) link link em(strong) em"
+			},
+			{
+				"id": 140,
+				"ours": "paragraph: link code code link strong html"
+			},
+			{
+				"id": 586,
+				"ours": "list ordered /   item /     paragraph: code"
+			},
+			{
+				"id": 498,
+				"ours": "paragraph / list bullet /   item /     code_block /   item /     paragraph: link img /     thematic_break /     list bullet /       item /         code_block /     code_block / paragraph: link"
+			},
+			{
+				"id": 644,
+				"ours": "paragraph: strong code strong strong strong strong link link strong em"
+			},
+			{
+				"id": 768,
+				"ours": "paragraph: del code / paragraph: del strong link link code"
+			},
+			{
+				"id": 103,
+				"ours": "list ordered /   item /     block_quote /       list ordered /         item /           paragraph / block_quote / code_block / block_quote /   paragraph: del"
+			},
+			{
+				"id": 281,
+				"ours": "list ordered /   item /     paragraph: code autolink /   item /     paragraph"
+			},
+			{
+				"id": 637,
+				"ours": "list ordered /   item /     thematic_break /   item /     list ordered /       item /         paragraph: strong code /       item /         paragraph: del html / code_block"
+			},
+			{
+				"id": 559,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item [x] /           paragraph /   paragraph / list bullet /   item /     paragraph: html / block_quote / code_block / block_quote /   paragraph: html html"
+			},
+			{
+				"id": 481,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 93,
+				"ours": "paragraph / list bullet /   item /     paragraph / list ordered /   item /     paragraph /     list bullet /       item [ ] /         paragraph / paragraph: strong"
+			},
+			{
+				"id": 284,
+				"ours": "heading 6 / list ordered /   item /     list bullet /       item /         heading 1 /         block_quote /           paragraph /         code_block / code_block / paragraph: del link link code link / block_quote /   block_quote /     paragraph: html del /     heading 2"
+			},
+			{
+				"id": 174,
+				"ours": "block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   paragraph: code / paragraph: em(em) / block_quote / list bullet /   item [ ] /     paragraph / block_quote / code_block / block_quote /   code_block /   paragraph"
+			},
+			{
+				"id": 285,
+				"ours": "block_quote /   block_quote /     paragraph: em(autolink) code code link img em em(strong) code em(em(em)) strong(strong) em strong(strong) link link"
+			},
+			{
+				"id": 25,
+				"ours": "list bullet /   item [ ] /     paragraph: strong code /     code_block /     paragraph: code /     code_block / block_quote /   paragraph: em(strong) link em link"
+			},
+			{
+				"id": 185,
+				"ours": "list bullet /   item [x] /     paragraph: code code html html link strong code code code code strong strong code link link"
+			},
+			{
+				"id": 545,
+				"ours": "code_block / paragraph: img / block_quote /   paragraph /   list bullet /     item [x] /       paragraph /       code_block /     item [x] /       paragraph /       code_block /   paragraph: link del"
+			},
+			{
+				"id": 620,
+				"ours": "paragraph: code strong em(autolink) del em(strong) em del em(autolink) strong strong link strong strong del em(em(em))"
+			},
+			{
+				"id": 746,
+				"ours": "paragraph: code code strong strong link link autolink"
+			},
+			{
+				"id": 699,
+				"ours": "block_quote /   list bullet /     item /       thematic_break /     item /       heading 2 /   paragraph: html html em(autolink) autolink /   code_block /   paragraph / paragraph / paragraph / code_block"
+			},
+			{
+				"id": 615,
+				"ours": "paragraph: code link code / code_block / paragraph: img del strong em(autolink) strong / paragraph"
+			},
+			{
+				"id": 447,
+				"ours": "block_quote /   paragraph: html html strong code code link html"
+			},
+			{
+				"id": 400,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph / code_block"
+			},
+			{
+				"id": 680,
+				"ours": "list bullet /   item /     paragraph: code em(autolink) link code code html html link html"
+			},
+			{
+				"id": 789,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph / paragraph: em(em(em) em(em(autolink) em(strong))) em(em) / list ordered /   item /     list bullet /       item [x] /         paragraph: img link /     list ordered /       item /         paragraph: link /     code_block / paragraph: link code / list ordered /   item /     list ordered /       item /         paragraph /     list ordered /       item /         list ordered /           item /             paragraph: code code link img img link html img del /       item /         paragraph: img link html link html /     paragraph /     heading 1 /     paragraph / paragraph / block_quote /   paragraph: link(strong) em(autolink) em(em)"
+			},
+			{
+				"id": 199,
+				"ours": "paragraph: code code code code code code html em html"
+			},
+			{
+				"id": 282,
+				"ours": "paragraph / block_quote /   list ordered /     item /       list ordered /         item /           list ordered /             item /               code_block /     item /       thematic_break /     item /       list bullet /         item [x] /           paragraph /       list ordered /         item /           list ordered /             item /               thematic_break /           paragraph: em(em) code em(strong) code strong /       list ordered /         item /           list bullet /             item /               heading 1 /       list bullet /         item /       paragraph /       list bullet /         item /       list ordered /         item /           paragraph /   list bullet /     item /       block_quote /     item /       list bullet /         item [x] /           paragraph /       code_block /     item /       code_block /   code_block / list bullet /   item [x] /     paragraph: del /     code_block / list bullet /   item [x] /     paragraph: img /     code_block"
+			}
+		]
+	},
+	{
+		"cause": "unclassified",
+		"documents": [
+			{
+				"id": 334,
+				"ours": "list ordered /   item /     block_quote /       paragraph / paragraph: code link"
+			},
+			{
+				"id": 59,
+				"ours": "paragraph: link em(em(em)) autolink"
+			},
+			{
+				"id": 398,
+				"ours": "paragraph"
+			},
+			{
+				"id": 165,
+				"ours": "heading 3: strong(strong) em(em) html"
+			},
+			{
+				"id": 627,
+				"ours": "block_quote /   block_quote /     paragraph: del"
+			},
+			{
+				"id": 379,
+				"ours": "block_quote /   block_quote /   paragraph"
+			},
+			{
+				"id": 769,
+				"ours": "block_quote /   paragraph: code strong em autolink /   block_quote /     thematic_break"
+			},
+			{
+				"id": 558,
+				"ours": "paragraph: code link code / code_block / paragraph"
+			},
+			{
+				"id": 427,
+				"ours": "heading 1 / block_quote /   paragraph /   paragraph /   code_block / heading 1: link strong link em(autolink)"
+			},
+			{
+				"id": 155,
+				"ours": "heading 2: del / list bullet /   item /     block_quote /       table /         row: _ | _ /         row: _ | _ /         row: _ | _ /         row: _ | _ /     heading 3: img"
+			},
+			{
+				"id": 777,
+				"ours": "list ordered /   item /     paragraph: code /     list bullet /       item /         paragraph / paragraph: strong strong code strong / list ordered /   item /     code_block / block_quote /   paragraph / code_block"
+			},
+			{
+				"id": 542,
+				"ours": "paragraph: code link / list bullet /   item /     paragraph / block_quote /   list ordered /     item / code_block / paragraph / block_quote / code_block / block_quote / paragraph: link / block_quote /   paragraph /   block_quote"
+			},
+			{
+				"id": 684,
+				"ours": "list ordered /   item /     thematic_break / paragraph: autolink link(strong) del(del) img / list ordered /   item /     paragraph / paragraph: html img"
+			},
+			{
+				"id": 86,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph: em(strong) em(em(em)) autolink link link code strong(strong) em(autolink em)"
+			},
+			{
+				"id": 474,
+				"ours": "list ordered /   item /     paragraph: em /     code_block /   item /     paragraph"
+			},
+			{
+				"id": 625,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: html /   paragraph /   block_quote /     paragraph: link"
+			},
+			{
+				"id": 278,
+				"ours": "paragraph: code link / paragraph: em(autolink) link strong code del strong"
+			},
+			{
+				"id": 162,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 469,
+				"ours": "block_quote /   list ordered /     item /   heading 2 /   list ordered /     item /       heading 1: del html / code_block"
+			},
+			{
+				"id": 762,
+				"ours": "paragraph: code link code strong link del(del) strong del(del) autolink code / paragraph"
+			},
+			{
+				"id": 760,
+				"ours": "block_quote /   heading 2: strong /   code_block"
+			},
+			{
+				"id": 553,
+				"ours": "heading 3: html"
+			},
+			{
+				"id": 661,
+				"ours": "block_quote /   paragraph / paragraph / heading 2 / list ordered /   item /     block_quote /       heading 1 / block_quote /   heading 2 /   paragraph / list ordered /   item /     heading 1: html / paragraph / list ordered /   item /     heading 6: del / paragraph"
+			},
+			{
+				"id": 23,
+				"ours": "list ordered /   item /     paragraph: em(strong) autolink del /   item / paragraph / list bullet /   item /     paragraph /     table /       row: strong /       row: _ /       row: strong /       row: _ / list ordered /   item /     block_quote /       paragraph: strong / list bullet /   item /     paragraph: link link code"
+			},
+			{
+				"id": 287,
+				"ours": "paragraph: em(autolink) strong(strong) em(em(em)) autolink autolink / paragraph: strong code link link"
+			},
+			{
+				"id": 734,
+				"ours": "block_quote /   list ordered /     item /   paragraph: em"
+			},
+			{
+				"id": 686,
+				"ours": "list ordered /   item /     list ordered /       item / block_quote /   thematic_break / list ordered /   item /     heading 1: link / block_quote /   paragraph: link / list ordered /   item /     paragraph: del / table /   row: _ | strong /   row: _ | _"
+			},
+			{
+				"id": 451,
+				"ours": ""
+			},
+			{
+				"id": 572,
+				"ours": "block_quote /   block_quote /     paragraph: em /     heading 1: em(autolink) em em link autolink code /     paragraph: img /     thematic_break /   heading 2: del /   paragraph: em(autolink)"
+			},
+			{
+				"id": 348,
+				"ours": "paragraph / list bullet /   item /     paragraph / block_quote /   block_quote /     paragraph: code em(em(em)) em html / paragraph / block_quote /   block_quote /     paragraph /   block_quote /     code_block /   list bullet /     item /       paragraph /   block_quote /     code_block /   code_block / paragraph: link del(del) del link(strong)"
+			},
+			{
+				"id": 444,
+				"ours": "code_block / block_quote /   code_block /   list ordered /     item /       paragraph /       list bullet /         item [x] /           table /             row: _ | _ | _ /     item /       heading 1 /   code_block / list ordered /   item /     list ordered /       item /         paragraph / code_block"
+			},
+			{
+				"id": 347,
+				"ours": "block_quote /   heading 2 /   code_block / list bullet /   item /     block_quote /       paragraph: code / block_quote / paragraph / block_quote /   paragraph: link strong / code_block / list bullet /   item /     code_block /     paragraph /     code_block / list bullet /   item /   item /     paragraph / list bullet /   item /     heading 2: em em(em(em))"
+			},
+			{
+				"id": 695,
+				"ours": "list ordered /   item /     paragraph"
+			},
+			{
+				"id": 633,
+				"ours": "list ordered /   item /     block_quote /       paragraph: code link code code code img code"
+			},
+			{
+				"id": 641,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph / code_block / list ordered /   item /     paragraph: em code em(autolink) code /   item /     paragraph: code / code_block"
+			},
+			{
+				"id": 74,
+				"ours": "block_quote /   heading 1: html /   code_block / paragraph / block_quote /   paragraph: html / block_quote /   list ordered /     item /       block_quote /         paragraph: del /   block_quote /     list ordered /       item /         paragraph: strong del link(strong) del(del) strong /         heading 1: del /     list ordered /       item /         thematic_break /   thematic_break"
+			},
+			{
+				"id": 135,
+				"ours": "code_block / paragraph / block_quote /   block_quote /     list bullet /       item /         paragraph /   code_block / code_block"
+			},
+			{
+				"id": 730,
+				"ours": "list bullet /   item /     block_quote /       paragraph: img / block_quote /   list ordered /     item /       paragraph: html del em(autolink) /       paragraph: code link link /     item /       thematic_break /   paragraph /   paragraph: code link / thematic_break"
+			},
+			{
+				"id": 307,
+				"ours": "paragraph / block_quote /   block_quote /     heading 2 /     heading 2 /     paragraph: del link(strong) code link /   block_quote /   list bullet /     item /       paragraph: em /       block_quote /   paragraph /   block_quote /   table /     row: strong | _ | _ /     row: _ | _ | _ /     row: _ | link | _ /     row: _ | _ | _ /     row: _ | _ | _"
+			},
+			{
+				"id": 465,
+				"ours": ""
+			},
+			{
+				"id": 628,
+				"ours": "paragraph: img / list ordered /   item /     list ordered /       item /         paragraph: code link /         list bullet /           item /             paragraph /     block_quote /     code_block /     list ordered /       item /         block_quote /           heading 2 /     code_block /     list ordered /       item /         paragraph: img /     thematic_break /     heading 1: img img"
+			},
+			{
+				"id": 520,
+				"ours": "block_quote /   block_quote /     list bullet /       item /         list bullet /           item /             paragraph: del link html code link strong em code link"
+			},
+			{
+				"id": 108,
+				"ours": "list ordered /   item /     block_quote /       block_quote /         paragraph: code link html /       paragraph: img /       list bullet /         item [x] /           paragraph: del /   item /     paragraph: html / paragraph"
+			},
+			{
+				"id": 446,
+				"ours": "paragraph: html link code em(em(em)) strong(strong) del strong(strong) em code autolink del em(strong) em(em) strong em code html"
+			},
+			{
+				"id": 618,
+				"ours": "list ordered /   item /     block_quote /       code_block /       paragraph: strong code /   item /     table /       row: _ /       row: _ /     code_block /     list ordered /       item /         heading 1 /         block_quote /         paragraph: em(autolink) link"
+			},
+			{
+				"id": 47,
+				"ours": "thematic_break / block_quote /   block_quote /     paragraph: link img /     table /       row: _ /       row: strong /       row: link /       row: strong /     code_block /   list ordered /     item /       paragraph: link code html /       list bullet /         item [x] /           paragraph /   list ordered /     item /       paragraph: img /       code_block / heading 6"
+			},
+			{
+				"id": 317,
+				"ours": "heading 2 / list ordered /   item /     paragraph: del em(em) img /   item /     block_quote /       list bullet /         item /           thematic_break / block_quote /   paragraph /   paragraph: html html /   code_block /   paragraph: code code"
+			},
+			{
+				"id": 594,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph: em(em(em) em(em(em)) em(strong) em del code) strong strong(strong) strong em(del) html code html html"
+			},
+			{
+				"id": 239,
+				"ours": "block_quote /   list ordered /     item"
+			},
+			{
+				"id": 485,
+				"ours": "code_block / paragraph / block_quote /   paragraph: strong /   code_block / list ordered /   item /     heading 2 / block_quote /   heading 2 /   paragraph: strong link code strong code / list ordered /   item /     thematic_break / list bullet /   item [ ] /     heading 1 / code_block / list ordered /   item /     thematic_break"
+			},
+			{
+				"id": 203,
+				"ours": "thematic_break / paragraph: code link / block_quote /   list ordered /     item /       heading 2: code /     item /       paragraph: strong strong strong /       list bullet /         item /           paragraph: code code code /   list ordered /     item /       block_quote /         code_block /         heading 2 /       code_block /       code_block /     item /       paragraph / paragraph: del code"
+			},
+			{
+				"id": 410,
+				"ours": "block_quote /   paragraph /   block_quote /     paragraph: link(strong) strong link em(autolink) img /   list ordered /     item /       list bullet /         item /           paragraph /   paragraph: strong code"
+			},
+			{
+				"id": 286,
+				"ours": "block_quote /   block_quote /   list bullet /     item /       paragraph /       block_quote /         list bullet /           item /             paragraph /   paragraph: em /   block_quote /   block_quote /     code_block /   code_block / list bullet /   item [ ] /     paragraph: link /     block_quote /       code_block /     code_block /     block_quote /     code_block /     block_quote /       code_block"
+			},
+			{
+				"id": 518,
+				"ours": "list ordered /   item /     list bullet /       item /         list ordered /           item /             paragraph: link /           item /             paragraph: del del /           item /             heading 6 /       item /         list bullet /           item /             paragraph: em(strong) em del code /             paragraph: img /           item /             paragraph: img /           item /             paragraph /       item /         paragraph /         heading 1 /     code_block /   item / code_block"
+			},
+			{
+				"id": 682,
+				"ours": "block_quote /   list bullet /     item /       list ordered /         item /           block_quote /             paragraph: link link strong(strong) img em(strong) code link strong code code code link del em(strong) link"
+			},
+			{
+				"id": 517,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph: del /       item /         list ordered /           item /             table /               row: _ /               row: _ /               row: strong /         list ordered /           item /             heading 2: code link em(strong) link em(em(em)) strong(strong) /     list ordered /       item /         paragraph /         code_block /         paragraph"
+			},
+			{
+				"id": 797,
+				"ours": "code_block / list ordered /   item /     list ordered /       item /         paragraph /       item /         paragraph: link /     code_block /     list ordered /       item /         block_quote /           paragraph /     code_block"
+			},
+			{
+				"id": 326,
+				"ours": "list bullet /   item /     block_quote /       heading 1 /       block_quote /         paragraph: code /     paragraph: link strong /     list bullet /       item /         paragraph: link /   item /     list ordered /       item /         code_block /     table /       row: _ | _ | _ /       row: _ | _ | _ / list bullet /   item /     heading 2: em(em) strong strong(strong) link strong code /     list ordered /       item /         paragraph: code strong(strong) del(del) em(em) link code del(del) em(em(em)) em(autolink) em(em(em)) em(autolink) strong em(em(em)) /       item /         paragraph /     code_block / code_block"
+			},
+			{
+				"id": 329,
+				"ours": "list bullet /   item [x] /     paragraph /     list ordered /       item /         paragraph /         code_block /         paragraph: link link strong code / list ordered /   item /     paragraph: html /     code_block /     paragraph: strong link / list bullet /   item [x] /     paragraph /   item [x] /     paragraph / block_quote /   list ordered /     item /       paragraph /       code_block /   code_block /   list ordered /     item /       block_quote /         paragraph /   code_block / list ordered /   item /     heading 1 / block_quote /   thematic_break / list ordered /   item /     paragraph / block_quote /   code_block"
+			},
+			{
+				"id": 405,
+				"ours": "list ordered /   item /     paragraph: em code /   item /     paragraph: del code /     code_block /   item / paragraph / paragraph / block_quote /   paragraph / list ordered /   item /     list bullet /       item [x] /         paragraph: strong code link strong /         paragraph / list bullet /   item [x] /     paragraph: html"
+			},
+			{
+				"id": 457,
+				"ours": "block_quote / list ordered /   item /     heading 2: em link(strong) strong em(em) /   item /     paragraph: em code em(autolink) /   item /     list ordered /       item /         code_block /     code_block /     list ordered /       item /         code_block /     code_block /   item"
+			},
+			{
+				"id": 177,
+				"ours": "block_quote /   block_quote /     paragraph /   block_quote /     paragraph: html img del strong em(autolink) code link(strong) /   thematic_break / list bullet /   item [x] /     paragraph /     block_quote /     code_block /     block_quote /       code_block /       list bullet /         item [x] /           paragraph /       list bullet /         item [x] /           paragraph: html /     code_block /     block_quote /       code_block"
+			},
+			{
+				"id": 750,
+				"ours": "table /   row: link /   row: _ /   row: _ /   row: _ / code_block / block_quote / paragraph / block_quote / thematic_break / block_quote /   list ordered /     item /       paragraph / code_block / block_quote /   code_block /   list ordered /     item /   code_block /   list ordered /     item /       list bullet /         item [ ] /           paragraph /           code_block /   code_block / code_block / block_quote /   code_block /   paragraph: del del link link /   heading 2 / paragraph / block_quote /   paragraph"
+			},
+			{
+				"id": 129,
+				"ours": "block_quote /   list bullet /     item [ ] /       paragraph /   heading 6 /   paragraph: strong link img strong(strong) link em em(strong) em(autolink) img /   paragraph /   paragraph /   list bullet /     item [ ] /       paragraph /       code_block /       paragraph: strong strong strong strong link code link html"
+			},
+			{
+				"id": 630,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item /           list ordered /             item /               thematic_break /             item /               paragraph /       paragraph /       list bullet /         item /           paragraph: strong code code strong /       list ordered /         item /           heading 2 /       code_block /       list bullet /         item /           list ordered /             item /               thematic_break /   paragraph / list bullet /   item [ ] /     paragraph /     code_block /     list bullet /       item [x] /         paragraph: html em /         code_block / paragraph: img / list bullet /   item [ ] /     paragraph: strong /     code_block / list bullet /   item [ ] /     paragraph: img em(autolink) /     code_block /     paragraph /     code_block / heading 1"
+			}
+		]
+	},
+	{
+		"cause": "indented code as a quote lazy line",
+		"documents": [
+			{
+				"id": 352,
+				"ours": "block_quote /   block_quote /     paragraph / code_block / block_quote /   paragraph / paragraph: link img"
+			},
+			{
+				"id": 782,
+				"ours": "block_quote /   block_quote /     code_block /   paragraph /   block_quote /     paragraph / heading 2 / code_block"
+			},
+			{
+				"id": 113,
+				"ours": "list ordered /   item /     paragraph: del link /   item /     block_quote /       code_block / block_quote /   code_block /   paragraph / list ordered /   item /     heading 1 /     code_block / heading 1 / code_block / code_block"
+			},
+			{
+				"id": 514,
+				"ours": "list bullet /   item /     code_block / code_block / list bullet /   item /     paragraph / paragraph: code"
+			},
+			{
+				"id": 98,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item /           paragraph / code_block / block_quote / list bullet /   item /     thematic_break / block_quote / list bullet /   item /     list ordered /       item / block_quote / list ordered /   item / code_block / block_quote / paragraph: strong"
+			},
+			{
+				"id": 402,
+				"ours": "paragraph / block_quote /   code_block"
+			},
+			{
+				"id": 254,
+				"ours": "heading 2 / block_quote /   paragraph: strong link /   code_block /   paragraph: html del html"
+			},
+			{
+				"id": 291,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph / paragraph / block_quote /   code_block /   block_quote /     table /       row: _ /       row: link /       row: link / list ordered /   item /     thematic_break / block_quote / code_block"
+			},
+			{
+				"id": 221,
+				"ours": "block_quote /   paragraph / list ordered /   item /     list bullet /       item [x] /         paragraph: html /         block_quote /           paragraph /     paragraph: img autolink /     table /       row: strong /       row: _"
+			},
+			{
+				"id": 131,
+				"ours": "paragraph / list ordered /   item /     heading 1 /     list bullet /       item /         block_quote /           paragraph: link /       item /         list ordered /           item /         code_block /         block_quote /           heading 6 / block_quote /   code_block"
+			},
+			{
+				"id": 706,
+				"ours": "paragraph / list ordered /   item /     heading 2 /     code_block / list ordered /   item /     block_quote /       paragraph /       block_quote /         paragraph: em(em(em)) em / list ordered /   item /     paragraph: del / paragraph: code strong strong code"
+			},
+			{
+				"id": 600,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph / code_block / block_quote /   code_block / list bullet /   item [x] /     paragraph /     block_quote /       code_block /       paragraph: code strong /   item /     paragraph /     code_block / code_block"
+			},
+			{
+				"id": 436,
+				"ours": "list bullet /   item [ ] /     paragraph /     block_quote /       code_block /     code_block /     block_quote /       block_quote /         paragraph /     code_block /     block_quote /       block_quote /     code_block /     block_quote /       block_quote / paragraph: strong link code strong"
+			},
+			{
+				"id": 351,
+				"ours": "list ordered /   item / code_block"
+			},
+			{
+				"id": 652,
+				"ours": "heading 1 / list ordered /   item /     paragraph: link em(strong) code em(autolink) / block_quote / code_block / block_quote / code_block / block_quote /   paragraph / list ordered /   item / paragraph / list ordered /   item / paragraph: em"
+			},
+			{
+				"id": 377,
+				"ours": "block_quote /   block_quote /   list bullet /     item /       block_quote /         list ordered /           item /   block_quote /     code_block /   paragraph /   heading 1 / paragraph: em(autolink) code del(del em(strong) em) em link del"
+			},
+			{
+				"id": 246,
+				"ours": "list ordered /   item / code_block / list ordered /   item /     list bullet /       item /         list bullet /           item /             paragraph: html / code_block / heading 2: code"
+			},
+			{
+				"id": 164,
+				"ours": "block_quote /   block_quote /     paragraph: code link /   heading 6 /   code_block /   list bullet /     item /       code_block / code_block / block_quote /   code_block /   paragraph: strong strong / list bullet /   item /     paragraph: link strong"
+			},
+			{
+				"id": 575,
+				"ours": "list ordered /   item /     list bullet /       item /         block_quote /           code_block /     block_quote /       paragraph /       code_block / thematic_break / block_quote /   heading 2: link link em(em(em)) / list ordered /   item /     heading 1 / block_quote / list ordered /   item / block_quote / code_block / list ordered /   item /   item /     list ordered /       item /         paragraph /         heading 1: html / list bullet /   item [x] /     paragraph / list bullet /   item [x] /     paragraph /     list bullet /       item /         paragraph /   item /     paragraph / heading 3"
+			},
+			{
+				"id": 100,
+				"ours": "thematic_break / paragraph / list ordered /   item / paragraph / block_quote / code_block / paragraph: del html / block_quote /   heading 1: html /   code_block /   paragraph: code strong strong code / list ordered /   item /     list ordered /       item /         block_quote /           paragraph / code_block"
+			},
+			{
+				"id": 807,
+				"ours": "code_block / block_quote /   block_quote /   list bullet /     item /       paragraph /   block_quote /   list bullet /     item /       paragraph /   list ordered /     item /       paragraph: link link(strong) /   thematic_break / list ordered /   item /     list bullet /       item [ ] /         paragraph /     block_quote /       code_block /       list bullet /         item [ ] /           paragraph: code /           code_block /           paragraph: strong link /       paragraph / paragraph: em / list bullet /   item [x] /     paragraph: html img"
+			},
+			{
+				"id": 788,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph / paragraph: code / paragraph: del(del) em(em) del link code strong strong link em(strong) em(autolink) em code code img"
+			},
+			{
+				"id": 205,
+				"ours": "block_quote /   paragraph / list ordered /   item /     list ordered /       item /       item /         paragraph /     list ordered /       item /         paragraph: link / list ordered /   item /     block_quote /       list ordered /         item /       paragraph: link del autolink code link /       list ordered /         item /           thematic_break /     list ordered /       item /         paragraph: link /     block_quote /       paragraph /     paragraph: link /     block_quote /       paragraph: link html"
+			},
+			{
+				"id": 271,
+				"ours": "paragraph: strong code link strong / block_quote /   block_quote /     thematic_break /     code_block /     paragraph / list bullet /   item [ ] /     paragraph / block_quote /   code_block /   list bullet /     item [ ] /       paragraph / code_block / block_quote /   code_block /   list bullet /     item [ ] /       paragraph: strong /   table /     row: _ | link /     row: link | _"
+			},
+			{
+				"id": 105,
+				"ours": "paragraph: link / block_quote / code_block / block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   code_block /   list ordered /     item /       block_quote /         paragraph / code_block / block_quote /   code_block /   thematic_break"
+			},
+			{
+				"id": 255,
+				"ours": "list ordered /   item /     paragraph: img /     paragraph: link html / paragraph / code_block / list bullet /   item /     heading 6 /     list bullet /       item /     block_quote /       paragraph / paragraph: code strong(strong) / code_block / list ordered /   item /     paragraph"
+			},
+			{
+				"id": 527,
+				"ours": "block_quote /   list ordered /     item /       list ordered /         item / list ordered /   item /     paragraph: link / block_quote / block_quote /   code_block /   paragraph /   list ordered /     item / code_block / block_quote / code_block / block_quote /   paragraph /   list ordered /     item /       paragraph: link code /       code_block / code_block"
+			},
+			{
+				"id": 258,
+				"ours": "list bullet /   item [ ] /     paragraph: strong /     code_block /     table /       row: _ | _ /     code_block / list ordered /   item /     thematic_break /   item /     paragraph: code del /     code_block /     paragraph /     code_block / list bullet /   item [ ] /     paragraph"
+			},
+			{
+				"id": 148,
+				"ours": "list bullet /   item /     thematic_break /     list bullet /       item /     code_block /     list bullet /       item /         list ordered /           item /             heading 1 /         table /           row: _ /           row: _ /           row: _ /     list bullet /       item /         paragraph: code link em(strong) em strong(strong) /         list bullet /           item [x] /             paragraph: html img /           item [x] /             paragraph: link em /         list bullet /           item [x] /             paragraph: link code link /             code_block / paragraph / block_quote /   block_quote /   paragraph: em em"
+			},
+			{
+				"id": 133,
+				"ours": "block_quote /   list bullet /     item /       code_block /   code_block /   list bullet /     item [x] /       paragraph /       code_block /       list bullet /         item /           paragraph /       block_quote /         paragraph: del /   list ordered /     item /   list bullet /     item /       paragraph / list ordered /   item /     thematic_break / paragraph: link link / list ordered /   item /     block_quote /       block_quote /         paragraph: em(autolink) em(em(em)) del del link del code / code_block / block_quote /   paragraph: link code code link strong"
+			},
+			{
+				"id": 143,
+				"ours": "code_block / list ordered /   item /     code_block / code_block / list ordered /   item /     list bullet /       item [x] /         paragraph: em(em) code link em(autolink) del /     list bullet /       item [x] /         paragraph: strong strong /     list bullet /       item [x] /         paragraph: link link /         code_block"
+			},
+			{
+				"id": 433,
+				"ours": "block_quote /   list ordered /     item /       heading 2: html /     item /       code_block /   paragraph /   paragraph /   block_quote /     paragraph /   block_quote /     paragraph /   list ordered /     item /       paragraph: code em em(em) del link link em(em) em(strong) del /     item /       paragraph: em(strong) em code em(strong) link / code_block / paragraph: img img html / list bullet /   item /     code_block /   item /     thematic_break"
+			},
+			{
+				"id": 564,
+				"ours": "block_quote /   block_quote /     thematic_break /     paragraph: del link code strong / list ordered /   item /     list bullet /       item /         list ordered /           item /             paragraph: link / paragraph: del(del) link link(strong) / block_quote /   paragraph / list ordered /   item /     paragraph: strong code link strong /   item /     heading 1: html / block_quote /   paragraph / heading 1 / list bullet /   item /     paragraph: del code /     code_block / list bullet /   item /     paragraph: strong code /     paragraph"
+			},
+			{
+				"id": 461,
+				"ours": "list bullet /   item [ ] /     paragraph /     code_block /   item [ ] /     paragraph: link / list ordered /   item /     paragraph: em(em(em)) /   item /     thematic_break /     heading 1: html img /   item / code_block / heading 2"
+			},
+			{
+				"id": 694,
+				"ours": "list ordered /   item / code_block / paragraph: autolink / list bullet /   item [x] /     code_block /   item [x] /     paragraph / list ordered /   item /     paragraph / block_quote /   paragraph / heading 1 / code_block / code_block"
+			},
+			{
+				"id": 671,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: link(strong) /     item [x] /       paragraph /       code_block /     item [x] /       paragraph / list ordered /   item /     list bullet /       item [x] /         paragraph /     block_quote /       paragraph: html /     code_block /   item /     paragraph: code em(em) del(del) /     code_block /   item /     list ordered /       item /       item /         heading 2: img /         paragraph: html img code strong /   item /     paragraph: strong img /   item /     code_block / code_block"
+			},
+			{
+				"id": 639,
+				"ours": "block_quote /   paragraph /   heading 1 /   heading 1 / block_quote /   list bullet /     item /       thematic_break / list bullet /   item /     list bullet /       item [ ] /         paragraph: link / block_quote / code_block / block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   code_block / list bullet /   item [ ] /     paragraph / block_quote /   code_block /   paragraph: img del"
+			},
+			{
+				"id": 780,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph: html html del em(strong) /     list bullet /       item /         paragraph: html link html /       item /         heading 1 /         paragraph: del /     list ordered /       item /         code_block /     code_block /   item /     block_quote /       list ordered /         item /           paragraph /     code_block /     block_quote /       list ordered /         item /           code_block /     code_block /     block_quote /       code_block /     code_block /     block_quote /       code_block /     paragraph: em /     block_quote /       paragraph /       table /         row: link /       code_block / list ordered /   item /     block_quote /       block_quote / block_quote /   block_quote / list ordered /   item /     thematic_break / list ordered /   item /     list ordered /       item /         code_block /     block_quote /       paragraph /     heading 1 /     code_block /     code_block /   item /     block_quote /       thematic_break / heading 2: html / list ordered /   item"
+			},
+			{
+				"id": 49,
+				"ours": "block_quote /   thematic_break /   list bullet /     item [x] /       paragraph / paragraph / block_quote / code_block / block_quote /   code_block /   paragraph: img html del strong link strong(strong) del em(strong) / code_block / block_quote /   code_block /   paragraph: link code link /   list bullet /     item [x] /       paragraph / code_block / block_quote /   paragraph: code strong code strong link /   list bullet /     item /       paragraph: link / code_block / block_quote /   code_block / list bullet /   item /     paragraph / block_quote /   paragraph: em /   code_block / code_block"
+			},
+			{
+				"id": 184,
+				"ours": "list bullet /   item / code_block / list ordered /   item /     list ordered /       item /         paragraph: del /   item /     paragraph: autolink /   item /     list ordered /       item /         heading 1: code link em /     code_block /     paragraph: del link / list ordered /   item /     list ordered /       item /         heading 3: img / code_block / list ordered /   item /     paragraph /     paragraph /     heading 1 / list bullet /   item /     block_quote /       list bullet /         item [ ] /           paragraph: html / block_quote /   code_block /   list bullet /     item [ ] /       paragraph / code_block / block_quote /   code_block / code_block / block_quote / list bullet /   item [ ] /     paragraph / block_quote /   code_block /   block_quote /     heading 1: code link del em del code / list ordered /   item /     heading 1: em(em(strong em)) /     list bullet /       item /         thematic_break /     heading 3: link img /     list bullet /       item /         paragraph / list ordered /   item /     list ordered /       item /         paragraph / list ordered /   item /     paragraph / paragraph: strong"
+			},
+			{
+				"id": 511,
+				"ours": "block_quote /   block_quote /     paragraph: link strong code link code /   code_block / list bullet /   item [x] /     paragraph /     block_quote /       paragraph: code link link /     code_block /     paragraph /     code_block /     paragraph: em / list bullet /   item [x] /     paragraph: img link /     paragraph / paragraph: link / code_block / code_block / paragraph: em(em(em)) em code strong link em(em) link"
+			},
+			{
+				"id": 80,
+				"ours": "list ordered /   item /     code_block / code_block / paragraph: strong link link strong / list ordered /   item /     paragraph / code_block"
+			},
+			{
+				"id": 445,
+				"ours": "block_quote /   paragraph / list bullet /   item [x] /     paragraph: strong / block_quote /   code_block / code_block / block_quote /   code_block /   list bullet /     item [x] /       paragraph / code_block / block_quote /   code_block /   code_block / block_quote /   block_quote /     code_block /   list ordered /     item /       paragraph /     item /       paragraph: link /       block_quote /         list ordered /           item /             paragraph /   block_quote /   code_block /   block_quote /     code_block /   list ordered /     item /       paragraph /       block_quote /         code_block /   block_quote /     code_block /   code_block /   paragraph /   list bullet /     item /       paragraph"
+			},
+			{
+				"id": 491,
+				"ours": "block_quote /   block_quote /     code_block /     heading 2: code em(strong) em em(strong) del(del) /   list bullet /     item /     item /       block_quote /         code_block /         paragraph: strong strong link /   list ordered /     item /       block_quote /         paragraph /   block_quote /     paragraph: link /   code_block /   block_quote /     paragraph /   heading 2: em(strong) em del autolink link / list bullet /   item /     paragraph /   item /     block_quote /       list ordered /         item / code_block / list bullet /   item /     paragraph /     list bullet /       item /         paragraph / list ordered /   item /     list bullet /       item /         list ordered /           item /         block_quote /           code_block / code_block / list ordered /   item /     heading 2: link /     paragraph: strong /   item /     list ordered /       item /         paragraph /     block_quote /       thematic_break / code_block"
+			}
+		]
+	},
+	{
+		"cause": "bare link after an open bracket",
+		"documents": [
+			{
+				"id": 779,
+				"ours": "paragraph"
+			},
+			{
+				"id": 567,
+				"ours": "paragraph: del em em"
+			},
+			{
+				"id": 776,
+				"ours": "paragraph: link(strong) / list ordered /   item /     paragraph: html"
+			},
+			{
+				"id": 180,
+				"ours": "paragraph / paragraph: em(strong) del em"
+			},
+			{
+				"id": 399,
+				"ours": "paragraph: link del(del)"
+			},
+			{
+				"id": 319,
+				"ours": "paragraph: link link strong strong em(em(em))"
+			},
+			{
+				"id": 29,
+				"ours": "heading 1: em(em(em)) / paragraph: link code"
+			},
+			{
+				"id": 372,
+				"ours": "block_quote /   heading 1 / heading 1: em link(strong) / list bullet /   item /     paragraph: html"
+			},
+			{
+				"id": 595,
+				"ours": "list ordered /   item /     paragraph / paragraph / list ordered /   item /     paragraph /   item /     paragraph / code_block"
+			},
+			{
+				"id": 188,
+				"ours": "table /   row: link / code_block / paragraph"
+			},
+			{
+				"id": 167,
+				"ours": "block_quote /   paragraph: code em code link code strong del / block_quote /   paragraph: code / list bullet /   item /     paragraph"
+			},
+			{
+				"id": 468,
+				"ours": "block_quote /   paragraph: strong code strong / paragraph: em em(strong) em del em(autolink) strong(strong) / thematic_break"
+			},
+			{
+				"id": 182,
+				"ours": "list bullet /   item /     paragraph: code em link / list bullet /   item /     paragraph / list bullet /   item /     paragraph / heading 1: del code del strong(strong)"
+			},
+			{
+				"id": 383,
+				"ours": "block_quote /   paragraph: link(strong) code code em em(autolink) link em(em) em(strong)"
+			},
+			{
+				"id": 349,
+				"ours": "paragraph: strong em / block_quote /   block_quote /     paragraph: em(autolink) em(em) link del em /   thematic_break"
+			},
+			{
+				"id": 472,
+				"ours": "block_quote /   block_quote /     paragraph: html /   paragraph: link strong link code em(autolink) strong del"
+			},
+			{
+				"id": 375,
+				"ours": "paragraph: em(em(em) em(em(strong))) em del em(autolink) del em img del / code_block / code_block"
+			},
+			{
+				"id": 420,
+				"ours": "list ordered /   item /     list ordered /       item /     paragraph: strong img /   item /     paragraph / thematic_break / paragraph: code link(strong) em(strong) em"
+			},
+			{
+				"id": 556,
+				"ours": "heading 2 / list bullet /   item [x] /     paragraph: link strong link(strong) del(del) code del code strong(strong) / thematic_break"
+			},
+			{
+				"id": 770,
+				"ours": "list bullet /   item /     paragraph /   item /     block_quote /       paragraph / block_quote /   paragraph / list bullet /   item /     paragraph: code strong(em link(strong) link) strong / heading 2"
+			},
+			{
+				"id": 528,
+				"ours": "block_quote /   list ordered /     item /     item /       code_block /   heading 2: em(strong) em /   heading 1: link / heading 6: img"
+			},
+			{
+				"id": 337,
+				"ours": "paragraph: code code / list bullet /   item /     thematic_break /   item /     block_quote /       block_quote /         code_block /     paragraph /     heading 1 / block_quote / heading 2: link code em(strong) em(em)"
+			},
+			{
+				"id": 685,
+				"ours": "heading 1: link em / paragraph: link / list bullet /   item /     code_block / list bullet /   item /     paragraph /   item /     paragraph / code_block / list bullet /   item /     paragraph: code code strong code / table /   row: _ | strong | link /   row: _ | _ | _ /   row: _ | _ | _"
+			},
+			{
+				"id": 277,
+				"ours": "paragraph / list bullet /   item [x] /     paragraph: autolink link code / block_quote /   paragraph: del em strong strong"
+			},
+			{
+				"id": 361,
+				"ours": "list ordered /   item /     heading 1: autolink link code code em(strong) em img html"
+			},
+			{
+				"id": 552,
+				"ours": "block_quote /   list bullet /     item [ ] /       paragraph: html html html"
+			},
+			{
+				"id": 521,
+				"ours": "list ordered /   item /     paragraph /     paragraph: del strong strong em link /     heading 2: em link(strong) link code / list ordered /   item /     list bullet /       item [ ] /         paragraph: html /         code_block /     list bullet /       item [ ] /         paragraph /     thematic_break"
+			},
+			{
+				"id": 704,
+				"ours": "code_block / block_quote /   paragraph: code code /   list ordered /     item /       paragraph: link em(strong) em / list ordered /   item /     paragraph: code / block_quote /   paragraph: em link link link link link code / code_block / paragraph: em(autolink) link"
+			},
+			{
+				"id": 721,
+				"ours": "paragraph: link link link link code link(strong) strong link autolink link html link del html em"
+			},
+			{
+				"id": 688,
+				"ours": "list bullet /   item [x] /     paragraph: img /   item [x] /     paragraph /     code_block / list bullet /   item / code_block / paragraph: strong code img em em(em) em(em) em(em(em)) / code_block / list ordered /   item /     list ordered /       item /         paragraph"
+			},
+			{
+				"id": 483,
+				"ours": "heading 6 / list bullet /   item [x] /     paragraph: link html html /     code_block /   item [x] /     paragraph: em(strong) img / list bullet /   item [x] /     paragraph: link link code link / list ordered /   item /     paragraph: img link / heading 1: code em"
+			},
+			{
+				"id": 635,
+				"ours": "heading 6: code autolink / paragraph: code link / list bullet /   item /     list ordered /       item /         paragraph /         block_quote /           paragraph: em(em(em)) link(strong) /           heading 2 /     paragraph: em(autolink em(strong)) em(autolink) /     block_quote /       block_quote /         paragraph: img html code link strong"
+			},
+			{
+				"id": 683,
+				"ours": "block_quote /   paragraph: strong(strong) em(em(em)) del em(autolink) autolink autolink code /   block_quote /     heading 3: code del /   block_quote /   thematic_break /   list bullet /     item /     item /       list ordered /         item /           block_quote /             paragraph /       block_quote /         heading 1: code autolink code code del /       heading 1 /   list ordered /     item /       list ordered /         item /       list ordered /         item /           thematic_break /       table /         row: _ | _ /         row: _ | _ /         row: _ | _ /   list bullet /     item /       block_quote /   block_quote /     paragraph"
+			},
+			{
+				"id": 450,
+				"ours": "list ordered /   item /     list bullet /       item /         paragraph: img /         heading 1 /       item /         block_quote /           thematic_break /     block_quote /       thematic_break /     list bullet /       item /         paragraph /     list bullet /       item /         paragraph /         block_quote /           list bullet /             item /               paragraph: del /               paragraph: img /             item /               heading 2 /               code_block /             item /               paragraph /   item /     thematic_break / paragraph: code em code link link strong code code strong del code img html"
+			},
+			{
+				"id": 729,
+				"ours": "list bullet /   item [x] /     paragraph /   item [x] /     paragraph: img em em code /   item [x] /     paragraph / code_block"
+			},
+			{
+				"id": 580,
+				"ours": "paragraph: code em(autolink) strong / block_quote /   paragraph: strong / paragraph: autolink / list bullet /   item /     block_quote /       list ordered /         item /           paragraph: link strong /         item /           paragraph: code /         item /           paragraph: img link /   item /     list bullet /       item [x] /         paragraph: link code del del"
+			},
+			{
+				"id": 766,
+				"ours": "list ordered /   item /     paragraph: del /   item /     list ordered /       item /         list ordered /           item /             paragraph /     code_block /     list ordered /       item /         paragraph: del autolink strong strong link(strong) /         code_block /     list ordered /       item /     paragraph / list ordered /   item /     list ordered /       item /         thematic_break /     list ordered /       item /         paragraph: link strong(strong) link del(del) code /     list ordered /       item /         list bullet /           item [ ] /             paragraph: code em em(em) link(strong) /             code_block /     list bullet /       item [ ] /         paragraph: strong code / list ordered /   item /     paragraph"
+			},
+			{
+				"id": 608,
+				"ours": "list bullet /   item [x] /     paragraph: del del(del) / paragraph / list bullet /   item [x] /     paragraph /     code_block / list bullet /   item [x] /     paragraph"
+			},
+			{
+				"id": 758,
+				"ours": "paragraph: em(em) code link code em(em(em) del html strong strong del img em(em(em))) autolink html img em(autolink) em(em) strong(strong) link link(strong) link code strong"
+			},
+			{
+				"id": 421,
+				"ours": "paragraph: html em / code_block / list ordered /   item /     thematic_break /     heading 2: html code strong / list ordered /   item /     thematic_break / block_quote /   paragraph /   list bullet /     item /       paragraph"
+			},
+			{
+				"id": 585,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: em link link code / list bullet /   item [x] /     paragraph / block_quote /   list bullet /     item [x] /       paragraph / code_block / block_quote / code_block / block_quote /   code_block / block_quote /   list bullet /     item [ ] /       paragraph /   list ordered /     item /       code_block /       list bullet /         item /           paragraph: code link /           paragraph /         item /           list bullet /             item [ ] /               paragraph: code link /           list bullet /             item [ ] /               paragraph: em(del) strong em(em) link em(autolink) /           list bullet /             item [ ] /               paragraph: img /               code_block /     item /       block_quote /         table /           row: _ | _ | _ /           row: strong | _ | _ /     item /   block_quote /     thematic_break /     code_block /     paragraph: code / code_block / code_block / code_block"
+			},
+			{
+				"id": 40,
+				"ours": "paragraph: link em(autolink) code code link del strong code del em html html em(autolink) link code / code_block / list ordered /   item /     list ordered /       item /         paragraph: link code code del strong em(autolink) /       item /         paragraph: em(code link del em(autolink em) html) link em(autolink) /       item /         list ordered /           item /         paragraph: em /     code_block"
+			}
+		]
+	},
+	{
+		"cause": "task marker",
+		"documents": [
+			{
+				"id": 122,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph"
+			},
+			{
+				"id": 380,
+				"ours": "list bullet /   item [x] /     paragraph /     heading 2: code autolink"
+			},
+			{
+				"id": 223,
+				"ours": "list bullet /   item [ ] /     paragraph /     code_block /     paragraph: strong"
+			},
+			{
+				"id": 554,
+				"ours": "heading 2: img / list bullet /   item [ ] /     paragraph: link / paragraph: link / list bullet /   item [ ] /     paragraph"
+			},
+			{
+				"id": 484,
+				"ours": "paragraph: strong / list bullet /   item /     block_quote /       paragraph / block_quote /   paragraph: img / list bullet /   item [x] /     paragraph / list bullet /   item [x] /     paragraph / list bullet /   item [x] /     paragraph /   item [x] /     paragraph /     code_block"
+			},
+			{
+				"id": 589,
+				"ours": "thematic_break / paragraph / list bullet /   item [x] /     paragraph /     code_block /     paragraph: code code link html"
+			},
+			{
+				"id": 479,
+				"ours": "list bullet /   item [x] /     heading 1 /     paragraph /   item [x] /     paragraph: em(autolink) em(em(autolink) link) /   item [x] /     heading 2: link code"
+			},
+			{
+				"id": 458,
+				"ours": "list bullet /   item [x] /     paragraph: em(strong) em em(em(em)) code code em(strong) em /   item [x] /     paragraph: html em(strong) em(autolink) code /   item [x] /     paragraph /     code_block / heading 1"
+			},
+			{
+				"id": 26,
+				"ours": "list bullet /   item [x] /     paragraph: code /   item [x] /     paragraph: strong link strong(strong) code code link / list bullet /   item [x] /     paragraph: html /     code_block /     block_quote"
+			},
+			{
+				"id": 195,
+				"ours": "table /   row: _ | _ /   row: _ | strong /   row: strong | _ /   row: _ | _ / code_block / list bullet /   item [ ] /     paragraph: code del autolink em /   item [ ] /     paragraph /     code_block /   item [ ] /     paragraph"
+			},
+			{
+				"id": 646,
+				"ours": "block_quote /   list bullet /     item [ ] /       paragraph: link /       code_block /   list bullet /     item [ ] /       paragraph /       heading 1 /   paragraph /   paragraph /   code_block"
+			},
+			{
+				"id": 690,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: em(autolink code em(strong)) link em(autolink) link"
+			},
+			{
+				"id": 156,
+				"ours": "list bullet /   item [ ] /     paragraph: html /     code_block"
+			},
+			{
+				"id": 435,
+				"ours": "list bullet /   item [x] /     paragraph: strong strong / code_block / list bullet /   item [x] /     paragraph: code /     code_block /   item [x] /     paragraph: html /     code_block / heading 1: em(autolink) strong"
+			},
+			{
+				"id": 55,
+				"ours": "paragraph / paragraph: link(strong) link / list bullet /   item [ ] /     paragraph: del em(strong) em del em(strong) autolink /     code_block /   item [ ] /     paragraph: html /     code_block"
+			},
+			{
+				"id": 297,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item [x] /           paragraph / list bullet /   item [x] /     paragraph /     block_quote /       code_block /       list bullet /         item [x] /           paragraph /     code_block /     block_quote /       code_block / list ordered /   item /     paragraph: strong link / list ordered /   item /     list ordered /       item /         paragraph / heading 1: img / list ordered /   item /     thematic_break /     code_block / list ordered /   item /     heading 2 / list ordered /   item /     paragraph / table /   row: link /   row: _ /   row: link / code_block"
+			},
+			{
+				"id": 111,
+				"ours": "block_quote /   list bullet /     item [ ] /       paragraph: link /       code_block / code_block / block_quote /   code_block /   list bullet /     item [ ] /       paragraph: del /     item [ ] /       paragraph / code_block / block_quote / paragraph / block_quote /   paragraph: strong code / list ordered /   item /     paragraph"
+			},
+			{
+				"id": 460,
+				"ours": "paragraph: link em(em(em) em(strong)) em em em code / thematic_break / paragraph: strong / list bullet /   item [x] /     paragraph /     code_block / list ordered /   item /     paragraph: code code link code /     code_block /     code_block / heading 1 / code_block / list bullet /   item [x] /     paragraph /   item /     list bullet /       item /         paragraph"
+			},
+			{
+				"id": 30,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: link / code_block / block_quote / list bullet /   item [x] /     paragraph: link / block_quote / list bullet /   item / block_quote / code_block / heading 2: link link em(em) em(em) / code_block / paragraph / block_quote / list bullet /   item [x] /     paragraph: link / block_quote / code_block / block_quote"
+			},
+			{
+				"id": 390,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: em(autolink strong) em(strong) code link strong link link strong em(autolink) em strong html link img code code"
+			},
+			{
+				"id": 416,
+				"ours": "list bullet /   item [x] /     paragraph /   item [x] /     paragraph: link link link / paragraph: link html img img / list ordered /   item /     paragraph: html html html em / paragraph"
+			},
+			{
+				"id": 499,
+				"ours": "block_quote /   block_quote /     paragraph: autolink /   block_quote /     heading 3 / list bullet /   item [x] /     paragraph: code /     block_quote /       code_block /     code_block /     block_quote /       code_block /     code_block /     block_quote /       code_block /       list bullet /         item [x] /           paragraph /     code_block /     block_quote /       code_block / heading 6"
+			},
+			{
+				"id": 359,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph: strong strong strong /       code_block /   list bullet /     item [x] /       paragraph: em(autolink) link strong html /       code_block /   list bullet /     item [x] /       paragraph /       code_block / block_quote /   paragraph / list ordered /   item /     list bullet /       item [x] /         paragraph: html / block_quote /   code_block"
+			},
+			{
+				"id": 17,
+				"ours": "block_quote /   list bullet /     item /       heading 1 /       paragraph: img /     item /       block_quote /         paragraph: html html code /         block_quote /       paragraph: em /       block_quote /         paragraph /   list ordered /     item /   list ordered /     item /   code_block /   list ordered /     item /   code_block /   list ordered /     item /       paragraph: del html /   block_quote /     list bullet /       item [x] /         paragraph /         code_block /         heading 1 /     list bullet /       item [x] /         paragraph: html /         thematic_break /     list bullet /       item [x] /         paragraph /         code_block /     code_block"
+			},
+			{
+				"id": 52,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph /       item [x] /         paragraph: code /       item [x] /         paragraph /     paragraph /   item /     list bullet /       item [ ] /         paragraph / paragraph / code_block / list bullet /   item /     paragraph: link / list bullet /   item /     list bullet /       item /         list bullet /           item /             paragraph /           item /           item /             heading 2: del em(autolink) /         paragraph: em /     list bullet /       item /         paragraph: img strong em(strong) link html /       item /         paragraph: link /     paragraph /     heading 1 /   item /     thematic_break"
+			},
+			{
+				"id": 194,
+				"ours": "list bullet /   item [x] /     paragraph: em(em) /   item [x] /     paragraph / list bullet /   item [x] /     paragraph /     code_block / paragraph / block_quote /   list bullet /     item [x] /       paragraph / code_block / block_quote /   code_block / code_block / block_quote /   code_block /   paragraph: link /   code_block /   paragraph / code_block / block_quote /   code_block / paragraph / block_quote /   code_block /   paragraph: link link link / list ordered /   item /     paragraph / block_quote /   code_block / list ordered /   item /     block_quote /       paragraph: strong / block_quote /   code_block / list bullet /   item [x] /     paragraph: code / block_quote /   code_block / list bullet /   item [x] /     paragraph / block_quote /   block_quote /     code_block / code_block / block_quote /   code_block / code_block"
+			},
+			{
+				"id": 419,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph / list bullet /   item [x] /     paragraph /     block_quote /       code_block /       paragraph: link strong html /       paragraph /       paragraph /       list ordered /         item /           paragraph: html html /     paragraph / list ordered /   item /     paragraph / block_quote /   code_block /   paragraph: html html /   paragraph / list bullet /   item [x] /     paragraph: link(strong) link strong link del del / list bullet /   item [x] /     paragraph: strong link /     table /       row: _ | _ /     code_block /     paragraph /     code_block /     list bullet /       item /         paragraph /     list ordered /       item /         paragraph: html html del del /   item /     code_block / paragraph: code / list bullet /   item [x] /     paragraph: html /   item [x] /     paragraph: html / block_quote /   paragraph"
+			}
+		]
+	},
+	{
+		"cause": "content column under a wide gap",
+		"documents": [
+			{
+				"id": 422,
+				"ours": "paragraph / list ordered /   item / code_block"
+			},
+			{
+				"id": 516,
+				"ours": "paragraph / list bullet /   item / code_block"
+			},
+			{
+				"id": 716,
+				"ours": "list ordered /   item / code_block / list ordered /   item /     block_quote /       paragraph: autolink"
+			},
+			{
+				"id": 413,
+				"ours": "list ordered /   item / paragraph: em / heading 2 / paragraph"
+			},
+			{
+				"id": 622,
+				"ours": "list ordered /   item /   item"
+			},
+			{
+				"id": 264,
+				"ours": "paragraph: del em(strong) code / heading 1 / list ordered /   item /   item / code_block / list ordered /   item / code_block / paragraph: em em"
+			},
+			{
+				"id": 332,
+				"ours": "list bullet /   item /   item /     paragraph: html code autolink / list bullet /   item /     paragraph: code strong link /     heading 1: em(autolink)"
+			},
+			{
+				"id": 230,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 562,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph /     item / list bullet /   item / block_quote /   code_block / paragraph / block_quote /   paragraph: em / list bullet /   item /     paragraph / block_quote / list ordered /   item /     list ordered /       item /     code_block / list ordered /   item /     list ordered /       item /         paragraph: img img img del"
+			},
+			{
+				"id": 288,
+				"ours": "paragraph: html link / list ordered /   item /     paragraph: strong link /   item /     paragraph: link em(em(em)) del /   item / code_block"
+			},
+			{
+				"id": 698,
+				"ours": "list ordered /   item / block_quote /   code_block /   thematic_break /   heading 2: code em(strong) link /   paragraph / list ordered /   item /     paragraph: link em em(em) link / heading 2 / heading 2: link img / heading 3"
+			},
+			{
+				"id": 786,
+				"ours": "table /   row: _ | link | strong /   row: _ | _ | _ /   row: _ | _ | _ /   row: _ | _ | link /   row: _ | _ | _ /   row: _ | _ | _ /   row: link | _ | _ / block_quote /   list bullet /     item /   code_block /   list bullet /     item /       code_block /   code_block"
+			},
+			{
+				"id": 209,
+				"ours": "code_block / list bullet /   item / code_block / list bullet /   item /     paragraph: link del code del(del) em(strong) em code / paragraph"
+			},
+			{
+				"id": 216,
+				"ours": "list bullet /   item / block_quote /   heading 2 /   paragraph: strong link code /   code_block / list bullet /   item /     block_quote /       list bullet /         item /           code_block /       code_block"
+			},
+			{
+				"id": 365,
+				"ours": "list bullet /   item / paragraph / list ordered /   item /     block_quote /       paragraph / code_block / list ordered /   item /     paragraph /     heading 1 /     block_quote /       paragraph /     code_block"
+			},
+			{
+				"id": 640,
+				"ours": "list ordered /   item / list bullet /   item /     paragraph /     heading 2 / list ordered /   item / block_quote /   paragraph / list ordered /   item /     paragraph: strong strong strong / heading 1: strong del html / block_quote /   code_block /   paragraph: strong /   block_quote /     thematic_break /     paragraph: link /   heading 2: em code del link / paragraph: code strong link code code"
+			},
+			{
+				"id": 611,
+				"ours": "block_quote /   block_quote /     thematic_break /     paragraph: code code link code /   list bullet /     item /       list bullet /         item /           block_quote /             paragraph: img /   block_quote /     heading 2 /   list bullet /     item /     item /       list ordered /         item /   list ordered /     item /       heading 1 /       paragraph: em(strong) em code del /   list bullet /     item /   list bullet /     item /       paragraph / block_quote /   paragraph: link img em(strong) em link /   block_quote /     paragraph /   paragraph /   block_quote /     paragraph /   code_block /   block_quote /     code_block / paragraph / code_block"
+			},
+			{
+				"id": 373,
+				"ours": "list ordered /   item /     list ordered /       item /     code_block /     list ordered /       item /         code_block /     list ordered /       item /       item /         thematic_break /         paragraph: code / paragraph: link"
+			},
+			{
+				"id": 497,
+				"ours": "list ordered /   item"
+			},
+			{
+				"id": 32,
+				"ours": "paragraph / block_quote /   list bullet /     item /       paragraph /   thematic_break /   list bullet /     item /   block_quote /     paragraph /   list bullet /     item [x] /       paragraph: em(autolink) /       block_quote /         code_block /         list bullet /           item [x] /             paragraph: html /       code_block /       block_quote /         code_block /         list bullet /           item [x] /             paragraph: html /       code_block /       block_quote /       code_block /       block_quote /         paragraph: strong /   list bullet /     item /       paragraph: html /   block_quote /     paragraph /   code_block /   block_quote /     paragraph"
+			},
+			{
+				"id": 141,
+				"ours": "list ordered /   item /     list ordered /       item"
+			},
+			{
+				"id": 109,
+				"ours": "list bullet /   item /     list ordered /       item"
+			},
+			{
+				"id": 587,
+				"ours": "list bullet /   item"
+			},
+			{
+				"id": 741,
+				"ours": "block_quote /   paragraph /   list ordered /     item /   code_block /   paragraph /   list ordered /     item /       heading 6 /     item /       heading 2: link /       paragraph: strong /       paragraph /     item /   code_block /   list ordered /     item /       list ordered /         item /           block_quote /             code_block /       block_quote /       code_block /       block_quote /   code_block /   list ordered /     item /       list bullet /         item [x] /           paragraph /   code_block /   paragraph /   code_block /   block_quote /     paragraph: strong /   code_block /   heading 1 /   code_block /   code_block /   paragraph: html autolink del(del) strong em(em(em)) link /   heading 1 /   paragraph: link strong strong"
+			},
+			{
+				"id": 647,
+				"ours": "list bullet /   item /     list bullet /       item /         list ordered /           item"
+			},
+			{
+				"id": 45,
+				"ours": "list bullet /   item /     list ordered /       item /         list ordered /           item /             paragraph: link link code link em(em) /     paragraph: code code /   item /     list ordered /       item /     block_quote /       paragraph / paragraph / block_quote /   heading 1 / list bullet /   item /     paragraph /   item /     heading 1: strong em(em(em)) em(strong) link / block_quote /   list ordered /     item /       paragraph /   list ordered /     item /       paragraph: img link link code em(strong) /   paragraph: em /   list ordered /     item /   list ordered /     item /       list ordered /         item /           thematic_break /       list bullet /         item /           paragraph: code link link /           code_block /       list ordered /         item /           list ordered /             item /           paragraph /           paragraph: img /       list ordered /         item /           paragraph: link /           paragraph: code link link em(autolink) autolink strong link em(autolink) /       list ordered /         item /           paragraph: em(strong) /           thematic_break /       code_block /       list bullet /         item /           paragraph /       block_quote /         paragraph /       code_block /     item /       block_quote /         block_quote /           heading 2 /     item /       list ordered /         item /           heading 2: strong em(em) code /       list ordered /         item /           heading 2 /   paragraph: link"
+			}
+		]
+	},
+	{
+		"cause": "block tag inline (outline reader limit)",
+		"documents": [
+			{
+				"id": 634,
+				"ours": "block_quote /   paragraph: link html"
+			},
+			{
+				"id": 11,
+				"ours": "list bullet /   item [x] /     paragraph: html / list bullet /   item [x] /     paragraph: html link /   item [x] /     paragraph"
+			},
+			{
+				"id": 440,
+				"ours": "paragraph: code del link em(em) link html"
+			},
+			{
+				"id": 79,
+				"ours": "list ordered /   item /   item /     thematic_break / paragraph: code html / block_quote /   list ordered /     item /       paragraph: link code /       block_quote /         paragraph: strong / list ordered /   item /     paragraph / code_block / paragraph"
+			},
+			{
+				"id": 492,
+				"ours": "block_quote /   paragraph /   list ordered /     item /       list bullet /         item [ ] /           paragraph: html /       list bullet /         item [ ] /           paragraph: html /           code_block /       block_quote / paragraph / block_quote /   block_quote /     code_block /   list bullet /     item /       paragraph /       block_quote /         list bullet /           item /             paragraph"
+			},
+			{
+				"id": 603,
+				"ours": "paragraph: img html strong autolink code em(strong) em strong code"
+			},
+			{
+				"id": 247,
+				"ours": "block_quote /   list bullet /     item /     item /   paragraph: del /   heading 2 / paragraph: link code / list bullet /   item [x] /     paragraph: html em / list ordered /   item /     paragraph: img"
+			},
+			{
+				"id": 737,
+				"ours": "paragraph: code html code code link code code strong link"
+			},
+			{
+				"id": 66,
+				"ours": "list bullet /   item [x] /     paragraph: html link html /   item [x] /     paragraph: code strong / list ordered /   item /     paragraph: html"
+			},
+			{
+				"id": 463,
+				"ours": "list bullet /   item [x] /     paragraph: link strong link strong code code strong strong html html link link link"
+			},
+			{
+				"id": 56,
+				"ours": "paragraph / list ordered /   item / code_block / block_quote /   code_block /   list bullet /     item [x] /       paragraph: html / code_block / block_quote / list bullet /   item [x] /     paragraph /     block_quote /     code_block /   item [x] /     paragraph /     block_quote / paragraph / block_quote /   paragraph / list ordered /   item /     table /       row: _ | _ /       row: _ | _ / block_quote /   list ordered /     item /       heading 1 /   paragraph /   list ordered /     item /       paragraph: code code strong link /   paragraph / heading 1: del del(del) em(strong) link em(em)"
+			},
+			{
+				"id": 464,
+				"ours": "block_quote /   list bullet /     item /       list bullet /         item [x] /           paragraph: html / code_block / block_quote /   code_block / code_block / block_quote /   code_block / code_block / block_quote /   code_block /   list bullet /     item /       list bullet /         item [ ] /           paragraph / code_block / block_quote /   code_block /   list bullet /     item /       paragraph: strong /       block_quote /         code_block / heading 1 / block_quote /   block_quote /     list bullet /       item /         paragraph /   code_block / paragraph / block_quote /   block_quote /     paragraph / paragraph: code / block_quote /   paragraph: link"
+			},
+			{
+				"id": 645,
+				"ours": "thematic_break / list ordered /   item /     paragraph: code link link link /     heading 6 /   item /     list ordered /       item /         thematic_break /         list bullet /           item [x] /             paragraph: img code link strong code /           item [x] /             paragraph: html /         code_block /         list bullet /           item /             paragraph: code link /         list bullet /           item [x] /             paragraph: code / list ordered /   item /     heading 2"
+			},
+			{
+				"id": 740,
+				"ours": "list bullet /   item [x] /     paragraph: html img link del / block_quote /   list ordered /     item /       paragraph: link html em(strong) del em autolink / list ordered /   item /     list bullet /       item [ ] /         paragraph: del del / block_quote / list bullet /   item /     paragraph: em(strong) del img / block_quote / code_block / block_quote / heading 2 / list ordered /   item /     list bullet /       item [ ] /         paragraph: strong code / block_quote / list bullet /   item [ ] /     paragraph / block_quote / list bullet /   item [ ] /     paragraph / block_quote / list ordered /   item /     paragraph /   item /     list bullet /       item /         heading 1 / paragraph: del(del)"
+			},
+			{
+				"id": 10,
+				"ours": "list bullet /   item /     list bullet /       item /         list bullet /           item [x] /             paragraph / paragraph: html em(em(em)) em(strong) em(strong) em html html / code_block / paragraph / list bullet /   item /     code_block / paragraph / list bullet /   item /     list ordered /       item /         paragraph: link strong em(strong) /     paragraph: html /     code_block /     code_block / paragraph: html / code_block"
+			},
+			{
+				"id": 370,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph / code_block / block_quote / code_block / block_quote / list bullet /   item [x] /     paragraph / block_quote / code_block / block_quote / code_block / block_quote / list bullet /   item [x] /     paragraph: link strong html / block_quote / list ordered /   item /     paragraph: del / block_quote / list bullet /   item /     code_block / paragraph / block_quote / list bullet /   item /     paragraph /   item [ ] /     paragraph: html /     list bullet /       item /         paragraph /     thematic_break /   item [ ] /     paragraph /   item [ ] /     paragraph: html autolink link em img code em(strong) del"
+			},
+			{
+				"id": 467,
+				"ours": "list ordered /   item /     heading 1 /     heading 2 / list bullet /   item [x] /     paragraph /   item /     paragraph / paragraph / list bullet /   item [ ] /     paragraph /     code_block /   item [ ] /     paragraph: code html / list bullet /   item [ ] /     paragraph: code /     code_block / list bullet /   item [x] /     paragraph: img img / block_quote /   thematic_break / list bullet /   item [x] /     paragraph: img"
+			},
+			{
+				"id": 342,
+				"ours": "list bullet /   item [x] /     paragraph /   item [x] /     paragraph: html /     block_quote /       paragraph: em / list ordered /   item /     heading 2 / list ordered /   item /     list bullet /       item [x] /         paragraph: link html /         code_block /         paragraph: html /       item [x] /         paragraph: img link img autolink em link(strong) /     list bullet /       item [x] /         paragraph: em(em del strong) autolink del strong /     list ordered /       item /         paragraph /         paragraph: img html del(del) strong(strong) del em autolink / list ordered /   item /     list ordered /       item /         paragraph: strong /       item /         code_block /     paragraph / list ordered /   item /     heading 1: link / code_block"
+			},
+			{
+				"id": 243,
+				"ours": "block_quote /   block_quote /     list bullet /       item /         paragraph /       item /         paragraph: html em(autolink) strong code link strong /         table /           row: link | link | strong /           row: _ | _ | _ / list bullet /   item /     table /       row: link /       row: _ /       row: _ /       row: _ /       row: _ /       row: _ /       row: link strong em(strong) /   item /     block_quote /       paragraph: code link strong code / block_quote /   paragraph: code / list bullet /   item /     paragraph: link em em em em(strong) em link em del / list bullet /   item /     list ordered /       item /         paragraph: code code link /         code_block / list ordered /   item /     paragraph: code / thematic_break / code_block / list bullet /   item /     paragraph /   item /     paragraph / list bullet /   item [x] /     paragraph: html /     code_block / list bullet /   item [x] /     paragraph /   item [x] /     paragraph /     code_block"
+			},
+			{
+				"id": 418,
+				"ours": "list ordered /   item /     list bullet /       item /         list bullet /           item [ ] /             paragraph: html /             code_block /     list bullet /       item [ ] /         paragraph /       item [ ] /         paragraph: del del / code_block / list ordered /   item /     paragraph: del img /     list bullet /       item [x] /         paragraph / code_block / list ordered /   item /     paragraph: link link"
+			},
+			{
+				"id": 385,
+				"ours": "list bullet /   item [ ] /     paragraph: html /   item [ ] /     paragraph: html link html html /     code_block / block_quote /   code_block / paragraph"
+			},
+			{
+				"id": 657,
+				"ours": "list ordered /   item /   item / list bullet /   item [ ] /     paragraph: html /     code_block /   item [ ] /     paragraph /     code_block / list bullet /   item [ ] /     paragraph /     code_block"
+			},
+			{
+				"id": 651,
+				"ours": "block_quote /   heading 2: code link em strong del em html img link code code code code code code strong"
+			}
+		]
+	},
+	{
+		"cause": "comment-like HTML in a container (outline reader limit)",
+		"documents": [
+			{
+				"id": 313,
+				"ours": "block_quote / paragraph / code_block"
+			},
+			{
+				"id": 206,
+				"ours": "block_quote /   heading 3 /   list bullet /     item /       heading 3 /   paragraph /   block_quote /     list bullet /       item /         paragraph"
+			},
+			{
+				"id": 302,
+				"ours": "list ordered /   item /     paragraph: img / list bullet /   item /     list bullet /       item /         paragraph: del / paragraph / list ordered /   item /     table /       row: strong /       row: _ /       row: _ /     heading 3 / list bullet /   item /   item /     paragraph"
+			},
+			{
+				"id": 96,
+				"ours": "block_quote /   block_quote /     paragraph: link / paragraph / block_quote /   paragraph: code link link link strong strong / list bullet /   item [ ] /     paragraph: html / thematic_break"
+			},
+			{
+				"id": 144,
+				"ours": "paragraph / code_block / list ordered /   item /     paragraph: del html /   item /     paragraph: code /     list bullet /       item /         list bullet /           item /             paragraph /         heading 1 /         list bullet /           item /     paragraph /     code_block /     list bullet /       item /         table /           row: _ /           row: _"
+			},
+			{
+				"id": 731,
+				"ours": "block_quote /   list bullet /     item [ ] /       paragraph: html /     item [ ] /       paragraph /   paragraph: del img /   list bullet /     item /   paragraph /   list bullet /     item /       list ordered /         item /           paragraph: strong link /   paragraph: link /   list ordered /     item /       table /         row: strong /         row: _ /         row: _ /   list bullet /     item /       block_quote /         heading 2 /     item /       code_block /   code_block / paragraph: link img / paragraph: html"
+			},
+			{
+				"id": 310,
+				"ours": "list ordered /   item /     block_quote /     paragraph /     list bullet /       item [x] /         paragraph: link / list ordered /   item /     list ordered /       item /         block_quote /           paragraph /     block_quote /       paragraph: img img em(em(em)) strong code em strong code em(em) /     thematic_break /     list ordered /       item /         block_quote /           code_block /     block_quote /     code_block /     thematic_break /     paragraph: strong code /     list ordered /       item /         thematic_break / list ordered /   item /     paragraph: img /     heading 3: link / thematic_break"
+			},
+			{
+				"id": 159,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph: img /   item /     list bullet /       item /         paragraph: link / paragraph: code code link / code_block / paragraph: em / code_block / list ordered /   item / paragraph: strong / code_block / list ordered /   item /     heading 2: del /     list ordered /       item /         code_block /     heading 1 /     code_block /     list bullet /       item [x] /         paragraph /         list bullet /           item /             paragraph /             code_block /         paragraph /       item [x] /         paragraph: autolink / list bullet /   item [x] /     paragraph / list ordered /   item /     table /       row: link | _ /       row: _ | _ /       row: _ | _ /       row: _ | _"
+			},
+			{
+				"id": 794,
+				"ours": "paragraph: link / block_quote /   block_quote /     paragraph: html /     code_block /   list ordered /     item /       paragraph: code code /   list bullet /     item /       table /         row: _ /         row: _ /   list ordered /     item /       block_quote /         code_block /   code_block /   block_quote /   code_block /   paragraph /   list ordered /     item /       block_quote /         heading 1 /       code_block /       paragraph /   list bullet /     item /   paragraph: img link /   list bullet /     item /       heading 1 / list bullet /   item [ ] /     paragraph /     heading 1 /     paragraph / list bullet /   item [ ] /     paragraph: link link em(autolink) em"
+			},
+			{
+				"id": 234,
+				"ours": "list bullet /   item /     paragraph / thematic_break / list bullet /   item /     paragraph / paragraph: img em(autolink) em(autolink) link / list ordered /   item /     thematic_break / list ordered /   item /     heading 1 / list bullet /   item [x] /     paragraph /     code_block /   item /     heading 2: em(em(em)) em(autolink) /     table /       row: _ | _ | _ /     code_block / list bullet /   item [x] /     paragraph: link del em(em) img /     code_block / list bullet /   item /     paragraph /     list bullet /       item /         paragraph"
+			},
+			{
+				"id": 95,
+				"ours": "list ordered /   item /     list ordered /       item /         heading 1 /         list bullet /           item /             code_block /             paragraph /           item /           item /             thematic_break /     code_block /   item /     paragraph: link em del link del link /     paragraph: autolink /     list ordered /       item /         thematic_break /     code_block /     list ordered /       item /         heading 1: del(em(strong) strong(strong) code) link del /     list ordered /       item /         list ordered /           item /             paragraph: code /         code_block / list ordered /   item /     paragraph: img /     paragraph: strong link link"
+			},
+			{
+				"id": 570,
+				"ours": "block_quote /   list bullet /     item /       paragraph: code link strong code /   block_quote /     code_block /     paragraph: strong /   paragraph /   list bullet /     item /       paragraph /       heading 1 /       paragraph: del em(autolink) em(strong) html /   heading 1 /   list bullet /     item /       paragraph / list bullet /   item /     block_quote /       block_quote /         paragraph /       paragraph: em /     code_block /   item /     block_quote /       list ordered /         item /           paragraph /           code_block /       code_block / paragraph"
+			},
+			{
+				"id": 804,
+				"ours": "heading 2 / block_quote /   heading 2: link link /   list bullet /     item /       heading 1: code /   paragraph: link /   list bullet /     item /       paragraph: link /   list bullet /     item [x] /       paragraph /   thematic_break /   code_block /   paragraph /   thematic_break /   list bullet /     item [x] /       paragraph /   thematic_break /   list bullet /     item [x] /       paragraph: del em(autolink) /   list bullet /     item /       list bullet /         item /           paragraph: link link /           paragraph /   list bullet /     item /       paragraph /     item /       heading 2 /     item /       paragraph /       heading 1 /   list bullet /     item /   code_block /   list bullet /     item /       paragraph: strong link code em(em) / list bullet /   item /     table /       row: _ | _ /       row: _ | _"
+			},
+			{
+				"id": 320,
+				"ours": "block_quote /   block_quote /   paragraph /   block_quote /   heading 1 /   list ordered /     item /       list bullet /         item /           paragraph /       block_quote /         thematic_break /         list bullet /           item [x] /             paragraph /       heading 1 /       heading 1 /       block_quote /         code_block /       heading 6 /       list bullet /         item [x] /           paragraph /       block_quote /       paragraph: img link /       block_quote /         paragraph /   paragraph: link / list ordered /   item /     paragraph: em /     code_block /     list ordered /       item /         block_quote /           code_block / list ordered /   item /     paragraph: code link"
+			},
+			{
+				"id": 262,
+				"ours": "list ordered /   item /     paragraph /     block_quote /       paragraph: em(strong) del / list ordered /   item /     paragraph: link strong strong strong link link / list ordered /   item /     thematic_break / block_quote /   list bullet /     item /       list bullet /         item [ ] /           paragraph: del em em(strong) link strong strong /           code_block /         item [ ] /           paragraph /           code_block /       list bullet /         item [ ] /           paragraph /           code_block /       paragraph: link /     item /       block_quote /         table /           row: _ | _ | strong /           row: _ | _ | strong /           row: _ | _ | _ /         thematic_break /       paragraph: html /     item /       paragraph /       code_block /       code_block / list bullet /   item /     block_quote /       paragraph /       paragraph / list bullet /   item /     code_block / code_block"
+			},
+			{
+				"id": 306,
+				"ours": "block_quote /   paragraph: em /   list ordered /     item /       heading 2 /       heading 1: del /   list ordered /     item /       list ordered /         item /           list bullet /             item /               paragraph: em(strong) em(autolink) /       code_block /   list ordered /     item /       heading 2: link /       paragraph: strong code code strong code /       list bullet /         item [x] /           paragraph: link del link /       list bullet /         item [x] /           paragraph: del html del /         item [x] /           paragraph /           code_block /   list ordered /     item /       block_quote /         paragraph: em link strong /         list bullet /           item /             paragraph: strong /       code_block /     item /       table /         row: _ /         row: _ /         row: _ /         row: _ / block_quote /   block_quote /     paragraph: link /   thematic_break /   paragraph: code strong strong"
+			},
+			{
+				"id": 722,
+				"ours": "list bullet /   item [x] /     paragraph / block_quote /   list bullet /     item [ ] /       paragraph: strong code /     item [ ] /       paragraph /       code_block /     item [ ] /       paragraph: link /   paragraph: img em autolink link link code del / list bullet /   item [x] /     paragraph: em(strong) link link em link link strong / list bullet /   item [x] /     paragraph"
+			},
+			{
+				"id": 299,
+				"ours": "block_quote /   paragraph: html /   list ordered /     item /       list bullet /         item /           thematic_break /           paragraph: html /   list ordered /     item /       list ordered /         item /           heading 2 /         item /           paragraph: strong link strong(strong) em(em) em /       code_block /       paragraph: code /       list bullet /         item [ ] /           paragraph /           code_block /       list bullet /         item [ ] /           paragraph: link /         item [ ] /           paragraph /           code_block /   list ordered /     item /   paragraph: link / list bullet /   item /     list ordered /       item /         heading 3 /     list ordered /       item /         thematic_break /         list bullet /           item /             paragraph: img del link /           item /             heading 1 /   item /     list ordered /       item /         paragraph /         list ordered /           item /             heading 2: em(em(em)) del em(autolink autolink) link strong /         list ordered /           item /             paragraph: html / block_quote /   block_quote /     thematic_break /     paragraph /     paragraph: strong"
+			}
+		]
+	},
+	{
+		"cause": "emphasis pairing",
+		"documents": [
+			{
+				"id": 578,
+				"ours": "block_quote /   block_quote /     heading 1: code strong(strong) link /   paragraph: del"
+			},
+			{
+				"id": 763,
+				"ours": "heading 2: link em(em) em(em) del em img"
+			},
+			{
+				"id": 126,
+				"ours": "block_quote /   paragraph: strong strong(strong) em(em(em)) em code"
+			},
+			{
+				"id": 115,
+				"ours": "paragraph: em(strong) link(strong) code link del(del) em / paragraph"
+			},
+			{
+				"id": 179,
+				"ours": "paragraph: link link strong(strong) em(autolink)"
+			},
+			{
+				"id": 425,
+				"ours": "paragraph: del code link(strong) strong strong(strong) code link link em(strong)"
+			},
+			{
+				"id": 676,
+				"ours": "paragraph: strong em / list ordered /   item /     paragraph: link strong del(del) / heading 2: html link"
+			},
+			{
+				"id": 500,
+				"ours": "list ordered /   item /     heading 1: em strong strong html /   item /     list bullet /       item /   item /     code_block /     code_block / paragraph: del(del) em(autolink) del em em(em)"
+			},
+			{
+				"id": 350,
+				"ours": "list bullet /   item [x] /     paragraph / list ordered /   item /     paragraph: link strong code strong strong link /     heading 2 /   item /     heading 1: html / list bullet /   item [x] /     paragraph /     thematic_break / block_quote /   paragraph: strong(strong) em(em(em)) html / heading 6"
+			},
+			{
+				"id": 403,
+				"ours": "paragraph: strong em strong(strong) em(autolink) / block_quote /   paragraph: em(em) em code em(em em) del(del) code link link / paragraph: em link em(em(em)) code strong strong em(em) em(em(em) strong(strong)) em(link link em(em))"
+			},
+			{
+				"id": 533,
+				"ours": "list ordered /   item /     list ordered /       item /         thematic_break / paragraph: del strong link(strong) del link link / list ordered /   item /     code_block / code_block / block_quote /   paragraph: code em code strong / code_block / heading 1"
+			},
+			{
+				"id": 157,
+				"ours": "list bullet /   item /     heading 2 / paragraph / thematic_break / list bullet /   item /     paragraph: del / block_quote /   paragraph / code_block / block_quote /   paragraph: em(strong) link strong del em(em(em)) strong del / list bullet /   item /     block_quote /       paragraph: strong del(del) link em(autolink) / code_block"
+			},
+			{
+				"id": 42,
+				"ours": "block_quote /   paragraph: img /   block_quote /     paragraph: link strong(strong) em(strong) del(del) em(strong) em code del em /   block_quote /     thematic_break /   list bullet /     item /       block_quote / code_block / block_quote /   code_block /   list bullet /     item /       code_block / code_block / block_quote /   list bullet /     item /       block_quote /         thematic_break /         block_quote /           paragraph: strong /         list bullet /           item /             paragraph: link strong link code link em(autolink) link"
+			},
+			{
+				"id": 172,
+				"ours": "paragraph: img html em em(em(em)) link em strong(strong) code link(strong) / code_block"
+			},
+			{
+				"id": 27,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph: autolink em(strong) em strong link code strong link strong /       item /         paragraph /         list bullet /           item /             paragraph: strong link /         table /           row: strong /           row: _ /       item /         paragraph / paragraph / heading 1: link code em(autolink)"
+			},
+			{
+				"id": 81,
+				"ours": "block_quote /   list ordered /     item /       paragraph: em(autolink) img /       heading 1: link em(autolink em) link /     item /       list ordered /         item /           thematic_break /         item /           paragraph: link(strong) em(strong) strong(strong) link /       list ordered /         item /           heading 1: img /       paragraph: html /       paragraph /     item /       code_block /   code_block / code_block"
+			},
+			{
+				"id": 201,
+				"ours": "heading 1: em / list ordered /   item /     paragraph: strong(strong) autolink del(del) / list ordered /   item /     heading 1 /     table /       row: link | _ | _ /       row: _ | _ | _ / list ordered /   item /     list ordered /       item /         list bullet /           item /             thematic_break / block_quote /   thematic_break /   code_block /   list bullet /     item /       block_quote /         heading 2 /         paragraph /   block_quote /     heading 1 /     paragraph /     paragraph: img /   list ordered /     item /       paragraph: link code code strong /   list ordered /     item /       table /         row: _ /         row: _ /         row: _ /         row: _ /         row: _"
+			}
+		]
+	},
+	{
+		"cause": "open fence continuing an item",
+		"documents": [
+			{
+				"id": 240,
+				"ours": "list bullet /   item /     code_block / code_block"
+			},
+			{
+				"id": 745,
+				"ours": "list ordered /   item /     code_block / code_block / paragraph: html del img"
+			},
+			{
+				"id": 58,
+				"ours": "list bullet /   item [ ] /     paragraph: html /   item [ ] /     paragraph /     code_block / paragraph: html img / list bullet /   item /     list bullet /       item /         paragraph / list bullet /   item [ ] /     paragraph: html / heading 2: del"
+			},
+			{
+				"id": 543,
+				"ours": "table /   row: strong | _ | link /   row: _ | _ | _ /   row: _ | _ | _ /   row: strong | _ | _ / list ordered /   item /   item /     code_block / list bullet /   item / code_block"
+			},
+			{
+				"id": 290,
+				"ours": "list ordered /   item /     list ordered /       item /         list ordered /           item /             code_block /         code_block /     paragraph: html img del em em(strong) em strong del em(strong) /   item /     paragraph: strong em(autolink) strong(strong) code em(code)"
+			},
+			{
+				"id": 374,
+				"ours": "list bullet /   item /     paragraph /   item / paragraph: code / paragraph: link em(strong)"
+			},
+			{
+				"id": 537,
+				"ours": "block_quote /   paragraph / list bullet /   item /     list bullet /       item /       item /         paragraph: strong autolink /         code_block /     list ordered /       item /       item /         heading 2: code em(autolink) /         heading 1 /     list bullet /       item /         code_block /     heading 1 /     code_block /     paragraph /     code_block / thematic_break / list bullet /   item /     code_block / list bullet /   item /     thematic_break"
+			},
+			{
+				"id": 466,
+				"ours": "list bullet /   item /     code_block /   item /     list bullet /       item [x] /         paragraph: code link link /         code_block /   item /     block_quote /       paragraph: link / heading 2"
+			},
+			{
+				"id": 675,
+				"ours": "list ordered /   item /     list ordered /       item /         paragraph /       item /         list bullet /           item /             heading 2 /             paragraph: html /           item /             code_block /         code_block /     code_block /     list ordered /       item /         list ordered /           item /             paragraph: html /     block_quote /       heading 6 /       list ordered /         item /           paragraph /           paragraph /         item /           heading 1 /           thematic_break /         item /           paragraph: link(strong) autolink strong em(em(em)) em(em) del /           code_block"
+			},
+			{
+				"id": 551,
+				"ours": "block_quote /   list ordered /     item /       list bullet /         item [x] /           paragraph: img code del /         item /           code_block /         item /           paragraph: em(autolink) code strong autolink /   paragraph: html del link code code code /   code_block /   paragraph"
+			},
+			{
+				"id": 707,
+				"ours": "list bullet /   item /     code_block / code_block / code_block / code_block / list ordered /   item / paragraph / list ordered /   item /     list ordered /       item /         paragraph /     list ordered /       item /         paragraph: link code /     thematic_break / table /   row: strong /   row: _ / list bullet /   item /     table /       row: _ | _ /       row: _ | _ /   item /     paragraph / thematic_break / list bullet /   item /     block_quote /       list ordered /         item /           paragraph / block_quote / list ordered /   item /     paragraph / block_quote /   code_block /   list ordered /     item /       paragraph / code_block / code_block"
+			},
+			{
+				"id": 665,
+				"ours": "list ordered /   item /     list ordered /       item /     list bullet /       item /         paragraph /     list ordered /       item /         heading 1: html img /         paragraph /     list ordered /       item /         code_block /     heading 1 /     code_block /     list ordered /       item /         thematic_break /     list bullet /       item [x] /         paragraph /         code_block /         list bullet /           item [x] /             paragraph: link strong code link strong strong code /         list bullet /           item [x] /             paragraph: html link /     list ordered /       item /         paragraph: em(strong) em del strong"
+			},
+			{
+				"id": 449,
+				"ours": "block_quote /   list ordered /     item /       code_block /   paragraph / code_block / block_quote / code_block / block_quote / code_block / block_quote / list bullet /   item [ ] /     paragraph: em(em(em)) del strong(strong) em(strong) / block_quote / code_block / block_quote / code_block / block_quote / code_block / block_quote / code_block / block_quote / list ordered /   item /     heading 2: code / block_quote /   paragraph /   paragraph /   list bullet /     item /       paragraph / code_block"
+			},
+			{
+				"id": 607,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         heading 2: link link /         list ordered /           item /             code_block /         code_block /     list bullet /       item [x] /         paragraph: html img /       item [x] /         paragraph /         code_block /         code_block /     list bullet /       item /         paragraph /     list ordered /       item /         paragraph /     code_block /     list ordered /       item /         paragraph: em(autolink) del del strong link /     list bullet /       item /         list bullet /           item [ ] /             paragraph: img html /             code_block /   item /     block_quote /       thematic_break /     code_block / list ordered /   item /     list bullet /       item [x] /         paragraph: strong /         code_block /         paragraph /       item [x] /         paragraph /       item /         paragraph: link /         heading 1 / paragraph: link code"
+			},
+			{
+				"id": 208,
+				"ours": "list bullet /   item [x] /     paragraph /   item /     heading 3 / paragraph / list bullet /   item [x] /     paragraph: strong code code strong strong code / code_block / block_quote /   list bullet /     item /       paragraph: link strong /       list bullet /         item /           list bullet /             item /             item /               paragraph /             item /               paragraph /           heading 2: img /       list bullet /         item /           list ordered /             item /               paragraph /           paragraph /           list ordered /             item /               paragraph: link del html /           code_block /       list bullet /         item /           paragraph /   list bullet /     item /       list bullet /         item [x] /           paragraph /       list bullet /         item [x] /           paragraph /       code_block /   heading 1: html /   thematic_break /   list bullet /     item /       list bullet /         item [ ] /           heading 2: img /     item [ ] /       paragraph /       code_block /     item [ ] /       heading 2"
+			},
+			{
+				"id": 64,
+				"ours": "paragraph / block_quote /   list bullet /     item /       list bullet /         item /           paragraph: link strong /       paragraph: link link strong /   thematic_break /   code_block /   paragraph: code link strong strong /   list bullet /     item /       code_block /   code_block"
+			}
+		]
+	},
+	{
+		"cause": "setext underline as a lazy line",
+		"documents": [
+			{
+				"id": 16,
+				"ours": "thematic_break / block_quote /   heading 1: em(del em) link(strong) em"
+			},
+			{
+				"id": 529,
+				"ours": "list ordered /   item /     heading 1: code link / block_quote /   code_block / code_block"
+			},
+			{
+				"id": 132,
+				"ours": "paragraph: del html code html strong"
+			},
+			{
+				"id": 211,
+				"ours": "paragraph: em(strong) del(del) em(em(strong em)) link"
+			},
+			{
+				"id": 266,
+				"ours": "list bullet /   item /     list bullet /       item /         list bullet /           item [ ] /             paragraph: del link em /     heading 2 /     list bullet /       item [ ] /         paragraph /         list bullet /           item [ ] /             paragraph /     thematic_break"
+			},
+			{
+				"id": 142,
+				"ours": "list bullet /   item /     heading 1: code em / block_quote /   code_block / table /   row: _ | link /   row: _ | _ /   row: _ | _ /   row: _ | _ / paragraph"
+			},
+			{
+				"id": 720,
+				"ours": "paragraph: link strong strong del(del) strong em html code"
+			},
+			{
+				"id": 97,
+				"ours": "paragraph: html / list bullet /   item [x] /     heading 1: html / paragraph: strong / list bullet /   item [x] /     paragraph / thematic_break / code_block / block_quote /   block_quote /     paragraph / code_block / list bullet /   item [x] /     paragraph: html img / block_quote /   thematic_break / code_block / block_quote / code_block / list bullet /   item /     paragraph"
+			},
+			{
+				"id": 31,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph /     item [x] /       paragraph /       thematic_break /       code_block /   code_block / paragraph: link / list bullet /   item [x] /     heading 1: html /     heading 1: link link /   item [x] /     paragraph"
+			},
+			{
+				"id": 222,
+				"ours": "paragraph: img del link(strong) del strong strong strong link link link code strong code"
+			},
+			{
+				"id": 805,
+				"ours": "list bullet /   item /     heading 2 /     paragraph: img /   item / paragraph / list bullet /   item /     list bullet /       item [ ] /         paragraph / list bullet /   item [ ] /     paragraph /   item [ ] /     heading 2: img link del(del) em / list ordered /   item / paragraph: em / list bullet /   item /     paragraph / paragraph: link link / heading 1 / paragraph: em autolink code link em(strong) em(autolink)"
+			},
+			{
+				"id": 800,
+				"ours": "list ordered /   item /     list ordered /       item /         heading 2: del /   item /     paragraph: strong link /     list bullet /       item /         paragraph / paragraph: strong / heading 6 / list ordered /   item /     list bullet /       item /         paragraph: html strong em link /   item /     paragraph /     list bullet /       item /     paragraph: em / paragraph: img / thematic_break / list bullet /   item /     paragraph: html link /     table /       row: _ | _ | link /       row: _ | _ | _ /       row: _ | _ | _ /       row: _ | _ | _ /       row: _ | _ | _"
+			},
+			{
+				"id": 654,
+				"ours": "heading 1: link / list bullet /   item /     paragraph /   item /     heading 2 / list bullet /   item /     code_block /     paragraph: link code code /     block_quote /       heading 6 / paragraph: del del(del) strong em del link del em(em) / code_block / paragraph: em em del em(em em) / paragraph: link code"
+			}
+		]
+	},
+	{
+		"cause": "bullet character change",
+		"documents": [
+			{
+				"id": 191,
+				"ours": "paragraph: link / list bullet /   item [ ] /     paragraph /   item /     paragraph: html code autolink em(em)"
+			},
+			{
+				"id": 748,
+				"ours": "block_quote / list bullet /   item /     paragraph /   item /     paragraph: link code /   item /     paragraph: link /   item /     paragraph: html / paragraph: link link code code link link link"
+			},
+			{
+				"id": 130,
+				"ours": "list bullet /   item [x] /     paragraph: strong del /   item [x] /     paragraph: em(em) link(strong) /     block_quote /       paragraph: code strong /   item [x] /     paragraph / block_quote /   heading 3: img /   code_block /   block_quote /     paragraph /     list bullet /       item /         paragraph /   list bullet /     item /       paragraph /   thematic_break"
+			},
+			{
+				"id": 563,
+				"ours": "list ordered /   item /     list bullet /       item /         thematic_break /     thematic_break /     list bullet /       item /         list bullet /           item [ ] /             paragraph: link link strong em(strong) em /       item [ ] /         paragraph: em(strong) code em link link em(strong) em code del / list ordered /   item /     paragraph / code_block"
+			},
+			{
+				"id": 24,
+				"ours": "list ordered /   item /     heading 2 / heading 2: img / list ordered /   item /     paragraph: del em(em(em)) em(em) / list bullet /   item /     block_quote / code_block / block_quote /   block_quote /     heading 6 /     paragraph /   code_block / code_block"
+			},
+			{
+				"id": 244,
+				"ours": "heading 1 / list ordered /   item / list bullet /   item /     paragraph / list ordered /   item /     list ordered /       item /         paragraph: link autolink em(strong) em del(del) em(autolink) /     thematic_break /     code_block / list ordered /   item /     paragraph: link /   item /     list ordered /       item /         paragraph: code link /     paragraph"
+			},
+			{
+				"id": 534,
+				"ours": "paragraph: strong em(em) img img / list bullet /   item /     list bullet /       item [x] /         paragraph /         code_block /   item [x] /     paragraph: code strong strong"
+			},
+			{
+				"id": 57,
+				"ours": "list bullet /   item /     list ordered /       item /         thematic_break /       item /         paragraph: html /     thematic_break /     list ordered /       item /         block_quote /           code_block /     block_quote /       code_block /       code_block / block_quote /   list bullet /     item [ ] /       paragraph: code code /   list bullet /     item [ ] /       paragraph /   list ordered /     item /       paragraph: html img img img link /   paragraph: link /   list bullet /     item [ ] /       paragraph /   block_quote /     paragraph /   paragraph: strong del code em(em) em(em) /   block_quote / block_quote /   paragraph / thematic_break"
+			},
+			{
+				"id": 65,
+				"ours": "list bullet /   item /     list bullet /       item /         list bullet /           item [x] /             paragraph /             paragraph /   item /     table /       row: _ /       row: _ / code_block / thematic_break / paragraph / code_block"
+			},
+			{
+				"id": 187,
+				"ours": "list ordered /   item /     list bullet /       item [x] /         paragraph: code /         code_block /       item /         paragraph: link html html /         paragraph /     paragraph"
+			},
+			{
+				"id": 423,
+				"ours": "list bullet /   item /     paragraph: strong link code link link /   item [x] /     paragraph: link link / code_block / block_quote /   paragraph: link / code_block / list bullet /   item /     paragraph: link em code / paragraph: link strong"
+			},
+			{
+				"id": 642,
+				"ours": "list bullet /   item /     list bullet /       item [x] /         paragraph: img autolink code /         code_block /   item [x] /     paragraph: em(del) em link em em(strong) link em em link del(del) link /     paragraph / list ordered /   item /     paragraph: code link link /     list ordered /       item /         paragraph: img /     paragraph / heading 2 / list bullet /   item /     list ordered /       item /         paragraph: html / list ordered /   item /     code_block / heading 1 / code_block"
+			}
+		]
+	},
+	{
+		"cause": "lone carriage return and a tab",
+		"documents": [
+			{
+				"id": 314,
+				"ours": "block_quote /   table /     row: _ | _ /     row: link | _ /   code_block /   paragraph: code / code_block"
+			},
+			{
+				"id": 147,
+				"ours": "list ordered /   item /     paragraph: strong link /   item /     paragraph: strong strong strong link code"
+			},
+			{
+				"id": 636,
+				"ours": "code_block / block_quote /   list ordered /     item /   block_quote /     paragraph /   code_block /   list ordered /     item /       thematic_break /   paragraph: em(em(em)) em(link em) autolink /   heading 1 /   paragraph /   paragraph /   paragraph"
+			},
+			{
+				"id": 34,
+				"ours": "paragraph: link code strong strong em(autolink) link em(em(em)) link link strong link code"
+			},
+			{
+				"id": 89,
+				"ours": "block_quote /   paragraph /   block_quote /     paragraph /   list bullet /     item /       paragraph /   code_block / paragraph: html / block_quote /   list ordered /     item /       block_quote /         paragraph: html /   block_quote /   paragraph: img link strong link em(autolink) em(strong) em(autolink) /   list bullet /     item [x] /       paragraph: img img /       list bullet /         item [x] /           paragraph: strong strong link autolink em code /       paragraph: autolink /     item /       thematic_break"
+			},
+			{
+				"id": 137,
+				"ours": "block_quote /   code_block /   list ordered /     item /       list ordered /         item /           paragraph: code code link /   code_block /   paragraph: strong(strong) strong strong /   code_block /   paragraph: em(em) em(autolink) /   code_block /   thematic_break /   list ordered /     item /       code_block /   code_block"
+			}
+		]
+	},
+	{
+		"cause": "tab after a list marker",
+		"documents": [
+			{
+				"id": 623,
+				"ours": "block_quote /   code_block /   list bullet /     item [x] /       paragraph /       code_block /       heading 1"
+			},
+			{
+				"id": 256,
+				"ours": "block_quote /   paragraph: img del code em em(autolink) em(em) em em(autolink) code / paragraph: em(autolink) em(autolink autolink) / block_quote /   paragraph / list ordered /   item /     list bullet /       item /         paragraph: html /         heading 1 /       item /         paragraph: html link code /         code_block"
+			},
+			{
+				"id": 667,
+				"ours": "block_quote /   list bullet /     item [x] /       paragraph /     item [x] /       paragraph /       code_block /   paragraph: code strong code em(em) link(strong) /   block_quote /     code_block /   paragraph /   code_block / block_quote /   block_quote /     paragraph: html html /   code_block / code_block"
+			},
+			{
+				"id": 653,
+				"ours": "paragraph: code code link / block_quote /   list bullet /     item [x] /       paragraph /       list bullet /         item [x] /           paragraph /           code_block /           paragraph: html link code /           code_block /           paragraph: em"
+			},
+			{
+				"id": 428,
+				"ours": "list bullet /   item [x] /     paragraph: html /   item [x] /     paragraph /     code_block /     code_block / code_block"
+			},
+			{
+				"id": 146,
+				"ours": "list bullet /   item [x] /     paragraph: link /     code_block /     paragraph: strong code /   item [x] /     paragraph: strong code code /     code_block / list bullet /   item [x] /     paragraph: strong del em(strong) em"
+			}
+		]
+	},
+	{
+		"cause": "lone pipe line",
+		"documents": [
+			{
+				"id": 581,
+				"ours": "table /   row: _ | link /   row: _ | _ / code_block / paragraph"
+			},
+			{
+				"id": 432,
+				"ours": "paragraph / table /   row: _ | strong | link /   row: _ | _ | _ /   row: _ | _ | _ /   row: _ | _ | _ /   row: img | _ | _"
+			},
+			{
+				"id": 526,
+				"ours": "block_quote /   paragraph: link img /   paragraph /   list bullet /     item /       paragraph /     item /       thematic_break / list bullet /   item /     paragraph: code / list bullet /   item /     block_quote /       list bullet /         item [ ] /           paragraph / block_quote /   code_block /   paragraph: em /   list bullet /     item [ ] /       paragraph /   paragraph: em link(strong) em(strong) / list bullet /   item /     code_block / heading 1 / heading 1 / code_block / code_block"
+			},
+			{
+				"id": 632,
+				"ours": "block_quote /   table /     row: _ | _ /     row: strong | link /   paragraph: code em(em) del em(strong) em(em) html html img /   list bullet /     item [x] /       paragraph /   list bullet /     item [x] /       paragraph: strong link code link strong em strong code html / paragraph: link em(em) link em(autolink) code"
+			}
+		]
+	},
+	{
+		"cause": "tab after a quote marker",
+		"documents": [
+			{
+				"id": 755,
+				"ours": "paragraph / block_quote /   block_quote /     heading 2 /   code_block"
+			},
+			{
+				"id": 196,
+				"ours": "paragraph / block_quote /   table /     row: _ | _ /     row: _ | _ /     row: _ | link /   code_block /   thematic_break"
+			},
+			{
+				"id": 82,
+				"ours": "heading 1: em(strong) em em em(strong) code / block_quote /   block_quote /     paragraph /     code_block /     heading 2: html /   paragraph /   block_quote /     thematic_break"
+			},
+			{
+				"id": 700,
+				"ours": "block_quote /   paragraph: strong code link strong link /   table /     row: _ | _ /     row: _ | _ /     row: _ | _ /     row: _ | _ /     row: _ | _ / thematic_break / block_quote /   table /     row: link | _ /   code_block /   paragraph: html /   block_quote /     heading 6"
+			}
+		]
+	},
+	{
+		"cause": "line after a definition read as its own block",
+		"documents": [
+			{
+				"id": 663,
+				"ours": "block_quote /   block_quote /     code_block /   paragraph / paragraph / block_quote /   thematic_break /   code_block"
+			},
+			{
+				"id": 231,
+				"ours": "table /   row: _ | _ /   row: _ | _ /   row: _ | _ / block_quote /   block_quote /     code_block /   block_quote /     heading 1 /     paragraph: img strong link em(autolink) em(em em) strong / block_quote /   heading 6 /   block_quote"
+			}
+		]
+	},
+	{
+		"cause": "lazy line under a quote that holds no paragraph",
+		"documents": [
+			{
+				"id": 476,
+				"ours": "block_quote /   list bullet /     item /       paragraph /       list ordered /         item /           block_quote /             paragraph: html /           block_quote /             paragraph: em /           list bullet /             item /               paragraph / list ordered /   item /     list bullet /       item [ ] /         paragraph / block_quote /   code_block / table /   row: _ | _ | _ /   row: _ | _ | _ / list bullet /   item / paragraph: em em"
+			}
+		]
+	}
+]

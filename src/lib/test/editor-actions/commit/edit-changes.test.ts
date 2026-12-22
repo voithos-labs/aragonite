@@ -20,7 +20,8 @@ function changesOver(texts: string[], runs: (readonly TopLevelChange[] | null)[]
 	let before = parse(texts[0], { scope: 'document' }) as DocumentView;
 	for (let i = 1; i < texts.length; i++) {
 		const after = parse(texts[i], { scope: 'document' }) as DocumentView;
-		changes.heard({ runs: runs[i - 1], before: blockBytes(before.children) }, after);
+		const was = { prefix: before.prefix, suffix: before.suffix };
+		changes.heard({ runs: runs[i - 1], before: blockBytes(before.children), was }, after);
 		before = after;
 	}
 	return changes.take(() => texts[texts.length - 1])();

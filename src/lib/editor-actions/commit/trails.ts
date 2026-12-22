@@ -17,7 +17,8 @@ import {
 import { changedRuns, measured, piecesOf, topsOf } from '../../tree-operations/top-level-starts';
 import { selectionBytes, selectionThrough } from '../../selection/range-bytes';
 import { lineKey } from '../../schema/line-keys';
-import { writeAndUndo, type DocumentEnds } from './edit-changes';
+import { writeAndUndo } from './edit-changes';
+import type { DocumentEnds } from './kept-starts';
 import type { FrameHistory } from './commit-frame';
 import type { DocumentStamp } from './document-stamp';
 import type { EditorActionsDeps } from '../deps';
@@ -38,7 +39,6 @@ export function createTrails(
 	let stop: (() => void) | null = null;
 	// The document the trails were first kept in: a `load` or a `source` swap ends it and the keeping.
 	let sealedIn: DocumentStamp | null = null;
-	let ends: DocumentEnds = { prefix: '', suffix: '' };
 	let last: ReturnType<typeof writeAndUndo> | null = null;
 
 	const stacks = () => deps.undoManager.getStacks();
@@ -64,12 +64,9 @@ export function createTrails(
 			}
 		}
 		sealedIn = deps.stamps.current();
-		ends = { prefix: deps.doc.prefix, suffix: deps.doc.suffix };
 		stop = deps.starts.follow({
 			heard(write) {
-				const was = ends;
-				ends = { prefix: deps.doc.prefix, suffix: deps.doc.suffix };
-				last = writeAndUndo(write, deps.doc, was, () => deps.bytes.source());
+				last = writeAndUndo(write, deps.doc, () => deps.bytes.source());
 			},
 			readsBefore: () => true,
 			readsChanges: () => true

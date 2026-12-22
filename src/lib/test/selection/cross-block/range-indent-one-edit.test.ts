@@ -114,6 +114,25 @@ const shapes: Row[] = [
 		after: '- x\n  > - a\n  > - b\n  > - c\n- y\n',
 		stays: over(at([0, 0, 1, 0, 1, 0], 0), at([0, 1, 0], 1))
 	},
+	// Miss-analysis: no range lifted out of two items at once where the first lift left a blank line
+	// above, so none carried an item an earlier move of the press had written into a new run.
+	{
+		name: 'a loose sublist lifted, and the sublist of the item after it',
+		source: '- a\n\n  - b\n- c\n  - d\n    - e\n- f\n',
+		range: over(at([0, 0, 1, 0, 0], 0), at([0, 1, 1, 0, 0], 1)),
+		key: 'Shift+Tab',
+		after: '- a\n\n- b\n- c\n- d\n  - e\n- f\n',
+		stays: over(at([1, 0, 0], 0), at([1, 2, 0], 1))
+	},
+	// The sublist a press puts in never takes the blank line of the one it took out.
+	{
+		name: 'a loose ordered item nested, and a bullet after it under the same item',
+		source: '- a\n  1. b\n\n  2. c\n- d\n',
+		range: over(at([0, 0, 2, 0, 0], 0), at([0, 1, 0], 1)),
+		key: 'Tab',
+		after: '- a\n  1. b\n\n     1. c\n  - d\n',
+		stays: over(at([0, 0, 1, 0, 1, 0, 0], 0), at([0, 0, 2, 0, 0], 1))
+	},
 	{
 		name: 'code lines in two code blocks',
 		source: '```\nx\ny\n```\n\n```\np\nq\n```\n',

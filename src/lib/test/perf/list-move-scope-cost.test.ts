@@ -158,6 +158,23 @@ async function documentTableBuilds(row: Row): Promise<number> {
 	return builds;
 }
 
+// Miss-analysis: the rows above count height tables on lists of a few items, so a lift that joined
+// the whole list's bytes twice passed them.
+it('a lift that starts a run joins the items below it once', async () => {
+	const rest = Array.from({ length: 200 }, (_, i) => `- i${i}\n`).join('');
+	const editor = mountCase(`- a\n\n  - b\n${rest}`, 'source');
+	await editor.settle();
+	expect(await placeRange(editor, caret([0, 0, 1, 0, 0], 0))).toBe(true);
+	resetPerfInstruments();
+	enablePerfInstruments();
+	await pressHardwareKey(document.activeElement as HTMLElement, SHIFT_TAB);
+	await editor.settle();
+	const { joinedChildReads } = perfSnapshot();
+
+	expect(editor.source()).toBe(`- a\n\n- b\n${rest}`);
+	expect(joinedChildReads).toBeLessThan(300);
+});
+
 describe('an item move inside one list', () => {
 	it.each(rows)('$name', async (row) => {
 		const builds = await documentTableBuilds(row);

@@ -3,6 +3,8 @@
  * its construct on both sides and demands the rest still match, so a real bug standing next to
  * an excused construct is not excused along with it.
  */
+import { metadataOf } from '#lib/core/nodes.js';
+import type { OutlineLine } from './block-outline';
 import type { Divergence } from './differ';
 import { mergeAdjacentText, normalEqual, type NormalNode } from './normalize';
 
@@ -148,4 +150,273 @@ function plainText(nodes: NormalNode[]): string {
 
 function withoutDelimiters(text: string): string {
 	return text.replace(/[*_]/g, '');
+}
+
+// ── Declared outline differences ─────────────────────────────────────────────
+
+/** A deliberate difference from GitHub's reading, with the sentence that allows it. It rewrites
+ *  both outlines at their first difference so they agree there, or returns null if it is no
+ *  instance of the difference, which leaves whatever else differs to be found. */
+export interface OutlineDeclaration {
+	name: string;
+	allowedBy: string;
+	neutralize(outlines: Outlines, at: number): Outlines | null;
+}
+
+export interface Outlines {
+	ours: OutlineLine[];
+	theirs: OutlineLine[];
+}
+
+const PINNED = 'docs/design/syntax-tree.md § Pinned divergences from cmark-gfm';
+
+export const OUTLINE_DECLARATIONS: OutlineDeclaration[] = [
+	{
+		name: 'wide-gap-item',
+		allowedBy: `${PINNED}: "\`-\` followed by five spaces and content"`,
+		neutralize({ ours, theirs }, at) {
+			const item = enclosing(ours, at, (line) => isWideGapItem(line));
+			if (item === null || item === at) return null;
+			return { ours: withoutSubtree(ours, item), theirs: withoutSubtree(theirs, item) };
+		}
+	},
+	{
+		name: 'bare-marker',
+		allowedBy: `${PINNED}: "A bare \`-\` on its own line"`,
+		neutralize({ ours, theirs }, at) {
+			const paragraph = ours[at]?.node;
+			const markerLine = /^[ ]{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]*(?:\r\n|\n|\r|$)/.exec(
+				paragraph?.raw ?? ''
+			);
+			if (paragraph?.kind !== 'paragraph' || !markerLine) return null;
+			if (!/^ *list /.test(theirs[at]?.line ?? '') || !isEmptyItem(theirs, at + 1)) return null;
+			const listEnds = !theirs[at + 2] || depthOf(theirs[at + 2]) <= depthOf(theirs[at]);
+			return {
+				ours: markerLine[0] === paragraph.raw ? ours.filter((_, i) => i !== at) : ours,
+				theirs: theirs.filter((_, i) => i !== at + 1 && !(listEnds && i === at))
+			};
+		}
+	},
+	{
+		name: 'lazy-delimiter-row',
+		allowedBy: `${PINNED}: "\`> text\`, \`> \\| a \\|\`, then a delimiter row \`\\| - \\|\` with no \`>\`"`,
+		neutralize({ ours, theirs }, at) {
+			if (ours[at]?.node?.kind !== 'table' || !/^ *paragraph\b/.test(theirs[at]?.line ?? '')) {
+				return null;
+			}
+			const holder = enclosing(
+				ours,
+				at,
+				({ node }) => node?.kind === 'blockquote' || node?.kind === 'listItem'
+			);
+			if (holder === null || holder === at || !hasLazyDelimiterRow(ours[holder].node)) return null;
+			// Both sides keep a bare paragraph: the rows' formats are the paragraph's text on GitHub.
+			const paragraph = { line: ours[at].line.replace('table', 'paragraph') };
+			const rest = withoutSubtree(ours, at);
+			return {
+				ours: [...rest.slice(0, at), paragraph, ...rest.slice(at + 1)],
+				theirs: theirs.map((line, i) => (i === at ? paragraph : line))
+			};
+		}
+	},
+	{
+		name: 'header-opening-its-own-block',
+		allowedBy: `${PINNED}: "\`text\`, then a header line that opens a block on its own"`,
+		neutralize(outlines, at) {
+			const p = paragraphAt(outlines, at);
+			if (p === null) return null;
+			const lines = sourceLines(outlines.ours[p].node!.raw);
+			const opens = lines.some(
+				(line, i) => i > 0 && OWN_BLOCK_HEADER.test(line) && isDelimiterRow(lines[i + 1] ?? '')
+			);
+			return opens ? tableReadAsText(outlines, p) : null;
+		}
+	},
+	{
+		name: 'pipeless-header',
+		allowedBy: `${PINNED}: "A header with no pipe over a one-column delimiter row"`,
+		neutralize(outlines, at) {
+			const p = paragraphAt(outlines, at);
+			if (p === null) return null;
+			const lines = sourceLines(outlines.ours[p].node!.raw);
+			const pipeless = lines.some(
+				(line, i) =>
+					!line.replace(/\\\|/g, '').includes('|') &&
+					isDelimiterRow(lines[i + 1] ?? '') &&
+					/^[ \t]*\|?[ \t]*:?-+:?[ \t]*\|?[ \t]*$/.test(lines[i + 1])
+			);
+			return pipeless ? tableReadAsText(outlines, p) : null;
+		}
+	},
+	{
+		name: 'definition-above-table',
+		allowedBy: `${PINNED}: "A link definition right above a table, or a definition's title running over one"`,
+		neutralize({ ours, theirs }, at) {
+			const isParagraph = (i: number) => /^ *paragraph\b/.test(theirs[i]?.line ?? '');
+			// Their definition text may match a paragraph of ours, which moves the difference down.
+			const p =
+				isParagraph(at) && isTable(theirs[at + 1])
+					? at
+					: isTable(theirs[at]) && isParagraph(at - 1)
+						? at - 1
+						: -1;
+			// Their paragraph is the editor's definition, which sits just before its block at `p`.
+			const definition = ours[p]?.previous;
+			if (definition?.kind !== 'linkReferenceDefinition') return null;
+			const above = p === at && ours[at].node?.kind === 'table';
+			if (!above && !sourceLines(definition.raw).some(isDelimiterRow)) return null;
+			const kept = above ? theirs : withoutSubtree(theirs, p + 1).filter((_, i) => i !== p + 1);
+			return { ours, theirs: kept.filter((_, i) => i !== p) };
+		}
+	},
+	{
+		name: 'blank-split-list',
+		allowedBy: `${PINNED}: "\`- a\`, blank line, \`- b\`"`,
+		neutralize({ ours, theirs }, at) {
+			const list = ours[at]?.node;
+			if (list?.kind !== 'list' || !ours[at].blankBefore) return null;
+			const before = previousSibling(ours, at);
+			if (before === null || markerFamily(ours[before].node) !== markerFamily(list)) return null;
+			return { ours: ours.filter((_, i) => i !== at), theirs };
+		}
+	}
+];
+
+/** Rewrites both outlines past every declared difference it meets, first difference first. */
+export function explainOutlines(outlines: Outlines): {
+	declared: string[];
+	outlines: Outlines;
+	at: number;
+} {
+	const declared: string[] = [];
+	let current = outlines;
+	for (;;) {
+		const at = firstDifference(current);
+		if (at === -1) return { declared, outlines: current, at };
+		const size = current.ours.length + current.theirs.length;
+		// Each rewrite drops lines, so the loop ends even when a declaration matches without effect.
+		const step = OUTLINE_DECLARATIONS.map((declaration) => ({
+			declaration,
+			rewritten: declaration.neutralize(current, at)
+		})).find(
+			({ rewritten }) =>
+				rewritten !== null && rewritten.ours.length + rewritten.theirs.length < size
+		);
+		if (!step?.rewritten) return { declared, outlines: current, at };
+		declared.push(step.declaration.name);
+		current = step.rewritten;
+	}
+}
+
+/** The first line at which the outlines differ, or -1 when they agree. */
+export function firstDifference({ ours, theirs }: Outlines): number {
+	const length = Math.max(ours.length, theirs.length);
+	for (let i = 0; i < length; i++) if (ours[i]?.line !== theirs[i]?.line) return i;
+	return -1;
+}
+
+export function depthOf(entry: OutlineLine): number {
+	return entry.line.length - entry.line.trimStart().length;
+}
+
+/** The nearest of `at`'s line and its ancestors that satisfies `test`. */
+export function enclosing(
+	lines: OutlineLine[],
+	at: number,
+	test: (line: OutlineLine) => boolean
+): number | null {
+	let depth = lines[at] ? depthOf(lines[at]) : Infinity;
+	for (let i = Math.min(at, lines.length - 1); i >= 0; i--) {
+		const lineDepth = depthOf(lines[i]);
+		if (i !== at && lineDepth >= depth) continue;
+		depth = lineDepth;
+		if (test(lines[i])) return i;
+	}
+	return null;
+}
+
+function previousSibling(lines: OutlineLine[], at: number): number | null {
+	const depth = depthOf(lines[at]);
+	for (let i = at - 1; i >= 0; i--) {
+		const lineDepth = depthOf(lines[i]);
+		if (lineDepth === depth) return i;
+		if (lineDepth < depth) return null;
+	}
+	return null;
+}
+
+/** A header line that opens a block read alone: indented code, an ordered item, a definition. */
+const OWN_BLOCK_HEADER = /^(?: {4}|\t|[ ]{0,3}(?:\d{1,9}[.)][ \t]|\[[^\]]+\]:))[^\r\n]*\|/;
+
+function sourceLines(raw: string): string[] {
+	return raw.split(/\r\n|\n|\r/);
+}
+
+function isDelimiterRow(line: string): boolean {
+	return DELIMITER_ROW.test(line) && /[|:]/.test(line);
+}
+
+function isTable(entry: OutlineLine | undefined): boolean {
+	return /^ *table$/.test(entry?.line ?? '');
+}
+
+/** The paragraph a table may have been read into: at the difference, or just above it when ours
+ *  ends there and theirs goes on into the table. */
+function paragraphAt({ ours, theirs }: Outlines, at: number): number | null {
+	if (ours[at]?.node?.kind === 'paragraph') return at;
+	if (ours[at - 1]?.node?.kind === 'paragraph' && isTable(theirs[at])) return at - 1;
+	return null;
+}
+
+/** Their paragraph-then-table, or table, at `at` becomes one bare paragraph, as ours is. */
+function tableReadAsText({ ours, theirs }: Outlines, at: number): Outlines | null {
+	const bare = (entry: OutlineLine) => ({ line: entry.line.replace(/:.*$/, '') });
+	const start = isTable(theirs[at]) ? at : isTable(theirs[at + 1]) ? at + 1 : -1;
+	if (start === -1 || !/^ *paragraph\b/.test(ours[at].line)) return null;
+	const kept = withoutSubtree(theirs, start).filter((_, i) => i !== start && i !== at);
+	return {
+		ours: ours.map((entry, i) => (i === at ? bare(entry) : entry)),
+		theirs: [...kept.slice(0, at), bare(ours[at]), ...kept.slice(at)]
+	};
+}
+
+const DELIMITER_ROW = /^( *)\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *(?:\r\n|\n|\r|$)/;
+
+/** A delimiter row its container reads lazily: no quote marker, or short of the item's indent. */
+function hasLazyDelimiterRow(node: OutlineLine['node']): boolean {
+	const lines = (node?.raw ?? '').split(/\r\n|\n|\r/).slice(1);
+	const indent = node?.kind === 'listItem' ? metadataOf(node, 'listItem').marker.length : 0;
+	return lines.some((line) => {
+		const row = DELIMITER_ROW.exec(line);
+		return row !== null && line.includes('|') && row[1].length < Math.max(indent, 1);
+	});
+}
+
+function isEmptyItem(lines: OutlineLine[], at: number): boolean {
+	if (lines[at]?.line.trim() !== 'item') return false;
+	return !lines[at + 1] || depthOf(lines[at + 1]) <= depthOf(lines[at]);
+}
+
+function withoutSubtree(lines: OutlineLine[], at: number): OutlineLine[] {
+	const depth = depthOf(lines[at]);
+	let end = at + 1;
+	while (end < lines.length && depthOf(lines[end]) > depth) end++;
+	return [...lines.slice(0, at + 1), ...lines.slice(end)];
+}
+
+/** A list's marker family: its bullet character or its ordered delimiter. */
+function markerFamily(list: OutlineLine['node']): string | undefined {
+	const marker = (list?.children?.[0]?.metadata as { marker?: string } | undefined)?.marker;
+	return marker?.trim().slice(-1);
+}
+
+/** An item whose marker is followed by five or more columns and then content (GFM §5.2 reads
+ *  the content as indented code). */
+export function isWideGapItem({ node }: OutlineLine): boolean {
+	if (node?.kind !== 'listItem') return false;
+	const match = /^([ ]{0,3}(?:[-*+]|\d{1,9}[.)]))([ \t]+)[^ \t\r\n]/.exec(node.raw);
+	if (!match) return false;
+	let column = match[1].length;
+	for (const char of match[2]) column = char === '\t' ? column + 4 - (column % 4) : column + 1;
+	return column - match[1].length >= 5;
 }

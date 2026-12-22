@@ -200,11 +200,11 @@ in its digits, since the line key the schema registers masks them (`schema/line-
 `smallest-changes.property.test.ts`, `smallest-changes.test.ts`.
 
 **G1.347 · An `edit`'s changes are cut to what changed.** Every write route's `changes` are each
-its own trim and split no pair. A write that knows its own changes (a draft, a block or item move,
-a moving drop, each Replace All hit) hands them over as `exact` through `commit-frame.ts :: FrameWrite`,
-and the read side reports each of them with what else it wrote, every change cut to the bytes that
-differ (`byte-changes.ts :: writeChanges`). `edit-changes-smallest.svelte.test.ts`,
-`plugins/edit-changes-ordered.spec.ts`.
+its own trim, split no pair and are whole, however late the listener joined. A write that knows its
+own changes (a draft, a block or item move, a moving drop, each Replace All hit) hands them over as
+`exact` through `commit-frame.ts :: FrameWrite`, and the read side reports each with what else it wrote
+(`byte-changes.ts :: writeChanges`). `edit-changes-smallest.svelte.test.ts`,
+`edit-changes-joined.svelte.test.ts`, `plugins/edit-changes-ordered.spec.ts`.
 
 **G1.350 · A peer's write is heard as it was handed over.** `applyChanges` lands each change it
 is given, cut to the bytes that differ, and its one `edit` reports exactly those, with the caller's
