@@ -49,7 +49,8 @@ function document(texts: string[]) {
 			const told: TopLevelChange[] | null = named
 				? runs.map((run) => ({ at: run.at, removed: run.removed, inserted: run.inserted.length }))
 				: null;
-			for (const follower of followers.slice()) follower.heard({ runs: told, before: null });
+			const was = { prefix: '', suffix: '' };
+			for (const follower of followers.slice()) follower.heard({ runs: told, before: null, was });
 		},
 		follow(follower: WriteFollower) {
 			followers.push(follower);

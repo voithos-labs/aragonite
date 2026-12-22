@@ -385,6 +385,8 @@ export function liftItemBelow(
 	const outerAt = outerPath[outerPath.length - 1];
 	const parentPath = [...outerPath, item.parentItemIdx];
 	const parent = ownedAt(scope, parentPath);
+	// Owned where it stands and again where it lands, so the commit fixes up the blocks it takes in.
+	ownedAt(scope, itemPath);
 	// A list's later runs count on from it, whichever block list holds it.
 	const carry = carryBelow(outerParent, outerAt);
 	const [listAt, index] = liftItemOut(
@@ -404,7 +406,9 @@ export function liftItemBelow(
 		grammar
 	);
 	carry?.(true, scope.sharing, grammar);
-	return [...outerParentPath, listAt, index];
+	const movedTo = [...outerParentPath, listAt, index];
+	ownedAt(scope, movedTo);
+	return movedTo;
 }
 
 /** Where the item at `itemPath` nests: under the item above in its list, or, for a list's first
@@ -488,8 +492,15 @@ function liftStartsRun(
 	// An empty item's blank line only kept its list from reading as text under the line above
 	// (`docs/design/syntax-tree.md` § Where the separators get fixed up), so it goes with the lift.
 	if (nestedItemIdx !== 0 || leavesOnEnter(nested.children![0])) return false;
-	const above = parentChildren[nestedIdxInParent - 1];
-	return nested.leadingTrivia !== '' || (!!above && isBlankParagraph(above));
+	return nested.leadingTrivia !== '' || blankBlocksAbove(parentChildren, nestedIdxInParent) > 0;
+}
+
+/** How many blank lines stand as blocks right above child `index` of an item, whose first child sits
+ *  on the marker line and parts nothing even when it's blank. */
+function blankBlocksAbove(itemChildren: readonly NodeView[], index: number): number {
+	let at = index;
+	while (at > 1 && isBlankParagraph(itemChildren[at - 1])) at--;
+	return index - at;
 }
 
 /** Where a nested item stands: item `nestedItemIdx` of the sublist at child `nestedIdxInParent` of
@@ -509,7 +520,8 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
 	outerPlace: ListPlace;
 	nested: CstNode;
 	parent: CstNode;
-	/** Puts `blocks` right after `outer` in its parent; given only where the lift starts a run. */
+	/** Puts `blocks` right after `outer` in its parent, the last a run the caller rebuilds; given only
+	 *  where the lift starts one. */
 	besideOuter?: (blocks: CstNode[]) => void;
 }
 
@@ -554,16 +566,15 @@ export function liftItemOut(
 	if (!startsRun) return [outerPlace.index, promotedAt];
 
 	// The blank lines above the item stay above it, so it and the items after it are a run.
-	let blanks = 0;
-	while (isBlankParagraph(parent.children!.at(-1 - blanks) ?? { kind: '', raw: '' })) blanks++;
-	const gap = parent.children!.slice(parent.children!.length - blanks);
-	spliceChildren(parent, parent.children!.length - blanks, blanks, []);
+	const held = parent.children!.length;
+	const blanks = blankBlocksAbove(parent.children!, held);
+	const gap = parent.children!.slice(held - blanks);
+	spliceChildren(parent, held - blanks, blanks, []);
 	const tail = outer.children!.slice(promotedAt);
 	spliceChildren(outer, promotedAt, tail.length, []);
 	const run = buildListShell(metadataOf(outer, 'list').ordered, tail);
 	run.leadingTrivia = trivia;
 	sharing.stamp(run);
-	rebuild(run);
 	writes.besideOuter!([...gap, run]);
 	return [outerPlace.index + gap.length + 1, 0];
 }

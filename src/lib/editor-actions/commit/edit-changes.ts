@@ -32,7 +32,6 @@ export interface EditChanges {
 export function createEditChanges(): EditChanges {
 	let listeners = 0;
 	let pending: Capture[] = [];
-	let ends: DocumentEnds | null = null;
 	return {
 		listen() {
 			listeners++;
@@ -40,13 +39,13 @@ export function createEditChanges(): EditChanges {
 			return () => {
 				if (counted) listeners--;
 				counted = false;
+				// A write whose `edit` nobody is left to hear isn't part of the next one's.
+				if (listeners === 0) pending = [];
 			};
 		},
 		listening: () => listeners > 0,
 		heard(write, doc) {
-			const was = ends ?? { prefix: doc.prefix, suffix: doc.suffix };
-			ends = { prefix: doc.prefix, suffix: doc.suffix };
-			if (listeners > 0) pending.push(capture(write, doc, was));
+			if (listeners > 0) pending.push(capture(write, doc));
 		},
 		take(after) {
 			const writes = pending;
@@ -57,21 +56,14 @@ export function createEditChanges(): EditChanges {
 	};
 }
 
-/** A document's text around its blocks. */
-export interface DocumentEnds {
-	prefix: string;
-	suffix: string;
-}
-
-/** One write, read as it announces (`was`, the ends before it), as a call that works out its
- *  smallest changes in the bytes before it and the write that undoes them. */
+/** One write, read as it announces, as a call that works out its smallest changes in the bytes
+ *  before it and the write that undoes them. */
 export function writeAndUndo(
 	write: HeardWrite,
 	doc: DocumentView,
-	was: DocumentEnds,
 	after: () => string
 ): () => { changes: ByteChange[]; undo: ByteChange[] } {
-	const heard = capture(write, doc, was);
+	const heard = capture(write, doc);
 	return () => {
 		const changes = smallestOf(heard, after);
 		// Each change sits inside one run, so the bytes it replaced are that run's.
@@ -100,11 +92,7 @@ interface Run extends ByteChange {
 	exact: readonly ByteChange[] | null;
 }
 
-function capture(
-	{ runs, before, exact, typedEnd }: HeardWrite,
-	doc: DocumentView,
-	was: DocumentEnds
-): Capture {
+function capture({ runs, before, was, exact, typedEnd }: HeardWrite, doc: DocumentView): Capture {
 	if (!before) return { runs: [], old: '' };
 	const start = (i: number) => was.prefix.length + sumTo(before, i);
 	if (!runs || was.prefix !== doc.prefix || was.suffix !== doc.suffix) {

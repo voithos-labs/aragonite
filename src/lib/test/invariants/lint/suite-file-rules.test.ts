@@ -382,6 +382,10 @@ const RULES: FileRule[] = [
 				'its function matchers read document text; it reads no source',
 			'src/lib/test/range-laws/shapes.ts':
 				'draws HTML comment blocks (`<!--`) as document text; it reads no source',
+			'src/lib/test/invariants/arbitraries/block-boundaries.ts':
+				'draws HTML comment blocks (`<!--`) as document text; it reads no source',
+			'src/lib/test/invariants/corpus-coverage.test.ts':
+				'matches HTML comment blocks (`<!--`) in drawn documents; it reads no source',
 			'src/lib/test/invariants/lint/consumer-guide-reserved-set.test.ts':
 				'reads a printed `// Set {…}` line out of the guide’s example output, not a comment'
 		},
