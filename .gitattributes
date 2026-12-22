@@ -8,3 +8,6 @@
 *.png binary
 *.ico binary
 *.icns binary
+
+# GitHub renders these documents byte for byte, carriage returns included
+src/lib/test/gfm-conformance/github-answers/*.md -text

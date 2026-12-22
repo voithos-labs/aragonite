@@ -8,6 +8,7 @@ export {
 	arbRespelledTableDoc
 } from './gfm';
 export { arbLargeDoc } from './large';
+export { arbBlockBoundaryDoc } from './block-boundaries';
 export { arbInlineSource, arbAltOnlyImage } from './inline';
 export { arbLiveDoc } from './live-mode';
 export {

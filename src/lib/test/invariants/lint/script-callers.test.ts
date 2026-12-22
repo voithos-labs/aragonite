@@ -96,6 +96,8 @@ const CALLERS = callerFiles();
 
 /** Scripts a person runs by hand: no npm script, workflow or import reaches them. */
 const HAND_RUN: Record<string, string> = {
+	'scripts/github-differential.mjs':
+		'the GitHub differential, run by hand when the block parser changes; testing.md names it',
 	'scripts/issues/audit-issues.mjs': 'a maintainer runs it before a release; rules.md names it',
 	'scripts/ci/ci-time.mjs': 'a report of the last dev push, run by hand; its header says how',
 	'scripts/vendor/extract-spec-examples.mjs': 'regenerates the CommonMark examples on a spec bump',

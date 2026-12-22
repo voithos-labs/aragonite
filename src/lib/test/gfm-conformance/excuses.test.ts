@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { diffInput, type Divergence } from './differ';
+import { readFileSync } from 'node:fs';
+import { diffInput, diffOutlines, type Divergence } from './differ';
 import {
 	explainDivergence,
 	foldBareAutolinks,
 	eraseImageAlt,
-	hasAstralBesideDelimiter
+	hasAstralBesideDelimiter,
+	OUTLINE_DECLARATIONS
 } from './excuses';
 import type { NormalNode } from './normalize';
 
@@ -164,4 +166,34 @@ describe('neutralizers', () => {
 		expect(hasAstralBesideDelimiter('a𐄀 _b_')).toBe(false);
 		expect(hasAstralBesideDelimiter('*é*')).toBe(false);
 	});
+});
+
+// Miss-analysis: the outline declarations had no test of their own; the pinned set only proved
+// each one fires, never that it stays inside the shape its sentence allows.
+describe('the outline declarations', () => {
+	const outline = (lines: string[]) => lines.map((line) => ({ line }));
+	const definitionTitleOverTable = '[r]: /u "t\n| a |\n| - |\nx"\n\nafter\n';
+	// GitHub's reading of it: the definition as text, then the table its title runs over.
+	const titleReadAsTable = ['paragraph', 'table', '  row: _', '  row: _', 'paragraph'];
+
+	it('excuse a definition whose title runs over a table', () => {
+		const reading = diffOutlines(definitionTitleOverTable, outline(titleReadAsTable));
+		expect(reading).toMatchObject({ declared: ['definition-above-table'], divergence: null });
+	});
+
+	it('refuse a paragraph and table the editor lacks elsewhere in that document', () => {
+		const stray = [...titleReadAsTable, 'paragraph', 'table', '  row: _'];
+		expect(diffOutlines(definitionTitleOverTable, outline(stray)).divergence).not.toBeNull();
+	});
+
+	it.each(OUTLINE_DECLARATIONS)(
+		'$name quotes a sentence its doc section holds',
+		({ allowedBy }) => {
+			const [, path, section, sentence] = /^(\S+) § (.+): "(.+)"$/.exec(allowedBy)!;
+			const doc = readFileSync(path, 'utf8');
+			const start = doc.indexOf(`# ${section}\n`);
+			expect(start, `${path} has no section ${section}`).toBeGreaterThan(-1);
+			expect(doc.slice(start, doc.indexOf('\n#', start + 1))).toContain(sentence);
+		}
+	);
 });
