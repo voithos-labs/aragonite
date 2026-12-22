@@ -11,6 +11,7 @@ import { classifyFinding } from './finding-classes';
 import { ANSWERS_DIR, loadPinnedDocuments } from './github-answers';
 
 const FINDINGS = ANSWERS_DIR + 'findings.json';
+const BLESS = 'rerun with GITHUB_FINDINGS_BLESS=1 once the reading is the one you mean';
 
 interface Finding {
 	cause: string;
@@ -45,11 +46,12 @@ describe('the editor reads every pinned document as GitHub renders it', () => {
 			const filed = known.get(id);
 			return filed?.cause !== cause || filed.ours !== outlineText(divergence);
 		});
-		expect(unexplained.map(([id, finding]) => describeFinding(id, finding, known.get(id)))).toEqual(
-			[]
+		const described = unexplained.map(([id, finding]) =>
+			describeFinding(id, finding, known.get(id))
 		);
+		expect(described, `readings no finding covers: ${BLESS}`).toEqual([]);
 		const stopped = [...known.keys()].filter((id) => !found.has(id));
-		expect(stopped, 'known findings that no longer diverge: bless them away').toEqual([]);
+		expect(stopped, `known findings that no longer diverge: ${BLESS}`).toEqual([]);
 	});
 
 	// A declaration the pinned set never meets is excusing nothing anyone has checked.
