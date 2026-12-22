@@ -18,12 +18,14 @@ import { PluginsPage } from './helpers';
 type Page = PluginsPage['page'];
 
 const N = '![N](n.png)';
+const M = '![M](m.png)';
 const Z = '![Z](z.png)';
 const A = '![A](a.png)';
 const B = '![B](b.png)';
 const box = (title: string, ...children: string[]) =>
 	`before\n\n:::strip ${title}\n\n${children.map((c) => `${c}\n\n`).join('')}:::\n\nafter\n`;
 const DOC = box('T', A, B);
+const CODE = (body: string) => `\`\`\`\n${body}\n\`\`\``;
 const PHOTO = readFileSync(resolve('static/test-fixtures/photos/sunset-120x80.png'));
 
 async function open(page: Page, doc = DOC): Promise<PluginsPage> {
@@ -40,13 +42,21 @@ async function open(page: Page, doc = DOC): Promise<PluginsPage> {
 const waiting = (page: Page) =>
 	page.locator('.strip-box').evaluate((box) => box.getAttribute('data-waiting'));
 
-const imported = (page: Page) =>
-	expect.poll(() => getCalls(page).then((calls) => calls.length)).toBe(1);
+const imported = (page: Page, calls = 1) =>
+	expect.poll(() => getCalls(page).then((made) => made.length)).toBe(calls);
 
-const pastePicture = async (page: Page) => {
-	await pasteFiles(page, [{ name: 'n.png', type: 'image/png' }]);
-	await imported(page);
+const pastePicture = async (page: Page, name = 'n.png', calls = 1) => {
+	await pasteFiles(page, [{ name, type: 'image/png' }]);
+	await imported(page, calls);
 };
+
+const source = (editor: PluginsPage) => editor.bridge.getSource();
+/** What the host heard of pictures that landed nowhere. */
+const refusals = (page: Page) =>
+	page.evaluate(() =>
+		(window as any).__test.imagePaste.errors().map((e: { message: string }) => e.message)
+	);
+const REFUSED = ['an imported image had nowhere to land; nothing inserted'];
 
 const pointIn = (page: Page, path: number[], fx: number) =>
 	page.evaluate(
@@ -126,6 +136,19 @@ const ROUTES: [string, string, (editor: PluginsPage) => Promise<unknown>, string
 		box('T', A, '***', N, B)
 	],
 	[
+		'Ctrl+V at a gap caret between two code blocks',
+		box('T', CODE('one'), CODE('two')),
+		async (editor) => {
+			await editor.focusBlockAtPath([1, 1], '```\none\n```'.length);
+			await editor.page.keyboard.press('ArrowDown');
+			const gap = () => editor.page.evaluate(() => (window as any).__test.getGapCaret());
+			await expect.poll(gap).toEqual({ parentPath: [1], index: 2 });
+			await pastePicture(editor.page);
+		},
+		'1:n.png',
+		box('T', CODE('one'), N, CODE('two'))
+	],
+	[
 		'the strip’s `+`, its own ticket listed',
 		DOC,
 		async (editor) => {
@@ -161,24 +184,182 @@ test.describe('every route lists its import in the box it lands in', () => {
 			const editor = await open(page, doc);
 			await hand(editor);
 			await expect.poll(() => waiting(page)).toBe(listed);
-			expect(await editor.bridge.getSource()).toBe(doc);
+			expect(await source(editor)).toBe(doc);
 			await releaseImport(page);
-			await expect.poll(() => editor.bridge.getSource()).toBe(after);
+			await expect.poll(() => source(editor)).toBe(after);
 			await expect.poll(() => waiting(page)).toBe(null);
 		});
 });
 
-test('a picture written at A’s first byte meanwhile: the listed slot reads 2', async ({ page }) => {
-	const editor = await open(page);
-	await editor.focusBlockAtPath([1, 1], A.length);
+test.describe('the listed slot follows what is written while it waits', () => {
+	const write = (
+		page: Page,
+		by: 'hostReplace' | 'peerWrite',
+		from: number,
+		to: number,
+		md: string
+	) =>
+		page.evaluate(([by, from, to, md]) => (window as any).__test[by as 'peerWrite'](from, to, md), [
+			by,
+			from,
+			to,
+			md
+		] as const);
+	// [row, the write while a paste at A's end waits, the listing then, the bytes after]
+	const WRITES: [string, (editor: PluginsPage) => Promise<unknown>, string, string][] = [
+		[
+			'the host writes a picture at A’s first byte',
+			({ page }) => write(page, 'hostReplace', DOC.indexOf(A), DOC.indexOf(A), `${Z}\n\n`),
+			'2:n.png',
+			box('T', Z, A, N, B)
+		],
+		[
+			'a peer writes a paragraph above the box',
+			({ page }) => write(page, 'peerWrite', 0, 0, 'peer\n\n'),
+			'1:n.png',
+			`peer\n\n${box('T', A, N, B)}`
+		],
+		[
+			'a peer takes slide B out',
+			({ page }) => write(page, 'peerWrite', DOC.indexOf(B), DOC.indexOf(':::\n\nafter'), ''),
+			'1:n.png',
+			box('T', A, N)
+		]
+	];
+	for (const [name, act, listed, after] of WRITES)
+		test(name, async ({ page }) => {
+			const editor = await open(page);
+			await editor.focusBlockAtPath([1, 1], A.length);
+			await pastePicture(page);
+			await act(editor);
+			await expect.poll(() => waiting(page)).toBe(listed);
+			await releaseImport(page);
+			await expect.poll(() => source(editor)).toBe(after);
+		});
+
+	test('an undo takes back the empty slide above it', async ({ page }) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], 0);
+		await page.keyboard.press('Enter');
+		await expect.poll(() => source(editor)).not.toBe(DOC);
+		await editor.focusBlockAtPath([1, 2], A.length);
+		await pastePicture(page);
+		await expect.poll(() => waiting(page)).toBe('2:n.png');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => source(editor)).toBe(DOC);
+		await expect.poll(() => waiting(page)).toBe('1:n.png');
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(box('T', A, N, B));
+	});
+});
+
+test.describe('a box that went while a picture waited in it', () => {
+	test('undone away and redone, the box lists nothing and the picture is refused', async ({
+		page
+	}) => {
+		const bare = 'before\n\nafter\n';
+		const editor = await open(page, bare);
+		await editor.focusBlockAtPath([0], 'before'.length);
+		await page.evaluate(
+			(md) => (window as any).__test.insertMarkdown(md, true),
+			DOC.slice('before\n\n'.length, -'\n\nafter\n'.length)
+		);
+		await expect.poll(() => source(editor)).toBe(DOC);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page);
+		await expect.poll(() => waiting(page)).toBe('1:n.png');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(() => source(editor)).toBe(bare);
+		await page.keyboard.press('ControlOrMeta+Shift+z');
+		await expect.poll(() => source(editor)).toBe(DOC);
+		expect(await waiting(page)).toBe(null);
+		await releaseImport(page);
+		await expect.poll(() => refusals(page)).toEqual(REFUSED);
+		expect(await source(editor)).toBe(DOC);
+	});
+
+	test('the same document loaded again: its box lists nothing, and the picture is refused', async ({
+		page
+	}) => {
+		const editor = await open(page);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page);
+		await expect.poll(() => waiting(page)).toBe('1:n.png');
+		await editor.loadContent(DOC);
+		await expect.poll(() => waiting(page)).toBe(null);
+		await releaseImport(page);
+		await expect.poll(() => refusals(page)).toEqual(REFUSED);
+		expect(await source(editor)).toBe(DOC);
+	});
+});
+
+test.describe('two pictures pasted at one caret, the second before the first landed', () => {
+	/** The harness holding two imports, N and M. */
+	async function openWithTwo(page: Page, doc: string) {
+		const editor = await open(page, doc);
+		await setResponses(page, [
+			{ markdown: N, hold: true },
+			{ markdown: M, hold: true }
+		]);
+		return editor;
+	}
+
+	// [the caret, the document, the block and offset, the slot of the first to land, the children
+	// after, in the order they landed]
+	const CARETS: [string, string, [number[], number], number, (x: string, y: string) => string[]][] =
+		[
+			['A’s end', DOC, [[1, 1], A.length], 1, (x, y) => [A, x, y, B]],
+			['A’s start', DOC, [[1, 1], 0], 0, (x, y) => [x, y, A, B]],
+			['the last slide’s end', DOC, [[1, 2], B.length], 2, (x, y) => [A, B, x, y]],
+			['the title’s end', DOC, [[1, 0], ':::strip T'.length], 0, (x, y) => [x, y, A, B]],
+			['an empty slide', box('T'), [[1, 1], 0], 0, (x, y) => [x, y]]
+		];
+	for (const [name, doc, [path, offset], slot, after] of CARETS)
+		for (const [order, at] of [
+			['first answered first', 0],
+			['second answered first', 1]
+		] as const)
+			test(`at ${name}, the ${order}: both land, one after the other`, async ({ page }) => {
+				const editor = await openWithTwo(page, doc);
+				await editor.focusBlockAtPath(path, offset);
+				await pastePicture(page);
+				await pastePicture(page, 'm.png', 2);
+				await expect.poll(() => waiting(page)).toBe(`${slot}:n.png ${slot}:m.png`);
+				const [first, second] = at === 0 ? [N, M] : [M, N];
+				await releaseImport(page, at);
+				await expect.poll(() => waiting(page)).toBe(`${slot + 1}:${at === 0 ? 'm' : 'n'}.png`);
+				await releaseImport(page);
+				await expect.poll(() => source(editor)).toBe(box('T', ...after(first, second)));
+				expect(await refusals(page)).toEqual([]);
+			});
+
+	test('at A’s end, with nothing done meanwhile: the caret ends after the last to land', async ({
+		page
+	}) => {
+		const editor = await openWithTwo(page, DOC);
+		await editor.focusBlockAtPath([1, 1], A.length);
+		await pastePicture(page);
+		await pastePicture(page, 'm.png', 2);
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(box('T', A, N, B));
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(box('T', A, N, M, B));
+		const caret = () => page.evaluate(() => (window as any).__test.getSelection()?.focus);
+		await expect.poll(caret).toEqual({ path: [1, 3], offset: M.length });
+	});
+});
+
+test('a picture pasted over text in the title row is listed nowhere: it lands in the title', async ({
+	page
+}) => {
+	const editor = await open(page, box('Title', A, B));
+	await editor.focusBlockAtPath([1, 0], ':::strip '.length);
+	for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowRight');
 	await pastePicture(page);
-	await page.evaluate(([at, text]) => (window as any).__test.hostReplace(at, at, text), [
-		DOC.indexOf(A),
-		`${Z}\n\n`
-	] as const);
-	await expect.poll(() => waiting(page)).toBe('2:n.png');
+	await editor.waitForRenderFlush();
+	expect(await waiting(page)).toBe(null);
 	await releaseImport(page);
-	await expect.poll(() => editor.bridge.getSource()).toBe(box('T', Z, A, N, B));
+	await expect.poll(() => source(editor)).toBe(box(`${N}le`, A, B));
 });
 
 test('a paste outside any box is listed in none', async ({ page }) => {
@@ -187,6 +368,6 @@ test('a paste outside any box is listed in none', async ({ page }) => {
 	await pastePicture(page);
 	expect(await waiting(page)).toBe(null);
 	await releaseImport(page);
-	await expect.poll(() => editor.bridge.getSource()).toBe(DOC.replace('before', `before${N}`));
+	await expect.poll(() => source(editor)).toBe(DOC.replace('before', `before${N}`));
 	expect(await waiting(page)).toBe(null);
 });

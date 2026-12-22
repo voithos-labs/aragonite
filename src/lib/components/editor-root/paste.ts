@@ -43,6 +43,7 @@ import {
 	type PasteAim
 } from '../../selection/range-bytes';
 import { pathsEqual } from '../../selection/path-math';
+import { titleRowOwner } from '../../selection/range-coverage';
 import { sharedPrefixLength } from '../../core/written-span';
 import type { EditorSelection } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
@@ -484,11 +485,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	}
 
 	/** Where a paste at `ends` lands among a box's children, from the boxes alone: beside a caret's
-	 *  child, or, landing in a line, at the child its start sits in. */
+	 *  child, or, landing in a line, at the child its start sits in; none in a title row's line. */
 	function boxPlaceOf(ends: HeldEnds | null): GapCaretPosition | null {
 		if (!ends) return null;
 		const lined = inLine(ends);
 		const at = lined ? ends.start : ends.anchor;
+		if (lined && titleRowOwner(ctx.getDoc(), at.path)) return null;
 		return boxAround(at.path, lined ? 0 : at.offset)?.gap ?? null;
 	}
 
