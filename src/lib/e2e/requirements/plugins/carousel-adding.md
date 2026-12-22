@@ -20,8 +20,9 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 - Dropped on a carousel inside a `:::note`: in the carousel, and the note's own lines don't move
 - In source mode, where the slides stack: the slot is read down the stack, so the upper half of the
   second slide is before it
-- The `+`: one picture lands after the slide shown; three land in file order. Focus stays on the
-  `+`, no caret is placed, and one undo takes it back
+- The `+`: one picture lands after the slide shown; three land in file order. Focus stays where the
+  press left it, on the `+` (in Safari, which focuses no clicked button, on the editor around it),
+  no caret is placed, and one undo takes it back
 - The `+` on an empty carousel, or one with nothing between its colon lines: a blank line off both
 - The `+` on a carousel with nothing between its colon lines, in a `:::note` written the same way:
   the blank lines go inside the carousel, and the note's lines stay flush
@@ -77,6 +78,7 @@ lands, the frame then showing it.
 
 Each time the caret lands after the picture, as for any paste.
 
+- A picture smaller than the frame, and one larger: it waits at the size and place it lands at
 - Letters typed in `After` while it waits: they stay, the caret stays after them, and the picture
   lands at its slot
 - A failed paste: "Couldn't add n.png." with Retry and Dismiss, and no byte changes. Retry lands
@@ -103,3 +105,5 @@ Each time the caret lands after the picture, as for any paste.
 - A pasted picture showed no wait and no failure: the editor held a paste's import and told the
   box nothing, so the carousel drew only the waits it started itself, and the paste rows read
   only the bytes after
+- A picture smaller than the frame waited stretched over all of it, then jumped to its own size: the
+  wait had a sizing rule of its own, and the wait rows measured no picture

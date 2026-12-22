@@ -25,7 +25,8 @@
 	const MOST_DOTS = 10;
 	const STEP_MS = 180;
 
-	/** Pictures waiting on the host's import, at `slot`, the last slot their ticket read. */
+	/** Pictures waiting on the host's import. `slot` is the last one their ticket named, since a
+	 *  ticket whose pictures land names none. */
 	interface Wait {
 		ticket: ImportTicket;
 		urls: string[];
@@ -60,12 +61,12 @@
 	);
 	const adds = $derived(ctx.mode.editable && ctx.editor.importsImages);
 	const drag = $derived(ctx.drag);
-	// Each wait's slot as the document stands now: a write inside the box redraws it.
-	const waitSlots = $derived.by(() => {
+	const slotOf = (wait: Wait) => wait.ticket.slot() ?? wait.slot;
+	/** Each waiting picture's slot as the document stands now: a write inside the box redraws it. */
+	const waiting = $derived.by(() => {
 		void block;
-		return waits.map((wait) => (wait.slot = wait.ticket.slot() ?? wait.slot));
+		return waits.flatMap((wait) => wait.ticket.files.map(() => slotOf(wait)));
 	});
-	const waiting = $derived(waits.flatMap((wait, k) => wait.ticket.files.map(() => waitSlots[k])));
 	const pending = $derived(viewing ? waits[0] : undefined);
 	/** The dots in document order: a slide's, a waiting picture's ring, and the drop's tick. */
 	const marks = $derived.by(() => {
@@ -164,8 +165,6 @@
 	}
 
 	async function settle(wait: Wait, { landed, failed }: ImportOutcome) {
-		// Unmounted, the carousel let go of its waits; drawn again, it reads them back from the editor.
-		if (gone) return;
 		waits = waits.filter((other) => other !== wait);
 		wait.urls.forEach((url) => URL.revokeObjectURL(url));
 		viewing &&= waits.length > 0;
@@ -175,7 +174,7 @@
 		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
 		if (!landed.length) return;
 		fresh = { from: wait.slot, to: wait.slot + landed.length };
-		// The strip can't scroll to a landed slide before it's drawn.
+		// A landed slide is scrolled to once it's drawn, unless the carousel itself went by then.
 		await rendered();
 		if (!gone) show(wait.slot);
 	}
@@ -201,6 +200,11 @@
 	// Every import waiting to land here, a paste's and a drop's as well as the `+`'s, is the editor's.
 	$effect(() => {
 		for (const ticket of ctx.imports) untrack(() => track(ticket));
+	});
+
+	$effect(() => {
+		void block;
+		for (const wait of waits) wait.slot = slotOf(wait);
 	});
 
 	// A failure note stays until the next write in the carousel.
@@ -398,11 +402,16 @@
 		min-width: 0;
 		overflow: hidden;
 		scroll-snap-align: start;
+		background: var(--color-bg-secondary);
+	}
+	/* A slide, and the frame while a picture waits in it, lay their picture out by one rule, so the
+	   picture lands where it waited. */
+	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child)),
+	.carousel-frame.waiting {
 		display: grid;
 		place-items: center;
 		container-type: size;
 		border-radius: var(--md-image-radius);
-		background: var(--color-bg-secondary);
 	}
 	/* The strip clips the editor's left margin, so a slide's grip stands in the frame's top-left
 	   corner, on the page colour so it reads over a picture. */
@@ -426,12 +435,14 @@
 	.carousel[data-layout='strip'] :global(.block-list > .block-host > [data-picture-line]) {
 		text-align: center;
 	}
-	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img) {
+	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img),
+	.carousel-waiting {
 		max-width: 100%;
 		object-fit: contain;
 	}
 	@supports (width: 1cqw) {
-		.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img) {
+		.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img),
+		.carousel-waiting {
 			max-width: 100cqw;
 			max-height: 100cqh;
 		}
@@ -633,16 +644,10 @@
 	/* The wait: the person's own picture, dimmed, with a thin line moving along the frame's foot.
 	   The wash is see-through, so the page colour under it hides the slide the frame covers. */
 	.carousel-frame.waiting {
-		border-radius: var(--md-image-radius);
 		background:
 			linear-gradient(var(--color-bg-secondary), var(--color-bg-secondary)), var(--color-bg);
 	}
 	.carousel-waiting {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
 		border-radius: var(--md-image-radius);
 		opacity: 0.5;
 		filter: saturate(0.6);

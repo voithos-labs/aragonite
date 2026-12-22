@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { Locator } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
@@ -317,13 +318,16 @@ test.describe('the `+`', () => {
 	for (const [name, before, names, after] of ROWS)
 		test(name, async ({ page }) => {
 			const editor = await open(page, before);
-			await setResponses(page, [{ markdown: N }, { markdown: M }, { markdown: L }]);
+			await setResponses(page, [{ markdown: N, hold: true }, { markdown: M }, { markdown: L }]);
 			await caretInAfter(editor);
+			const typing = await standing(page);
 			await pickFiles(page, names);
+			await called(page, 1);
+			const was = await standing(page);
+			expect(was.focus, 'the press takes focus out of the text').not.toBe(typing.focus);
+			await releaseImport(page);
 			await expect.poll(() => source(editor)).toBe(after);
-			const { caret, focus } = await standing(page);
-			expect(caret).toBeNull();
-			expect(focus).toMatch(/\bcarousel-add\b/);
+			expect(await standing(page)).toEqual(was);
 			await editor.focusBlockAtPath([2], 0);
 			await page.keyboard.press('ControlOrMeta+z');
 			await expect.poll(() => source(editor)).toBe(before);
@@ -644,6 +648,36 @@ test.describe('a picture pasted in a carousel', () => {
 		await page.getByRole('button', { name: 'Retry' }).click();
 		await expect.poll(() => source(editor)).toBe(carousel(N, A, B, C));
 	});
+
+	// [row, the page's width, the picture]: smaller than the frame, and larger than it on both sides.
+	const SIZES: [string, number, string][] = [
+		['a picture smaller than the frame', 900, 'sunset-120x80'],
+		['one larger than the frame', 375, 'mountain-500x350']
+	];
+	for (const [name, width, picture] of SIZES)
+		test(`${name} waits at the size and place it lands at`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			const editor = await open(page);
+			await editor.focusBlockAtPath([1, 1], A.length);
+			const file = `test-fixtures/photos/${picture}.png`;
+			const landing = `![N](/${file})`;
+			await setResponses(page, [{ markdown: landing, hold: true }]);
+			const base64 = readFileSync(resolve('static', file)).toString('base64');
+			await pasteFiles(page, [{ name: 'n.png', type: 'image/png', base64 }]);
+			await called(page, 1);
+			const drawn = (img: Locator) =>
+				img.evaluate(async (img: HTMLImageElement) => {
+					await img.decode();
+					const { x, y, width, height } = img.getBoundingClientRect();
+					return [x, y, width, height].map(Math.round);
+				});
+			const waited = await drawn(page.locator('img.carousel-waiting'));
+			await releaseImport(page);
+			await expect.poll(() => source(editor)).toBe(carousel(A, landing, B, C));
+			await expect(page.locator('img.carousel-waiting')).toHaveCount(0);
+			await expectShown(page, 1);
+			expect(await drawn(page.locator("[data-block-path='[1,2]'] img"))).toEqual(waited);
+		});
 
 	test('a picture pasted in `Before` draws no wait in the carousel', async ({ page }) => {
 		const editor = await open(page);
