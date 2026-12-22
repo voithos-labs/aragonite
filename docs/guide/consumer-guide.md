@@ -628,6 +628,14 @@ a.on('edit', ({ changes, origin }) => {
 
 So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
 
+If a CRDT such as Automerge holds the text between your editors:
+
+- All of a call's changes count in the text before the call, as an `edit`'s do. Automerge's patches each count in the text the last one left, so take off what the earlier ones added.
+- Merge and call `applyChanges` with no `await` between. A change worked out from older text can still fit, and then it lands in the wrong place without a word. If you have to wait, keep `const seen = editor.doc` first, and work the changes out again if `seen.current` has turned `false`.
+- An empty document reads `'\n'`. So where your text is `''`, hand over `{ from: 0, to: 1, insert: '' }` right after the mount or the `load`. Otherwise the first Enter is reported past the end of your text.
+- A change that waits isn't in `doc.text` yet, so don't compare the two texts right after a call.
+- If a call throws, `load` your text. That costs the undo history and the caret. A plugin that throws on the new text fails the change without the call throwing: only `error` hears it, with `applyChanges` as its `context.op`. `load` there too, and if that throws as well, relay nothing until a `load` works.
+
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
 ```ts
