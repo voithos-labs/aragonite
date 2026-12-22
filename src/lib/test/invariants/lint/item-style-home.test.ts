@@ -1,6 +1,6 @@
 /**
- * G4.610: a list item's marker and indent are written where a move joins it to a list
- * (`tree-operations/list/ordered-markers.ts`), so every join takes its siblings' style one way.
+ * G4.610: a list item's marker is written only where a move joins it to a list
+ * (`tree-operations/list/ordered-markers.ts`), the home that also sets its indent.
  * Tab's nest keeps the item's own indent; that exception has two named callers.
  */
 

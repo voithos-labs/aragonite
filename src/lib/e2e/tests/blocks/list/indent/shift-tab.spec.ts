@@ -101,8 +101,7 @@ test.describe('list Shift+Tab', () => {
 	test('Shift+Tab on an item indented four spaces or a tab lifts it to its new siblings’ indent', async () => {
 		for (const indent of ['    ', '\t']) {
 			await editor.loadContent(`- a\n${indent}- x\n- b\n`);
-			await editor.page.locator('[contenteditable="true"]', { hasText: 'x' }).click();
-			await editor.page.keyboard.press(edgeKey('lineStart'));
+			await editor.focusBlockAtPath([0, 0, 1, 0, 0], 0);
 			await editor.page.keyboard.press('Shift+Tab');
 			await editor.bridge.waitForSourceEquals('- a\n- x\n- b\n');
 

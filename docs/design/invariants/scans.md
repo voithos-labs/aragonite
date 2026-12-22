@@ -284,7 +284,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
 | G4.601 | The host's image hook is called through one function, which lists the import in the box it lands in | L |
-| G4.610 | An item that joins a list takes its marker and indent in one file; Tab's exception has two named callers | L |
+| G4.610 | An item's marker is written only in the file where a join also sets its indent; Tab's exception has two named callers | L |
 
 ### The entries
 
