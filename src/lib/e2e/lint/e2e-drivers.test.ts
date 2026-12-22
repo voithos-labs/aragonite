@@ -240,7 +240,9 @@ describeManifests(
 				[EDGE_CHORDS_SPEC]:
 					"sends both platforms' literal chords on every engine, so the Cmd+Arrow reading runs on every Linux push",
 				[MOTION_CLASS_SPEC]:
-					'sends both spellings of each edge key on every engine, so where Cmd+Arrow lands is checked on every Linux push'
+					'sends both spellings of each edge key on every engine, so where Cmd+Arrow lands is checked on every Linux push',
+				'src/lib/e2e/tests/perf/vr-document-edges.spec.ts':
+					"presses Home and End in reading mode, where they are the page's own scroll keys on every platform"
 			},
 			reason: `press edgeKey or extendKey (${PLATFORM_KEYS}): on macOS Home and End scroll the page`,
 			hits: [
