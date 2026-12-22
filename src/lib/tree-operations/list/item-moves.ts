@@ -385,6 +385,8 @@ export function liftItemBelow(
 	const outerAt = outerPath[outerPath.length - 1];
 	const parentPath = [...outerPath, item.parentItemIdx];
 	const parent = ownedAt(scope, parentPath);
+	// Owned where it stands and again where it lands, so the commit fixes up the blocks it takes in.
+	ownedAt(scope, itemPath);
 	// A list's later runs count on from it, whichever block list holds it.
 	const carry = carryBelow(outerParent, outerAt);
 	const [listAt, index] = liftItemOut(
@@ -404,7 +406,9 @@ export function liftItemBelow(
 		grammar
 	);
 	carry?.(true, scope.sharing, grammar);
-	return [...outerParentPath, listAt, index];
+	const movedTo = [...outerParentPath, listAt, index];
+	ownedAt(scope, movedTo);
+	return movedTo;
 }
 
 /** Where the item at `itemPath` nests: under the item above in its list, or, for a list's first
