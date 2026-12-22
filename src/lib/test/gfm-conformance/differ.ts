@@ -4,6 +4,8 @@
  * harness bug that must surface, never be counted as a divergence or a skip.
  */
 import { parseInline } from '../../core/inline';
+import { gfmEditorOutline, gfmHtmlOutline } from './block-outline';
+import { explainOutlines } from './excuses';
 import { referenceInlineReading, type ReferenceSkip } from './reference';
 import { normalizeAragonite, normalizeReference, normalEqual, type NormalNode } from './normalize';
 
@@ -49,6 +51,43 @@ export function runDiff(inputs: string[]): {
 		skippedPartialSpan,
 		compared
 	};
+}
+
+// ── GFM outline ──────────────────────────────────────────────────────────────
+
+export interface OutlineDivergence {
+	input: string;
+	ours: string[];
+	theirs: string[];
+	/** The first line at which the two differ, past every declared difference. */
+	at: number;
+}
+
+/** The editor's reading of `input` against the HTML a GFM renderer gave for it: the declared
+ *  differences it met, and the divergence none of them explains, if any. */
+export function diffGfmOutline(
+	input: string,
+	html: string,
+	read: (line: string) => string = (line) => line
+): { declared: string[]; divergence: OutlineDivergence | null } {
+	const ours = gfmEditorOutline(input).map((entry) => ({ ...entry, line: read(entry.line) }));
+	const theirs = gfmHtmlOutline(html).map((entry) => ({ ...entry, line: read(entry.line) }));
+	const { declared, outlines, at } = explainOutlines({ ours, theirs });
+	if (at === -1) return { declared, divergence: null };
+	return {
+		declared,
+		divergence: {
+			input,
+			ours: outlines.ours.map(({ line }) => line),
+			theirs: outlines.theirs.map(({ line }) => line),
+			at
+		}
+	};
+}
+
+/** The first line the two outlines differ on, as `ours ≠ theirs`: what groups a divergence. */
+export function firstDifferingLine({ ours, theirs, at }: OutlineDivergence): string {
+	return `${ours[at]?.trim() ?? '(none)'}  ≠  ${theirs[at]?.trim() ?? '(none)'}`;
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

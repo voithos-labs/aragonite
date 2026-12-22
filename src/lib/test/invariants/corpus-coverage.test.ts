@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
 	arbBlankSeparatedGfmDoc,
+	arbBlockBoundaryDoc,
 	arbGfmDoc,
 	arbIndentedGfmDoc,
 	arbInlineSource,
@@ -72,6 +73,7 @@ const LANES: Lane[] = [
 	{ name: 'arbGfmDoc', arbitrary: arbGfmDoc, floors: DOC_FLOOR },
 	{ name: 'arbBlankSeparatedGfmDoc', arbitrary: arbBlankSeparatedGfmDoc, floors: DOC_FLOOR },
 	{ name: 'arbIndentedGfmDoc', arbitrary: arbIndentedGfmDoc, floors: DOC_FLOOR },
+	{ name: 'arbBlockBoundaryDoc', arbitrary: arbBlockBoundaryDoc, floors: DOC_FLOOR },
 	{ name: 'arbLiveDoc', arbitrary: arbLiveDoc, floors: DOC_FLOOR },
 	{ name: 'arbPluginBlockSource', arbitrary: arbPluginBlockSource, floors: PLUGIN_CONSTRUCT_FLOOR },
 	{
@@ -153,6 +155,54 @@ describe('arbInlineSource draws the construct adjacencies its properties are abo
 	it.each(Object.entries(CONSTRUCTS))('draws %s', (shape, [pattern, floor]) => {
 		const found = draws.filter((source) => pattern.test(source)).length;
 		expect(found, `drew ${shape} in ${found} of ${DRAWS}`).toBeGreaterThanOrEqual(floor);
+	});
+});
+
+// The GitHub differential claims every GFM block shape meeting its neighbours, so each shape the
+// comparison is about gets a floor; patterns read lines whatever their ending.
+describe('arbBlockBoundaryDoc draws the block shapes its comparison is about', () => {
+	const draws = fc.sample(arbBlockBoundaryDoc, { numRuns: DRAWS, seed: SEED });
+	const MARKER = String.raw`(?:[-*+]|\d{1,9}[.)])`;
+	const SHAPES: Record<string, RegExp> = {
+		'a bullet list': /^ *[-*+][ \t]+\S/m,
+		'an ordered list': /^ *\d{1,9}[.)][ \t]+\S/m,
+		'a list nested in a list': new RegExp(
+			`^ *${MARKER}[ \\t]+${MARKER}[ \\t]|^[ \\t]+${MARKER}[ \\t]`,
+			'm'
+		),
+		'a quote with a lazy line': /^ {0,3}>[^\n]*\S[^\n]*\n(?! {0,3}>)[^\n]*[^\s>][^\n]*/m,
+		'a table directly under a line of text':
+			/^[^|\n]*[^\s|][^|\n]*\n[^\n]*\|[^\n]*\n *\|? *:?-+:? *(\||$)/m,
+		'a backtick fence with an info string': /^ {0,3}`{3,}[^`\s]/m,
+		'a tilde fence': /^ {0,3}~{3,}/m,
+		'indented code': /^(?: {4}|\t)\S/m,
+		'a setext heading': /\S[^\n]*\n {0,3}(?:=+|-+)[ \t]*$/m,
+		'an ATX heading': /^ {0,3}#{1,6}(?:[ \t]|$)/m,
+		'a thematic break': /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/m,
+		'an HTML block, condition 1': /^ {0,3}<pre>/m,
+		'an HTML block, condition 2': /^ {0,3}<!--/m,
+		'an HTML block, condition 3': /^ {0,3}<\?/m,
+		'an HTML block, condition 4': /^ {0,3}<!DOCTYPE/m,
+		'an HTML block, condition 5': /^ {0,3}<!\[CDATA\[/m,
+		'an HTML block, condition 6': /^ {0,3}<\/?div[ >]/m,
+		'an HTML block, condition 7': /^ {0,3}<(?:span|kbd)[^>]*>[ \t]*$/m,
+		'a link reference definition': /^ {0,3}\[[^\]]+\]:/m,
+		'a reference link': /\]\[[^\]]*\]|\[r\]/,
+		'an inline link and an image': /[^!]\[[^\]]*\]\([^)]*\)[\s\S]*!\[/,
+		'an emphasis run': /(\*\*|__)[^*_\s]/,
+		strikethrough: /~~?[^~\s]/,
+		'a tab': /\t/,
+		'a lone carriage return': /\r(?!\n)/,
+		'a final line with no line ending': /[^\n]$/,
+		'a fence ending the document': /(?:`{3,}|~{3,})[ \t]*$/
+	};
+
+	it.each(Object.entries(SHAPES))('draws %s', (shape, pattern) => {
+		const found = draws.filter((source) =>
+			pattern.test(pattern.source.includes('\\r') ? source : source.replace(/\r\n?/g, '\n'))
+		).length;
+		// Two, well under the rarest measured rate: an HTML start condition at the start of a line.
+		expect(found, `drew ${shape} in ${found} of ${DRAWS}`).toBeGreaterThanOrEqual(2);
 	});
 });
 
