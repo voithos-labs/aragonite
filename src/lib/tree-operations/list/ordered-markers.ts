@@ -233,22 +233,24 @@ function joinRun(
 		const styled = styledAs(list, marker);
 		const target = ordered ? String(number) + (styled.replace(/^\d+/, '') || '. ') : styled;
 		// The items after `from` joined too, so only the one above the run sets the indent.
-		const indent = takesIndent && j > 0 ? joinedIndent(list.children![j - 1], undefined) : null;
+		const indent = takesIndent ? joinedIndent(list.children![j - 1], undefined) : null;
 		if (target === marker && (indent === null || indent === indentOf(item))) continue;
 		writeUnsharedChild(list, j, sharing, (owned) => writeJoined(owned, target, indent, grammar));
 	}
 }
 
 /** Item `at` of `list`, which a reorder put there, at the indent of the item above it, else below
- *  it; a block list that is no list is left alone. */
+ *  it, in its run or the run beside it (`place`); a block list that is no list is left alone. */
 export function standMovedItem(
 	list: CstNode,
 	at: number,
+	place: ListPlace | null,
 	sharing: SharingState,
 	grammar: GrammarView
 ): void {
 	if (list.kind !== 'list' || !list.children?.[at]) return;
-	const indent = joinedIndent(list.children[at - 1], list.children[at + 1]);
+	const above = list.children[at - 1] ?? runEdge(place, previousRun, -1);
+	const indent = joinedIndent(above, list.children[at + 1] ?? runEdge(place, nextRun, 0));
 	if (indent === null || indent === indentOf(list.children[at])) return;
 	writeUnsharedChild(list, at, sharing, (owned) =>
 		writeJoined(owned, metadataOf(owned, 'listItem').marker, indent, grammar)
@@ -260,6 +262,16 @@ export function standMovedItem(
 function joinedIndent(above: NodeView | undefined, below: NodeView | undefined): string | null {
 	const beside = above ?? below;
 	return beside ? indentOf(beside) : null;
+}
+
+/** The item at `edge` of the run `step` finds beside `place`, if one stands there. */
+function runEdge(
+	place: ListPlace | null,
+	step: (siblings: readonly NodeView[], index: number) => number,
+	edge: 0 | -1
+): NodeView | undefined {
+	const run = place ? step(place.siblings, place.index) : -1;
+	return run < 0 ? undefined : place!.siblings[run].children?.at(edge);
 }
 
 const indentOf = (item: NodeView): string =>

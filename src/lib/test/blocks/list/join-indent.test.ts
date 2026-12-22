@@ -137,6 +137,10 @@ describe('a lifted item stands at its new siblings’ indent', () => {
 		);
 	});
 
+	it('beside two items at different indents, the one above', async () => {
+		expect(await press('- a\n    - x\n - b\n', SHIFT_TAB, 'x')).toBe('- a\n- x\n - b\n');
+	});
+
 	it('a later nested item lifts beside the parent', async () => {
 		expect(await press('- a\n    - x\n    - y\n- b\n', SHIFT_TAB, 'y')).toBe(
 			'- a\n    - x\n- y\n- b\n'
@@ -176,6 +180,28 @@ describe('a reordered item stands at the indent of the item above it', () => {
 	])('among siblings at two indents, $key.key on $at', async ({ key, at, after }) => {
 		expect(await press('- a\n    - x\n  - y\n- b\n', key, at)).toBe(after);
 	});
+
+	it('beside two items at different indents, the one above', async () => {
+		expect(await press('- p\n - q\n  - r\n', ALT_DOWN, 'p')).toBe(' - q\n - p\n  - r\n');
+	});
+
+	// A loose list's runs read as one list, so the item above can stand in the run above.
+	// Miss-analysis: each reorder row traded inside one run, so no swap's item ever had a neighbour.
+	it.each([
+		{ source: '- a\n\n - b\n\n  - c\n', key: ALT_DOWN, at: 'b', after: '- a\n\n- c\n\n- b\n' },
+		{ source: '- a\n\n - b\n\n  - c\n', key: ALT_UP, at: 'c', after: '- a\n\n- c\n\n- b\n' },
+		{
+			source: '- a\n    - x\n\n  - y\n- b\n',
+			key: ALT_UP,
+			at: 'y',
+			after: '- a\n    - y\n\n    - x\n- b\n'
+		}
+	])(
+		'traded across a loose list’s runs, $key.key on $at in $source',
+		async ({ source, key, at, after }) => {
+			expect(await press(source, key, at)).toBe(after);
+		}
+	);
 });
 
 // Tab keeps the moved item's own indent beside deeper siblings, its named exception to the join.
