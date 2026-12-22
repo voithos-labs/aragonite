@@ -13,6 +13,7 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
 - A held reveal on a block inside a blockquote or a list item, and a block put in above it inside the same container: the revealed block holds. Miss-analysis: the find rows held top-level blocks only, so no row followed a held block through a nested list.
 - Scrolled to the document's end, a paragraph put in above the view, thirty written over a block above, or another editor's paragraph through `applyChanges`: the last paragraph holds. Miss-analysis: every hold row scrolled to the middle, so no correction met the browser's clamp at the end, where a block the write slid into view was still to be measured.
 - The same in reading mode, through `applyChanges` (`edit()` refuses there): the last paragraph holds.
+- Scrolled to the document's end, a paragraph above the view removed, by the host or through `applyChanges`: the last paragraph holds. Miss-analysis: the end rows put text in above or removed the top line's block, so none shortened the page above the view, where the browser clamps the scroll before the correction lands and the correction then counts the shrink twice.
 
 ## Edge cases
 

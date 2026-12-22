@@ -257,6 +257,23 @@ for (const fixture of FIXTURES) {
 			await expectStill(page, line);
 		});
 
+		for (const by of ['a host', 'another editor'] as const) {
+			test(`at the document’s end, ${by} removing a paragraph above: the last lines stay`, async () => {
+				await scrollToEnd(page);
+				const line = await lastLine(page, fixture.blocks);
+				const gone = (await topLine(page)).index - BLOCKS_ABOVE;
+				const at = await startOf(editor, gone);
+				const to = at + `${paragraph(gone)}\n\n`.length;
+				if (by === 'a host') await hostReplace(page, at, to, '');
+				else
+					await page.evaluate(({ at, to }) => (window as any).__test.peerWrite(at, to, ''), {
+						at,
+						to
+					});
+				await expectStill(page, line);
+			});
+		}
+
 		test('control: a paragraph put in below the view leaves the top line', async () => {
 			await scrollToMiddle(page);
 			const line = await topLine(page);

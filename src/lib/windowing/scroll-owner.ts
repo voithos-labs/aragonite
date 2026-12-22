@@ -151,6 +151,8 @@ const SETTLE_TURNS = 12;
 /** The round this flush's height writes join: the pick's read, and what the header adds. */
 interface Round {
 	moved: (() => number) | null;
+	/** The scroll when the round picked its held block; null with none held. */
+	top: number | null;
 	added: number;
 	/** The held placement, and where its block is once the round's change lands. */
 	placed: { held: Placement; now: () => number[] | null } | null;
@@ -304,6 +306,12 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		return by === 0 ? null : { by };
 	}
 
+	/** The part of an upward correction the page end already made: a write that took bytes out above
+	 *  the view shortened the page, and the browser clamped the scroll before the round could write. */
+	function clampedBy(by: number, top: number | null, now: number): number {
+		return by < 0 && top !== null ? Math.max(by, Math.min(0, now - top)) : 0;
+	}
+
 	// The round's own correction writes the port directly, so closing never recurses.
 	function closeRound(): void {
 		const round = open;
@@ -326,8 +334,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
 		} else if (p && (owed !== 0 || (to && 'by' in to))) {
-			const by = (to && 'by' in to ? to.by : 0) + owed;
 			const from = p.scrollTop();
+			const by = (to && 'by' in to ? to.by - clampedBy(to.by, round.top, from) : 0) + owed;
 			p.scrollBy(by);
 			const short = from + by - p.scrollTop();
 			// The page is shorter than the tables until the blocks this flush mounted are measured.
@@ -345,7 +353,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (open) return;
 		const placed =
 			placement && resolver ? { held: placement, now: resolver.follow(placement.path) } : null;
-		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0, placed };
+		const moved = resolver?.holdForRound() ?? null;
+		// Read beside the hold's own read, so it costs no layout.
+		const top = moved && port ? port.scrollTop() : null;
+		const round: Round = { moved, top, added: 0, placed };
 		open = round;
 		roundsOpened++;
 		if (refused && !refused.round) refused.round = round;
