@@ -902,6 +902,20 @@ export function selectionBytes(
 	return { anchor: byteOf(selection.anchor) ?? focus, focus };
 }
 
+/** `at` past a write, `to` moving a byte through it: a caret and a range's start stay after text
+ *  written at them, and a range's end before it, so text typed at either edge lands outside. */
+export function selectionThrough(
+	at: SelectionBytes,
+	to: (byte: number, assoc: 1 | -1) => number
+): SelectionBytes {
+	if ('gap' in at) return { gap: to(at.gap, 1) };
+	const backward = at.focus < at.anchor;
+	const [start, end] = backward ? [at.focus, at.anchor] : [at.anchor, at.focus];
+	const from = to(start, 1);
+	const until = start === end ? from : Math.max(from, to(end, -1));
+	return backward ? { anchor: until, focus: from } : { anchor: from, focus: until };
+}
+
 export function selectionAtBytes(
 	laid: Measured,
 	at: SelectionBytes

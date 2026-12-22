@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import { type FixtureShape } from '../../../test/perf/fixtures/generate';
 import {
@@ -7,6 +8,7 @@ import {
 	measureContainerInteriorTyping,
 	measureContainerRangeRemoval,
 	measureFirstCopy,
+	measureKeyAfterPeer,
 	measureListCopy,
 	measureNewParagraphLetter,
 	measurePaste,
@@ -15,8 +17,10 @@ import {
 	measureStructuralRebuild,
 	measureTypingLatency,
 	measureTypingWithPositionReads,
+	measureUndoAfterPeers,
 	type FirstCopyShape,
-	type GiantContainer
+	type GiantContainer,
+	type LatencyMeasurement
 } from './latency-harness';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -316,6 +320,37 @@ test.describe("perf gate: a peer's write", () => {
 		test(`${shape.replace(/-/g, ' ')} 1MB remote insert`, async ({ page }) => {
 			const key = `${shape}-1MB-remote-insert`;
 			const m = await measureRemoteInsert(page, new EditorPage(page), shape, SIZE_BYTES['1MB'], 12);
+			console.log(
+				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
+					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`
+			);
+			const { baselineMs, ceilingMs } = gateFor(key);
+			console.log(`PERF-GATE ${key} ceiling=${ceilingMs.toFixed(1)}ms (baseline ${baselineMs}ms)`);
+			expect(m.p50Ms, `${key} p50 regressed past baseline+budget`).toBeLessThanOrEqual(ceilingMs);
+		});
+	}
+});
+
+// The solo undo beside an undo after 50 peer letters, and a key right after a peer's letter: the
+// first is the control the other two are read against.
+test.describe('perf gate: undo beside a peer', () => {
+	const rows: Array<[key: string, run: (page: Page) => Promise<LatencyMeasurement>]> = [
+		[
+			'many-small-blocks-1MB-undo',
+			(page) => measureUndoAfterPeers(page, new EditorPage(page), SIZE_BYTES['1MB'], 12, 0)
+		],
+		[
+			'many-small-blocks-1MB-undo-after-remote',
+			(page) => measureUndoAfterPeers(page, new EditorPage(page), SIZE_BYTES['1MB'], 12, 50)
+		],
+		[
+			'many-small-blocks-1MB-key-after-remote',
+			(page) => measureKeyAfterPeer(page, new EditorPage(page), SIZE_BYTES['1MB'], 20)
+		]
+	];
+	for (const [key, run] of rows) {
+		test(key.replace(/-/g, ' '), async ({ page }) => {
+			const m = await run(page);
 			console.log(
 				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
 					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`

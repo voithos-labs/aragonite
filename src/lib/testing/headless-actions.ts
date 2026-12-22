@@ -214,7 +214,11 @@ export function createHeadlessActions(
 		}),
 		// Nothing here draws a reference link, so the blocks a write replaced reach only a listener.
 		refreshDefinitions: (replaced) => options.onReplaced?.(replaced),
-		undoManager: createUndoManager({ doc: () => doc, version: () => contentVersion }),
+		undoManager: createUndoManager({
+			doc: () => doc,
+			version: () => contentVersion,
+			text: starts.source
+		}),
 		sharing: createSharingState(),
 		caretMemory: spy(stubCaretMemory()),
 		// Document-aware, as the editor's own is: without the document a deep table endpoint is

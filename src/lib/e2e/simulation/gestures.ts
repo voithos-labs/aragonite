@@ -78,6 +78,7 @@ import {
 	typeFootnoteReference
 } from './gestures/footnote';
 import { lateCorrection } from './gestures/correction';
+import { typeBesidePeer, type PeerPlace } from './gestures/peer';
 import { flipPresentationMode } from './gestures/presentation';
 import {
 	liveDemoteHeading,
@@ -609,6 +610,17 @@ export class Gestures {
 	async redo(): Promise<void> {
 		await this.ctx.editor.redo();
 		this.ctx.tracker.resync(await this.ctx.editor.bridge.getSource());
+	}
+
+	/** Types `words` at a block's end while a peer writes `peerWord`, then undoes and redoes the
+	 *  typing; the peer's word stays through both (`gestures/peer.ts`). */
+	typeBesidePeer(
+		blockIndex: number,
+		words: readonly string[],
+		peerWord: string,
+		place: PeerPlace
+	): Promise<void> {
+		return typeBesidePeer(this.ctx, blockIndex, words, peerWord, place);
 	}
 
 	// ── Presentation ────────────────────────────────────────────────────────────

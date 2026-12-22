@@ -100,6 +100,8 @@ export interface FrameUndo {
 	stacksToRestore(history: FrameHistory): UndoStacks | null;
 	/** Push the write's entry, unless it joins one already open. */
 	push(snapshot: CommitSnapshotArg, history: FrameHistory): void;
+	/** The write landed, before its `edit` is heard. */
+	wrote(history: FrameHistory): void;
 	restoreStacks(stacks: UndoStacks): void;
 }
 
@@ -214,6 +216,7 @@ export function createCommitFrame(
 			outcome = announced();
 		});
 		if (outcome !== 'written') return outcome;
+		undo.wrote(write.history);
 		// A write moves what the gap caret's boundary index names; after the push, so the stored
 		// entry keeps the gap.
 		deps.selectionState.clearGapCaret();

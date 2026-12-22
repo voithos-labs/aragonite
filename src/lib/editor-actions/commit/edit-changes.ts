@@ -9,6 +9,7 @@ import { piecesOf, sumTo } from '../../tree-operations/top-level-starts';
 import {
 	changesWithin,
 	composeChanges,
+	invertChanges,
 	writeChanges,
 	type ByteChange
 } from '../../tree-operations/byte-changes';
@@ -31,7 +32,7 @@ export interface EditChanges {
 export function createEditChanges(): EditChanges {
 	let listeners = 0;
 	let pending: Capture[] = [];
-	let ends: { prefix: string; suffix: string } | null = null;
+	let ends: DocumentEnds | null = null;
 	return {
 		listen() {
 			listeners++;
@@ -56,6 +57,32 @@ export function createEditChanges(): EditChanges {
 	};
 }
 
+/** A document's text around its blocks. */
+export interface DocumentEnds {
+	prefix: string;
+	suffix: string;
+}
+
+/** One write, read as it announces (`was`, the ends before it), as a call that works out its
+ *  smallest changes in the bytes before it and the write that undoes them. */
+export function writeAndUndo(
+	write: HeardWrite,
+	doc: DocumentView,
+	was: DocumentEnds,
+	after: () => string
+): () => { changes: ByteChange[]; undo: ByteChange[] } {
+	const heard = capture(write, doc, was);
+	return () => {
+		const changes = smallestOf(heard, after);
+		// Each change sits inside one run, so the bytes it replaced are that run's.
+		const slice = (from: number, to: number) => {
+			const run = heard.runs?.find((each) => each.from <= from && to <= each.to);
+			return run ? run.old.slice(from - run.from, to - run.from) : heard.old.slice(from, to);
+		};
+		return { changes, undo: invertChanges(changes, { slice }) };
+	};
+}
+
 // ── Internal ─────────────────────────────────────────────────────────────────
 
 /** One write: each run it changed with the bytes the run replaced, or, where it couldn't say, the
@@ -76,7 +103,7 @@ interface Run extends ByteChange {
 function capture(
 	{ runs, before, exact, typedEnd }: HeardWrite,
 	doc: DocumentView,
-	was: { prefix: string; suffix: string }
+	was: DocumentEnds
 ): Capture {
 	if (!before) return { runs: [], old: '' };
 	const start = (i: number) => was.prefix.length + sumTo(before, i);

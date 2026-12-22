@@ -23,6 +23,7 @@ import { admitsSnapshot, admitsWrite, startsAlone } from './reading-write-gate';
 import { createCommitFrame, reportWriteError, type FrameHistory } from './commit-frame';
 import { createLeafCommit } from './leaf-commit';
 import { createByteSplice } from './byte-splice';
+import { createTrails } from './trails';
 import type { GapCaretSelection } from '../../selection/gap-caret';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
@@ -138,6 +139,7 @@ export function createUndoController(
 
 	function pushEntry(entry: UndoEntry): void {
 		continued = null;
+		trails.pushing(entry);
 		deps.undoManager.push(entry);
 		if (inOpenStep()) {
 			stepEntry = entry;
@@ -272,6 +274,8 @@ export function createUndoController(
 
 	// ── The commit frame ──────────────────────────────────────────────────────
 
+	const trails = createTrails(deps);
+
 	// The stacks from before the current keystroke's typing push, when that push opened an entry:
 	// what a keystroke rolled back in place puts back.
 	let burstStacks: ReturnType<typeof deps.undoManager.getStacks> | null = null;
@@ -287,6 +291,7 @@ export function createUndoController(
 			pushCommitSnapshot(snapshot.path, snapshot.offset, history);
 			lastCommitEntry = deps.undoManager.peekUndo() ?? null;
 		},
+		wrote: (history) => trails.wrote(history),
 		restoreStacks: (stacks) => {
 			deps.undoManager.restoreStacks(stacks);
 			// The entry the burst opened is gone, so the next keystroke opens it again.
@@ -319,6 +324,8 @@ export function createUndoController(
 		if (remote) {
 			peerBatch.keystroke([], 0);
 			peerBatch.armPause();
+			// Before the frame asks whether anyone reads the write's changes, so it hands its own.
+			trails.beforeRemote();
 		}
 		try {
 			return await written(args, remote, stamp);
