@@ -1,0 +1,37 @@
+// Which slide a carousel's strip shows, where a step or a caret takes it, and what its slides hold:
+// plain reads, so the rules hold without mounting a carousel.
+
+import type { Block } from '@voithos-labs/aragonite/plugin';
+import { isBlankText } from '@voithos-labs/aragonite/plugin/grammar';
+
+/** The slide a strip of `count` slides, each `width` wide, shows at horizontal scroll `left`. */
+export function slideAt(left: number, width: number, count: number): number {
+	if (count === 0 || width <= 0) return 0;
+	return clamp(Math.round(left / width), count);
+}
+
+/** The slide a step of `by` from `shown` lands on: never past either end, since a document doesn't wrap. */
+export function stepTarget(shown: number, by: number, count: number): number {
+	return clamp(shown + by, count);
+}
+
+/** The index of the slide holding document byte `at`, or -1 where none does; a slide's `to` is the
+ *  first byte past it. */
+export function slideHolding(
+	slides: readonly { readonly from: number; readonly to: number }[],
+	at: number
+): number {
+	let index = slides.length - 1;
+	while (index >= 0 && slides[index].from > at) index--;
+	return index >= 0 && at < slides[index].to ? index : -1;
+}
+
+const clamp = (index: number, count: number) => Math.min(Math.max(index, 0), count - 1);
+
+/** A carousel with nothing in it yet: no child holds any text. */
+export const isEmpty = (box: Block) => box.children.every((child) => isBlankText(child.text));
+
+/** A line holding pictures and nothing else but spaces: a slide its caption names by the alt. */
+export const isPicture = (slide: Block) =>
+	slide.pieces.some((piece) => piece.kind === 'image') &&
+	slide.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));

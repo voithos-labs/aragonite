@@ -350,7 +350,7 @@ interface ImagePasteResponse {
 	/** Markdown to insert; omitted or null exercises the case where the image is skipped. */
 	markdown?: string | null;
 	reject?: boolean;
-	/** Stay pending until `release()`, so a spec can move the caret mid-import. */
+	/** Stay pending until `release`, so a spec can move the caret mid-import. */
 	hold?: boolean;
 }
 
@@ -362,7 +362,8 @@ interface ImagePasteCall {
 
 let imagePasteResponses: ImagePasteResponse[] = [];
 const imagePasteCalls: ImagePasteCall[] = [];
-let releaseHeldImport: (() => void) | null = null;
+// The imports a spec holds, oldest first.
+let heldImports: (() => void)[] = [];
 // The error the hook threw last, so a spec can tell the `error` event hands that same object on.
 let lastRejection: Error | null = null;
 let importTicket: ImportTicket | null = null;
@@ -381,7 +382,7 @@ async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 		suggestedName: image.suggestedName ?? null,
 		bytes: image.blob.size
 	});
-	if (response.hold) await new Promise<void>((resolve) => (releaseHeldImport = resolve));
+	if (response.hold) await new Promise<void>((resolve) => heldImports.push(resolve));
 	if (response.reject) throw (lastRejection = new Error('harness image import rejected'));
 	return response.markdown ?? null;
 }
@@ -694,15 +695,12 @@ export function installTestProbes({
 			setResponses: (responses: ImagePasteResponse[]): void => {
 				imagePasteResponses = responses;
 			},
-			release: (): void => {
-				releaseHeldImport?.();
-				releaseHeldImport = null;
-			},
+			release: (at = 0): void => heldImports.splice(at, 1)[0]?.(),
 			getCalls: (): ImagePasteCall[] => [...imagePasteCalls],
 			reset: (): void => {
 				imagePasteResponses = [];
 				imagePasteCalls.length = 0;
-				releaseHeldImport = null;
+				heldImports = [];
 				clipboardErrors.length = 0;
 			},
 			// Each clipboard `error` since the reset, and whether it carried the hook's own throw.

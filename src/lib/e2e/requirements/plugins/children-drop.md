@@ -12,7 +12,7 @@ box.
   with the strip scrolled to the second or the last child too
 - B6: in a 40 px gap between two children, the slot between them
 - B7: on the title row, even past the first child's middle: the first slot
-- B8: on an empty strip's frame: the first slot
+- B8: on an empty strip's frame: the first slot, a blank line off both of the box's lines
 - B9: one child, its right half: the slot after it, read along the strip's sideways layout
 - C8-1: on the title line of a one-line empty box: the first slot, never in the title text
 - A stacked box: the slot is read top to bottom, so a child's upper half is the slot before it

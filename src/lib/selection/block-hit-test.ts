@@ -100,15 +100,14 @@ export function endpointAtPoint(
 	return offset === null ? null : { path: hit.path, offset };
 }
 
-/** The boundary a picture dropped at a point lands at, in the innermost box there whose type takes
- *  children: before the first child past the point along the box's layout, or the title row's. */
+/** The boundary a picture dropped at a point lands at, in the innermost box there that takes
+ *  children: the first on its title row's line, else before the first child past the point. */
 export function childGapAtPoint(
 	editorRoot: HTMLElement,
 	doc: DocumentView,
 	clientX: number,
 	clientY: number
 ): GapCaretPosition | null {
-	let child: number[] | null = null;
 	for (
 		let el = elementAtPoint(editorRoot.ownerDocument, clientX, clientY);
 		el;
@@ -119,18 +118,22 @@ export function childGapAtPoint(
 		if (!path) continue;
 		const node = blockNodeAt(doc, path);
 		const descriptor = node && tryGetBlockKindDescriptor(node.kind);
-		if (!node?.children || !descriptor?.takesChildren) {
-			child = path;
-			continue;
-		}
+		if (!node?.children || !descriptor?.takesChildren) continue;
 		const first = slotGap(doc, path, 0)!.index;
-		if (child && child[path.length] < first) return { parentPath: path, index: first };
-		const strip = descriptor.layout === 'strip';
-		let index = first;
-		for (; index < node.children.length; index++) {
-			const box = el
+		const boxOf = (index: number) =>
+			el
 				.querySelector(`[data-block-path='${JSON.stringify([...path, index])}']`)
 				?.getBoundingClientRect();
+		// The title row's whole line is the first slot, whatever a plugin draws over it.
+		const title = first > 0 ? boxOf(0) : undefined;
+		if (title && clientY >= title.top && clientY < title.bottom)
+			return { parentPath: path, index: first };
+		// A strip's children read along the line they're drawn on, which a mode may stack.
+		const [one, two] = [boxOf(first), boxOf(first + 1)];
+		const strip = descriptor.layout === 'strip' && !(one && two && two.top >= one.bottom - 1);
+		let index = first;
+		for (; index < node.children.length; index++) {
+			const box = boxOf(index);
 			if (box && (strip ? clientX < box.left + box.width / 2 : clientY < box.top + box.height / 2))
 				break;
 		}

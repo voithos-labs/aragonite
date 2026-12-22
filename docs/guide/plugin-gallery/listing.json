@@ -1,5 +1,6 @@
 [
 	"@voithos-labs/aragonite-admonitions",
+	"@voithos-labs/aragonite-carousel",
 	"@voithos-labs/aragonite-details",
 	"@voithos-labs/aragonite-emoji",
 	"@voithos-labs/aragonite-footnotes",

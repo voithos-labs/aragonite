@@ -1,6 +1,7 @@
 /**
- * Ancestor walks for "what scrolls" (the first `auto`/`scroll` ancestor) and "what clips" (the
- * whole chain of ancestors bounding the visible region, since visibility is their intersection).
+ * Walks for "what scrolls" (the nearest ancestor a user can scroll, the first descendant a script
+ * can) and "what clips" (the whole chain of ancestors bounding the visible region, since
+ * visibility is their intersection).
  * `selection/drag-pointer.ts` keeps its own inner walk, so a change here does not change it.
  */
 
@@ -22,15 +23,6 @@ function isScriptScrollable(el: HTMLElement): boolean {
 // viewport is the rect to measure and the thing to scroll, and neither box is that rect.
 function isPageBox(el: HTMLElement): boolean {
 	return el === document.body || el === document.documentElement;
-}
-
-export function nearestScrollContainer(el: HTMLElement, stopAt: HTMLElement): HTMLElement | null {
-	let cur: HTMLElement | null = el.parentElement;
-	while (cur && cur !== stopAt) {
-		if (isScriptScrollable(cur)) return cur;
-		cur = cur.parentElement;
-	}
-	return null;
 }
 
 /** What a drag can autoscroll: an element, or the page's own viewport. */

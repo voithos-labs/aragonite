@@ -10,6 +10,7 @@ import type { Document } from '../../core/nodes';
 import type { InlineNode } from '../../core/nodes';
 import type { DocumentView, NodeView } from '../../core/node-views';
 import { wireOverlayRemeasure } from '../overlays/remeasure';
+import { blockBoxElAt } from '../../caret/block-el-lookup';
 import type { TextMoves } from '../overlays/text-moves';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
 import type { EditorEvents } from '../../editor-events';
@@ -195,7 +196,11 @@ export function createLinkCardCommitter(deps: LinkCardCommitterDeps): LinkCardCo
 			editorRoot: editorEl,
 			blockRef: undefined,
 			measure,
-			textMoves: deps.textMoves
+			textMoves: deps.textMoves,
+			anchor: () => {
+				const range = anchoredRange();
+				return range && blockBoxElAt(editorEl, range.path);
+			}
 		});
 		// An edit anywhere above the link shifts its y without touching the link itself; an undo
 		// announces itself before its tree renders, so every edit is measured a render later.

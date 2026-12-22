@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { dispatchPaste } from '../../clipboard-arm';
+import { dispatchPaste, type PastedFile } from '../../clipboard-arm';
 import { EditorPage } from '../../editor-page';
 
 /**
@@ -22,8 +22,9 @@ export interface ImagePasteResponse {
 export const setResponses = (page: Page, responses: ImagePasteResponse[]) =>
 	page.evaluate((r) => (window as any).__test.imagePaste.setResponses(r), responses);
 
-export const releaseImport = (page: Page) =>
-	page.evaluate(() => (window as any).__test.imagePaste.release());
+/** Lets the `at`th import still held go on, the oldest first. */
+export const releaseImport = (page: Page, at = 0) =>
+	page.evaluate((at) => (window as any).__test.imagePaste.release(at), at);
 
 export const getCalls = (page: Page) =>
 	page.evaluate(
@@ -49,7 +50,7 @@ export async function gotoWithHook(page: Page): Promise<EditorPage> {
  */
 export async function pasteFiles(
 	page: Page,
-	files: { name: string; type: string }[],
+	files: PastedFile[],
 	text = '',
 	at: 'focused' | 'body' = 'focused'
 ): Promise<void> {

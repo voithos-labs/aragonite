@@ -97,10 +97,17 @@ export function refusedClipboardWrites(page: Page): Promise<number> {
 
 // ── A paste event carrying data ─────────────────────────────────────────────
 
+export interface PastedFile {
+	name: string;
+	type: string;
+	base64?: string;
+}
+
 export interface PasteInit {
 	/** One string per type, as `DataTransfer.setData`. */
 	entries?: Partial<Record<ClipboardType, string>>;
-	files?: { name: string; type: string }[];
+	/** Each file holds a PNG's signature alone, or the bytes `base64` spells. */
+	files?: PastedFile[];
 	/** The element the event lands on: the focused one, the body, or the first match of a selector. */
 	at?: 'focused' | 'body' | { selector: string };
 	/** Drop the live selection just before dispatch, as the browser does past a widget it cannot enter. */
@@ -122,7 +129,9 @@ export async function dispatchPaste(page: Page, init: PasteInit): Promise<void> 
 		if (!target) throw new Error('paste: no element to paste into');
 		const data = new DataTransfer();
 		for (const file of files) {
-			data.items.add(new File([new Uint8Array([137, 80, 78, 71])], file.name, { type: file.type }));
+			const bytes = file.base64 && Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+			const held = bytes || new Uint8Array([137, 80, 78, 71]);
+			data.items.add(new File([held], file.name, { type: file.type }));
 		}
 		for (const [type, text] of Object.entries(entries)) data.setData(type, text);
 		const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });

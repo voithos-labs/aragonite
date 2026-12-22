@@ -50,6 +50,7 @@ jobs:
         plugin:
           [
             admonitions,
+            carousel,
             details,
             emoji,
             footnotes,

@@ -4,79 +4,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
 	clippingAncestors,
 	firstScrollableDescendant,
-	nearestScrollContainer,
 	userScrollportFor
 } from '../../windowing/scroll-ancestors';
-
-describe('nearestScrollContainer', () => {
-	let root: HTMLDivElement;
-
-	beforeEach(() => {
-		root = document.createElement('div');
-		document.body.appendChild(root);
-	});
-
-	afterEach(() => {
-		root.remove();
-	});
-
-	function makeChain(styles: Array<Partial<CSSStyleDeclaration>>): HTMLElement {
-		let parent: HTMLElement = root;
-		let leaf: HTMLElement = root;
-		for (const style of styles) {
-			const el = document.createElement('div');
-			Object.assign(el.style, style);
-			parent.appendChild(el);
-			parent = el;
-			leaf = el;
-		}
-		return leaf;
-	}
-
-	it('returns null when no ancestor is scrollable', () => {
-		const leaf = makeChain([{}, {}, {}]);
-		expect(nearestScrollContainer(leaf, root)).toBeNull();
-	});
-
-	it('returns the nearest ancestor with overflow-x: auto', () => {
-		const mid = makeChain([{}, { overflowX: 'auto' }, {}]);
-		const expected = mid.parentElement!;
-		expect(nearestScrollContainer(mid, root)).toBe(expected);
-	});
-
-	it('returns the nearest ancestor with overflow-y: scroll', () => {
-		const mid = makeChain([{}, { overflowY: 'scroll' }, {}]);
-		const expected = mid.parentElement!;
-		expect(nearestScrollContainer(mid, root)).toBe(expected);
-	});
-
-	it('treats overflow: hidden as scrollable (clipping context)', () => {
-		// jsdom doesn't expand the `overflow` shorthand into the longhand properties
-		// `getComputedStyle` reports, so set both axes explicitly.
-		const mid = makeChain([{}, { overflowX: 'hidden', overflowY: 'hidden' }, {}]);
-		const expected = mid.parentElement!;
-		expect(nearestScrollContainer(mid, root)).toBe(expected);
-	});
-
-	it('stops the walk at the root, even if root itself is scrollable', () => {
-		root.style.overflowX = 'auto';
-		const leaf = makeChain([{}]);
-		expect(nearestScrollContainer(leaf, root)).toBeNull();
-	});
-
-	it('picks the first scrollable ancestor, not a deeper one', () => {
-		const leaf = makeChain([
-			{ overflowX: 'auto', overflowY: 'auto' },
-			{ overflowX: 'auto', overflowY: 'auto' }
-		]);
-		const expected = leaf.parentElement!;
-		expect(nearestScrollContainer(leaf, root)).toBe(expected);
-	});
-
-	it('returns null when el has no parents up to root', () => {
-		expect(nearestScrollContainer(root, root)).toBeNull();
-	});
-});
 
 // The two ancestor searches differ on one real layout: a rounded card (`overflow: hidden`, auto
 // height) inside a scroller must autoscroll the scroller while bounded by both boxes.
@@ -132,7 +61,6 @@ describe('host-boundary walks', () => {
 		const pane = leaf.parentElement!;
 		expect(clippingAncestors(leaf)).toEqual([pane]);
 		expect(userScrollportFor(leaf)).toBe(window);
-		expect(nearestScrollContainer(leaf, root)).toBeNull(); // the inner walk ignores clip
 	});
 
 	// `html` or `body` scrolling is the window viewport, which callers already intersect with;

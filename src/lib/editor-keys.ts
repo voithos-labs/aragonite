@@ -48,12 +48,11 @@ import type { KindCue } from './components/kind-cue.svelte';
 import type { TextMoves } from './components/overlays/text-moves';
 import type { ContainerChords } from './editor-actions/container-chords';
 import type { ReadingFocus } from './components/editor-root/reading-focus.svelte';
-import type { Editor } from './schema/plugin-unit';
+import type { Editor, ImportTicket } from './schema/plugin-unit';
 import type { PlaceholderPolicy } from './components/blocks/placeholder-hint.svelte';
 import type { BlockElLookup } from './caret/block-el-lookup';
 import type {
 	CodeMenuItemsHook,
-	PasteImageHook,
 	ResolveImageUrl,
 	ImageCrossOrigin,
 	ResolveLinkUrl,
@@ -183,6 +182,8 @@ export interface EditorServices {
 	containerChords: ContainerChords;
 	/** The slot pictures dragged over the box at `path` would land at, or null; a tracked read. */
 	dragSlot(path: readonly number[]): number | null;
+	/** The picture imports waiting to land as children of the box at `path`; a tracked read. */
+	importsIn(path: readonly number[]): readonly ImportTicket[];
 }
 
 /** Host-supplied render/behavior policies. The getter members read live editor state
@@ -206,8 +207,7 @@ export interface EditorPolicies {
 	 *  answer every such route reads, with the mode and the `linkClick` prop read at the click. */
 	activationClick: ActivationClick;
 	/** The host's hooks, read at each use so a swapped or added one reaches built blocks.
-	 *  Undefined leaves an image paste on the plain-text path and renders no run or menu button. */
-	onPasteImage: () => PasteImageHook | undefined;
+	 *  Undefined renders no run or menu button. */
 	onRunCode: () => RunCodeHook | undefined;
 	codeMenuItems: () => CodeMenuItemsHook | undefined;
 	/** Whether a prose surface lets the browser's own spell checker run, read live. */

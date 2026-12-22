@@ -26,6 +26,7 @@ import {
 	parentOf,
 	readDoc,
 	titleOwner,
+	titleRowOf,
 	type RangeDoc
 } from './document';
 import {
@@ -445,14 +446,15 @@ function setIn(doc: RangeDoc, at: number, holder: LaidBlock | undefined, clip: s
 	return { source: out, caret: stop, place, line, marks, stop, under, follows, leads, closed };
 }
 
-/** The clipboard as blocks of its own at `at`, between the children of the block at `parent`: with
- *  `always` a blank line apart from the block either side, else only where two would read as one. */
+/** The clipboard as blocks of its own at `at`, between the children of the block at `parent`, set
+ *  apart as `setApart` says. */
 export function pasteApart(
 	doc: RangeDoc,
 	at: number,
 	read: () => string,
 	parent: readonly number[],
-	always: boolean
+	always: boolean,
+	edges: boolean
 ): Edit | null {
 	const named = parent.length ? doc.layout.block(parent) : undefined;
 	// A path that names no container is read as the container around the place.
@@ -460,14 +462,14 @@ export function pasteApart(
 	// Among a table's rows no block stands, and the clipboard stays unread.
 	if (holder && factsOf(doc, holder).lines === 'rows') return null;
 	const clip = read();
-	return setApart(doc, setIn(doc, at, holder, clip), holder, clip, true, always);
+	return setApart(doc, setIn(doc, at, holder, clip), holder, clip, { always, edges });
 }
 
 /** `clip` on the empty line at `at` that no block holds: its first and last blocks stay apart from
  *  the block either side where the two would read as one, save a list of its own type, which it joins. */
 export function onEmptyLine(doc: RangeDoc, at: number, clip: string): Edit {
 	const holder = holderAt(doc, at);
-	return setApart(doc, setIn(doc, at, holder, clip), holder, clip, true, false);
+	return setApart(doc, setIn(doc, at, holder, clip), holder, clip, { always: false, edges: true });
 }
 
 /** Whether the pasted list `block` joins the list `beside` it as items once nothing parts the two:
@@ -484,21 +486,23 @@ export function joinsList(
 
 const isOrdered = (list: NodeView) => !!metadataIfKind(list, 'list')?.ordered;
 
-/** `edit` with a blank line under the last block of `clip` and, with `above`, over its first: with
- *  `always` wherever none stands, else where the two blocks there would read as one. */
+/** `edit` with a blank line under and over `clip`: with `always` wherever none stands, else where
+ *  two blocks would read as one; with `edges`, off both lines of a box that holds nothing. */
 function setApart(
 	doc: RangeDoc,
 	edit: SetIn,
 	holder: LaidBlock | undefined,
 	clip: string,
-	above: boolean,
-	always: boolean
+	{ always, edges }: { always: boolean; edges: boolean }
 ): Edit {
 	const blocks = readDoc(clip, doc.host, doc.mode).tree.children.filter((b) => !isBlankText(b.raw));
 	const lines = holder ? factsOf(doc, holder).lines : 'none';
 	if (blocks.length === 0 || lines === 'rows') return edit;
 	const { source } = doc;
 	const { place } = edit;
+	// A box holding nothing has no spacing of its own to keep, so what lands stands a blank line off
+	// both of its lines: a reader that doesn't know the box reads them as lines of their own then.
+	const empty = edges && !!holder && closedByOwnLine(doc, holder) && holdsNothing(doc, holder);
 	// Between a list's items a pasted list is the list's own, and beside a list of its own type it
 	// joins it as items unless a gap caret named the place: nothing keeps either from folding in.
 	const path = holder?.path ?? [];
@@ -523,9 +527,9 @@ function setApart(
 		const oneLine = !/\n./.test(pair.upper);
 		const bare = blocks.length === 1 && oneLine && markersOnly(doc, pair.upper, 0);
 		out = parted(doc, out, under, edit.under, { ...pair, always: always && pair.placed, bare });
-	} else if (always && under > 0 && closes(doc, edit.follows ? place : next)) {
+	} else if (under > 0 && closes(doc, edit.follows ? place : next)) {
 		// Only a place past the closing line is the box's end; above it, the blank line is the place's.
-		if (edit.closed && blankOverClose(doc, holder!))
+		if (empty || (always && edit.closed && blankOverClose(doc, holder!)))
 			out = parted(doc, out, under, edit.under, null);
 	} else if (always && under > 0) {
 		// What follows the holder's last child is no child of it, yet a last pasted paragraph would
@@ -535,10 +539,13 @@ function setApart(
 		if (!findWithin(read, under, doc.host.pastMarkers(out, under), starts))
 			out = parted(doc, out, under, edit.under, null);
 	}
-	const reach = above && edit.leads ? [...doc.layout.within(lineStart(source, place), place)] : [];
+	const reach = edit.leads ? [...doc.layout.within(lineStart(source, place), place)] : [];
 	// A title row is its container's own line, never a block to stay apart from.
 	const upper = reach.findLast((b) => child(b) && b.to <= place && !titleOwner(doc, b));
-	if (!upper) return { source: out, caret: edit.caret };
+	if (!upper) {
+		const opened = empty && edit.leads ? parted(doc, out, edit.line, edit.marks, null) : out;
+		return { source: opened, caret: edit.caret + opened.length - out.length };
+	}
 	const pair = {
 		path,
 		index: upper.path.at(-1)!,
@@ -571,6 +578,12 @@ function flushAt(tree: DocumentView, path: readonly number[], index: number): Do
 		return copy;
 	};
 	return { ...tree, children: flushed(tree.children, path) };
+}
+
+/** Whether no child of the box `holder` but its title row holds any text. */
+function holdsNothing(doc: RangeDoc, holder: LaidBlock): boolean {
+	const row = titleRowOf(doc, holder)?.path.at(-1);
+	return (nodeAt(doc, holder.path).children ?? []).every((c, i) => i === row || isBlankText(c.raw));
 }
 
 /** Whether a blank line stands over the closing line of `holder`, under its opening line. */

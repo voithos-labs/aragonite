@@ -20,6 +20,8 @@
 			"@voithos-labs/aragonite-admonitions/conformance": [
 				"./packages/admonitions/src/conformance.ts"
 			],
+			"@voithos-labs/aragonite-carousel": ["./packages/carousel/src/index.ts"],
+			"@voithos-labs/aragonite-carousel/conformance": ["./packages/carousel/src/conformance.ts"],
 			"@voithos-labs/aragonite-details": ["./packages/details/src/index.ts"],
 			"@voithos-labs/aragonite-details/conformance": ["./packages/details/src/conformance.ts"],
 			"@voithos-labs/aragonite-emoji": ["./packages/emoji/src/index.ts"],

@@ -98,7 +98,6 @@ function harness(source: string, sourceStart: number, options: HarnessOptions = 
 			holdInsertion: () => createInsertionRecords([]).hold({}, null)
 		},
 		pasteOffset: (caret: number) => caret,
-		onPasteImage: () => undefined,
 		endTypingBurst: () => {},
 		selection,
 		crossBlock: options.crossBlockDeclines ? { handlePaste: async () => false } : trap,
@@ -298,7 +297,6 @@ function foldSettleHarness() {
 			holdInsertion: () => createInsertionRecords([]).hold({}, null)
 		},
 		pasteOffset: (caret: number) => caret,
-		onPasteImage: () => undefined,
 		endTypingBurst: () => {},
 		selection,
 		crossBlock: { handlePaste: async () => false, handleCut: async () => false },
