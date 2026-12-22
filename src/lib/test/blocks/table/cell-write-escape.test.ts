@@ -32,11 +32,6 @@ function committedRaw(blockEdit: ReturnType<typeof makeStubBlockEdit>): string {
 	return calls[calls.length - 1][1];
 }
 
-// A write can land after the block's own awaits (a shown source hides first), so wait for it.
-async function settleCommit(blockEdit: ReturnType<typeof makeStubBlockEdit>): Promise<void> {
-	await settleEditor(() => vi.mocked(blockEdit.updateBlockContent).mock.calls.length > 0);
-}
-
 /** Cells the row reparses into once the write has stored the gesture's text. */
 function reparsedCells(committed: string): string[] {
 	const row: CstNode = {
@@ -97,7 +92,7 @@ describe('table cell write paths escape the pipes they free', () => {
 				cancelable: true
 			})
 		);
-		await settleCommit(blockEdit);
+		await settleEditor();
 
 		expect(reparsedCells(committedRaw(blockEdit))).toEqual(['a\\<br>\\|b', 'keep']);
 	});
@@ -109,7 +104,7 @@ describe('table cell write paths escape the pipes they free', () => {
 		el.focus();
 
 		await mounted.ref().applyMenuClipboard!('cut', { start: 0, end: 2 });
-		await settleEditor(() => vi.mocked(blockEdit.updateBlockContent).mock.calls.length > 0);
+		await settleEditor();
 
 		expect(reparsedCells(committedRaw(blockEdit))).toEqual(['\\|b', 'keep']);
 	});

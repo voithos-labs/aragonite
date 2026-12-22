@@ -6,7 +6,7 @@
  * command run on a drawn block with what its drawing declares.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import type { Contribution } from '../schema/plugin-unit';
 import { togglesOf } from '../schema/inline-type';
 import { isThenable, type ContributedCommand } from '../schema/editor-contributions';
@@ -364,7 +364,7 @@ async function onDrawnBlock(
 	if (!block) return { status: 'not-applicable', detail: 'its sample reads as another type' };
 	const drawn = drawing.draw(block, standInDraw(stage));
 	// A component's effects (its bound elements) run after `draw` returns, as in a mounted editor.
-	await tick();
+	await rendered();
 	try {
 		const rejected = await ended(
 			stage,

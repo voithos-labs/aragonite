@@ -257,8 +257,8 @@ test.describe('a disabled break key writes nothing', () => {
 			if (focus) await editor.shiftClickBlock(...focus);
 			const held = await editor.bridge.getSelectionPaths();
 			await editor.pressDeclined(key);
-			// The break input lands after the keydown's verdict; one drained tick takes its write.
-			await page.evaluate(() => (window as any).__test.drainTick());
+			// The break input lands after the keydown's verdict; one drained render takes its write.
+			await page.evaluate(() => (window as any).__test.drainRender());
 			expect(await editor.bridge.getSource()).toBe(doc);
 			expect(await editor.bridge.getSelectionPaths()).toEqual(held);
 		});

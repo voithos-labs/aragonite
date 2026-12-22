@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Miss-analysis: only the resize predicate was tested, so no mounted list resized after a drop.
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createLayoutState } from '../../windowing/layout-state.svelte';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
@@ -26,7 +26,7 @@ describe('a resize after the check dropped its cache', () => {
 		});
 		// A scroll, so the batch has read the block whichever trigger it keys on.
 		await windowing.revealChild(1);
-		await tick();
+		await rendered();
 		expect(oracle.measured('b0')).toBe(MEASURED);
 
 		// The mode switch: every measured height goes, and the mounted block's box then moves with

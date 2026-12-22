@@ -2,7 +2,7 @@
 // Miss-analysis: each route that throws measured heights away had its own test or none (the width
 // and font-size watchers had none mounted), so nothing asked all four the same question.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -160,7 +160,7 @@ describe('a change that keeps the view keeps its measured heights', () => {
 		const before = editor.__test.getContentVersion();
 
 		typeInFirstBlock(target, 'one!');
-		await tick();
+		await rendered();
 
 		// The version tells the two apart: an input the editor ignored would keep the height too.
 		expect(editor.__test.getContentVersion()).not.toBe(before);

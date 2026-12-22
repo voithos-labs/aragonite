@@ -84,7 +84,7 @@ These checks run in three kinds of place:
 | G1.117 | A write never splits a CRLF pair into a lone `\r` or a lone `\n` | A·N |
 | G1.118 | A list's marker-width counts are what a recount of its items gives | A·N |
 | G1.119 | No caret the editor writes sits between a CRLF pair's `\r` and `\n` | A·N |
-| G1.121 | A menu asked to close is gone a tick later | A·N |
+| G1.121 | A menu asked to close is gone a render later | A·N |
 | G1.122 | A built-in metadata read names the kind the node is | A·N |
 | G1.128 | A caret key a selected widget passes on leaves the widget first | A·N |
 | G1.131 | A landing in reading mode leaves no browser selection in the block it landed in | A·N |
@@ -244,7 +244,7 @@ These checks run in three kinds of place:
 
 **G1.42 · A list item's checkbox and blocks say what its reload reads** (`task-marker-slot`). The checkbox is item metadata, but a write changes the block behind it, so both must match a reload: a heading behind a checkbox (`- [ ] # b` read plain) fails, and so does a plain item whose text now opens `[ ] `. Write an item's first slot through `writeKeepingTaskMarker` (G4.82); a block replacing a to-do's text gives the box up only where the bare bullet holds it (`landAtTaskStart`). An empty item is G1.44's. `checkTaskMarkerSlot` · the commit · `task-marker-slot.test.ts`.
 
-**G1.43 · A landing is a value** (`landing-is-a-value`). A commit's `landing` says where the caret goes and places nothing; the commit puts the caret down after its tick through the one caret landing (`selection/caret-landing.ts`). A landing read that moved focus or the selection fails here. Predicate `invariants/landing-value.ts :: checkLandingIsAValue` · run by `editor-actions/commit/undo-controller.ts` · `test/invariants/landing-value.test.ts`.
+**G1.43 · A landing is a value** (`landing-is-a-value`). A commit's `landing` says where the caret goes and places nothing; the commit puts the caret down once its render is in the DOM, through the one caret landing (`selection/caret-landing.ts`). A landing read that moved focus or the selection fails here. Predicate `invariants/landing-value.ts :: checkLandingIsAValue` · run by `editor-actions/commit/undo-controller.ts` · `test/invariants/landing-value.test.ts`.
 
 **G1.44 · The document keeps a block** (`keeps-a-block`). A structural commit never leaves the document, or a container it touched, with no children, unless the kind holds none on purpose (a diagram; `mustHoldChild`). The commit gives an emptied document one empty paragraph (`keepOneBlock`), and a block delete emptying a container removes it (`removeEmptiedContainer`), so this fires for a new route that skips both. `checkKeepsABlock` · both commit branches in `undo-controller.ts` · `keeps-a-block.test.ts`, `document-keeps-a-block.test.ts`.
 
@@ -272,7 +272,7 @@ These checks run in three kinds of place:
 
 **G1.77 · One caret showing** (`one-caret-showing`). After every paint, `data-caret-drawn` (which hides the browser's caret) sits on exactly the editable the bar draws for, and none while it draws nothing. A press whose click will move the caret (beside a widget, in a marker prefix) sets it early, so the browser's caret doesn't flash. It's an attribute because Svelte rewrites an editable's whole class list when its kind changes. Predicate `checkOneCaretShowing` · after each paint in `drawn-caret.svelte.ts` · `drawn-caret.spec.ts` (`caretsShowing` in every row).
 
-**G1.87 · Nothing outlives the unmount.** Unmounting ends the document in place, so a write still in flight (an `insertMarkdown` awaiting a tick, a paste awaiting its clipboard) is refused quietly at the write gate, like one for a swapped-out document. Events go quiet at once, and a caret landing stops at its next await. Nothing is asserted, since unmounting mid-write is ordinary. `admitsWrite`, `document-stamp.ts :: end`, `child-list.ts :: descendTo` · `destroy-mid-write.test.ts`, `document-stamp.test.ts`, `child-list.test.ts`, `caret-landing.test.ts`.
+**G1.87 · Nothing outlives the unmount.** Unmounting ends the document in place, so a write still in flight (an `insertMarkdown` awaiting its render, a paste awaiting its clipboard) is refused quietly at the write gate, like one for a swapped-out document. Events go quiet at once, and a caret landing stops at its next await. Nothing is asserted, since unmounting mid-write is ordinary. `admitsWrite`, `document-stamp.ts :: end`, `child-list.ts :: descendTo` · `destroy-mid-write.test.ts`, `document-stamp.test.ts`, `child-list.test.ts`, `caret-landing.test.ts`.
 
 **G1.90 · A foreign Svelte runtime is named.** A plugin component compiled against a second copy of Svelte (a precompiled plugin on the prebuilt build, say) fails the moment the editor mounts it. Every route mounting one (the block's error boundary, `mountPluginView`, the inline menu's row boundary) asks `isForeignRuntimeError`, warns `foreign-runtime` in dev and names the cause in the block's notice; G4.178 holds new routes to it. The match reads the message, so a plugin's own `undefined.call` can match too. `foreign-runtime.test.ts` mounts on a second runtime.
 
@@ -306,7 +306,7 @@ These checks run in three kinds of place:
 
 **G1.119 · No caret inside a CRLF pair** (`caret-in-line-ending-pair`). A caret written between `\r` and `\n` would edit inside the pair in WebKit and Firefox, so every selection write checks both endpoints. Arrows cross a pair in one press (`caret/caret-motion.ts` :: `motionTarget`), and a Shift+Arrow moves an anchor the browser parked inside one to before it (`extendSelectionToRaw`), and so does a landing whose caret an edit named inside one (`selection/caret-target.ts` :: `caretTargetFor`). `checkCaretOutsideLineEndingPair` · `line-ending-pairs.test.ts`.
 
-**G1.121 · A menu asked to close is gone** (`menu-closes`). Each menu closes through its own callback, so one that ignores a cause (an Escape, a press outside) would stay on screen after the editor closed it. A tick after the menu presence asks, dev checks the menu unmounted. `checkMenuClosed` · `menu-presence.test.ts`.
+**G1.121 · A menu asked to close is gone** (`menu-closes`). Each menu closes through its own callback, so one that ignores a cause (an Escape, a press outside) would stay on screen after the editor closed it. A render after the menu presence asks, dev checks the menu unmounted. `checkMenuClosed` · `menu-presence.test.ts`.
 
 **G1.122 · A metadata read names the node's kind** (`metadata-of-kind`). `metadataOf(node, kind)` is for a caller that already knows the node is a `kind` (it checked, or found the node where only that kind lives), and dev fails when it isn't. A node that might be something else, plugin containers included, is read with `metadataIfKind`, which gives undefined there. That's what keeps a container whose metadata has an `ordered` field from renumbering like a list. `core/nodes.ts` · `plugin-metadata.test.ts`.
 

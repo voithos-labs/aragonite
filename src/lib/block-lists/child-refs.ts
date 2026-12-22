@@ -1,6 +1,7 @@
 /** A block list's child-component refs, and scrolling a child into the mounted range before
  *  reading its ref. */
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 
 /** One block list's child-component refs, reached only through these accessors. Neither is
  *  reactive; `revealChildOrWait` is how a caller waits for a child to mount. */
@@ -72,7 +73,7 @@ export interface RevealChildOptions<T> {
 	readonly slots: RefSlots<T>;
 	/** This list's child count; an index at or past it can never mount. */
 	readonly childCount: number;
-	/** Scroll this list so child `index` is in the mounted range; resolves after a tick. */
+	/** Scroll this list so child `index` is in the mounted range; resolves once it renders. */
 	readonly revealChild: (index: number) => Promise<void>;
 	/** True when `index` is in the list's mounted range after `revealChild`, which lets the wait
 	 *  give up instead of hanging (VR-5). */
@@ -94,7 +95,7 @@ export async function revealChildOrWait<T>(
 	if (!opts.current()) return;
 	// Outside the recomputed range the mount cannot fire, so give up now.
 	if (opts.slots.get(index) || !opts.isInWindow(index)) return;
-	// Inside it the mount flush is at most one tick away; an entry still empty after it means a
-	// failed render left `bind:this` unset.
-	await tick();
+	// Inside it the mount is one render away; an entry still empty after it means a failed render
+	// left `bind:this` unset.
+	await rendered();
 }

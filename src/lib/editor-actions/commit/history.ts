@@ -5,7 +5,7 @@
  * writes while an entry is installed (G1.156).
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import type { HistoryActions } from '../../action-contracts';
 import type { UndoEntry } from '../../undo/types';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -76,9 +76,9 @@ export function createHistoryActions(
 		// Before the awaits below, so a host that loads another document meanwhile never hears
 		// this undo after its own swap.
 		emitEdit(deps, { op, path: [], timestamp: Date.now() }, replaced);
-		// The tick belongs to the document swap above, not to the restore: the new tree must
+		// The wait belongs to the document swap above, not to the restore: the new tree must
 		// render before the selection restore can scroll to or address anything in it.
-		await tick();
+		await rendered();
 		// Into view, not held: a caret the undo put off screen comes to the nearest edge, and one
 		// already on screen stays where it is.
 		const outcome = selection
@@ -150,7 +150,7 @@ export function createHistoryActions(
 		deps.caretMemory.forget();
 		controller.flushDebouncedCheckpoint();
 		// A draft's step renders first, so its block repaints when the undo takes the edit back.
-		if (deps.undoManager.peekUndo() !== top) await tick();
+		if (deps.undoManager.peekUndo() !== top) await rendered();
 	}
 
 	return {

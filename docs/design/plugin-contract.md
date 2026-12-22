@@ -76,6 +76,7 @@ Verdict is whether a surface has to freeze now (breaking-if-deferred) or can be 
 | A drawing's own pointer gesture (`Drawn.keep`) | additive-later | Built now | A declaration the editor reads at press time, not a hook, so it's additive by construction, and it stops no press, since a drawing sits inside the editor (G1.252). mermaid claims its pan with it |
 | Scroll hold across a drawing swap (`ctx.keepScroll()`) | additive-later | Built now | One more call on the drawing context; a drawing that never calls it sees nothing |
 | A box's waiting picture imports (`ctx.imports`, `ImportTicket.files`) | additive-later | Built now | The editor holds a paste's import and works out its slot, so only the editor can tell a box what waits in it. One live list on the drawing context, beside `drag`, carries a paste's, a drop's and an `importImages` call's alike, and a box drawn again after scrolling away still has it. A drawing that never reads it sees nothing |
+| The editor's wait for its own render (`rendered` on `/plugin`) | additive-later | Built now, an added export | A component that focuses or measures what its block's last write drew awaits the editor's own wait, which means the same in both Svelte modes (Svelte's `tick()` waits a frame in async mode). Nothing a plugin already binds changes |
 
 ## The frozen foundation
 

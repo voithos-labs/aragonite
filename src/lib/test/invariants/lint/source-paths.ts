@@ -18,6 +18,7 @@ export const SOURCE = {
 	devChecks: 'src/lib/dev-checks.ts',
 	devChecksStripped: 'src/lib/dev-checks-stripped.ts',
 	pluginView: 'src/lib/plugin-view.ts',
+	rendered: 'src/lib/rendered.ts',
 
 	// ── Parsing and the inline pipeline ─────────────────────────────────────
 	cstNodes: 'src/lib/core/nodes.ts',
@@ -192,6 +193,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	devChecks: 'export let devChecksOn',
 	devChecksStripped: 'export const devChecksOn',
 	pluginView: 'export function mountPluginView',
+	rendered: 'export async function rendered',
 
 	// ── Parsing and the inline pipeline ─────────────────────────────────────
 	cstNodes: 'export type LeafBlockKind',

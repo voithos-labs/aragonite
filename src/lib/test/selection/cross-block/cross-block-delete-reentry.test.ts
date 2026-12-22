@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { replaceRange } from '#lib/selection/cross-block/range-replace.js';
 import { serialize } from '#lib/core/serializer.js';
 import type { EditEvent } from '#lib/editor-events.js';
@@ -19,7 +19,7 @@ describe('a range removal re-entered before the first settles', () => {
 		const expected = serialize(single.deps.doc);
 
 		// Overlap: the second call arrives before the first settles (key auto-repeat Backspace, or a
-		// paste during the commit's tick).
+		// paste during the commit's wait for its render).
 		const env = makeEnv();
 		// Every op, unfiltered: nothing on this path emits the debounced `input` (no typing precedes
 		// the delete), so a spurious second event of any op fails the assertion.
@@ -30,7 +30,7 @@ describe('a range removal re-entered before the first settles', () => {
 		const first = replaceRange(env.mutCtx, BACKSPACE);
 		const second = replaceRange(env.mutCtx, BACKSPACE);
 		await Promise.all([first, second]);
-		await tick();
+		await rendered();
 
 		expect(editOps).toEqual(['delete']);
 		expect(serialize(env.deps.doc)).toBe(expected);

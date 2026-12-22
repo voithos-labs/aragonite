@@ -7,7 +7,7 @@
  */
 
 import { afterAll, afterEach, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	resetEditorEnv,
 	setDevWarnSink,
@@ -167,9 +167,9 @@ const STOLEN_SINK =
 
 /** The per-test check, exported so the gate's own suite can drive it without a nested runner. */
 export async function enforceWarnGate(): Promise<void> {
-	// A dev-mode check may defer its own warning (`reportContestedClaim` awaits a tick first);
+	// A dev-mode check may defer its own warning (`reportContestedClaim` awaits a render first);
 	// without this the warning lands on the next test, or on no test at all.
-	await tick();
+	await rendered();
 	const unclaimed = findUnallowlistedWarns(takeDevWarns());
 	// The environment settings are module state every test in the file shares, so a leaked
 	// override would make the next test depend on run order.
@@ -197,8 +197,8 @@ export function auditWarnDeclarations(
 	if (late.length > 0) {
 		problems.push(
 			`${late.length} devWarn fire(s) arrived after the last test's verdict:\n${listRecords(late)}\n` +
-				'Nothing could attribute them. A guard that defers past a tick is claimed by the ' +
-				'test that provokes it (`await tick()` before `takeDevWarns()`), not by the file.'
+				'Nothing could attribute them. A guard that defers past a render is claimed by the ' +
+				'test that provokes it (`await rendered()` before `takeDevWarns()`), not by the file.'
 		);
 	}
 	return problems;
@@ -207,7 +207,7 @@ export function auditWarnDeclarations(
 afterEach(enforceWarnGate);
 
 afterAll(async () => {
-	await tick();
+	await rendered();
 	const problems = auditWarnDeclarations(
 		declaredTags,
 		firedTags,

@@ -300,7 +300,7 @@ describe('a paste rewrite where pasted blocks land', () => {
 			const landed = editor.source();
 			expect(read).toHaveLength(1);
 			expect(landed).not.toBe(doc);
-			// Focus follows the caret a tick after the paste, and undo is pressed where it landed.
+			// Focus follows the caret a render after the paste, and undo is pressed where it landed.
 			await editor.settle();
 			await pressKey(document.activeElement!, { key: 'z', ctrlKey: true });
 			await editor.settle();

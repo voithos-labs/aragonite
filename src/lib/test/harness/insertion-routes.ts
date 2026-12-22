@@ -5,7 +5,7 @@
 // clipboard row); plus any other hardware key, sent the same way. jsdom inserts nothing itself, so
 // the insert is done here, replacing the DOM selection as a browser does.
 
-import { settleEditor } from './settle';
+import { dispatchKey, settleEditor, thenDefaultAction } from './settle';
 import { microtaskCheckpoint } from './microtask-settle';
 import { surfaceAt, type MountedEditor } from './mount-editor.svelte';
 import { cellAt } from '../blocks/table/mount-table';
@@ -44,11 +44,12 @@ export async function insertBy(
 			await pressHardwareKey(el, { key: ch });
 			continue;
 		}
-		if (route === 'soft key after an unnamed keydown') {
-			if (await keydownTaken(el, { key: 'Unidentified' })) continue;
-		}
 		const inputType = route === 'replacement' ? 'insertReplacementText' : 'insertText';
-		await inputEvent(el, inputType, ch);
+		if (route === 'soft key after an unnamed keydown') {
+			await thenDefaultAction(dispatchKey(el, { key: 'Unidentified' }), () =>
+				inputEvent(el, inputType, ch)
+			);
+		} else await inputEvent(el, inputType, ch);
 	}
 }
 
@@ -62,7 +63,15 @@ export async function pressHardwareKey(
 	el: HTMLElement,
 	init: KeyboardEventInit
 ): Promise<KeyOutcome> {
-	if (await keydownTaken(el, init)) return 'keydown';
+	let outcome: KeyOutcome = 'keydown';
+	await thenDefaultAction(dispatchKey(el, init), async () => {
+		outcome = await beforeInputOf(el, init);
+	});
+	return outcome;
+}
+
+/** A hardware key's default action: its `beforeinput`, then a printable key's insert. */
+async function beforeInputOf(el: HTMLElement, init: KeyboardEventInit): Promise<KeyOutcome> {
 	const inputType = beforeInputTypeOf(init);
 	if (inputType === null) return 'browser';
 	if (inputType === 'insertText') {
@@ -84,9 +93,9 @@ export async function deleteBy(el: HTMLElement, key: 'Backspace' | 'Delete'): Pr
 /** A soft keyboard's Backspace: `beforeinput` with no keydown, then the browser's own removal
  *  where the editor leaves it. */
 export async function softBackspace(el: HTMLElement): Promise<void> {
-	const before = dispatchBeforeInput(el, 'deleteContentBackward');
-	await settleEditor();
-	if (!before.defaultPrevented) await browserDelete(el, 'Backspace');
+	await thenDefaultAction(dispatchBeforeInput(el, 'deleteContentBackward'), () =>
+		browserDelete(el, 'Backspace')
+	);
 }
 
 async function browserDelete(el: HTMLElement, key: 'Backspace' | 'Delete'): Promise<void> {
@@ -98,14 +107,6 @@ async function browserDelete(el: HTMLElement, key: 'Backspace' | 'Delete'): Prom
 	const inputType = key === 'Backspace' ? 'deleteContentBackward' : 'deleteContentForward';
 	el.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }));
 	await settleEditor();
-}
-
-async function keydownTaken(el: HTMLElement, init: KeyboardEventInit): Promise<boolean> {
-	const key = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
-	el.dispatchEvent(key);
-	// The keydown handler awaits before its key arms run, as it does in the browser.
-	await settleEditor();
-	return key.defaultPrevented;
 }
 
 /** The `beforeinput` a browser sends after an unprevented keydown; null for a key that sends none. */
@@ -171,11 +172,10 @@ export function dispatchImagePaste(el: HTMLElement): Event {
 /** A `beforeinput` of `inputType`, then the browser's insert and `input` unless it was prevented;
  *  true when it was. */
 async function inputEvent(el: HTMLElement, inputType: string, data: string): Promise<boolean> {
-	const before = dispatchBeforeInput(el, inputType, { data });
-	if (!before.defaultPrevented) {
+	const before = await thenDefaultAction(dispatchBeforeInput(el, inputType, { data }), () => {
 		insertAtCaret(data);
 		el.dispatchEvent(new InputEvent('input', { inputType, data, bubbles: true }));
-	}
+	});
 	await settleEditor();
 	return before.defaultPrevented;
 }

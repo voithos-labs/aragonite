@@ -404,10 +404,10 @@
 			"keystrokeP95Ms": 58.2
 		},
 		"many-small-blocks-1MB-remote-insert": {
-			"loadMs": 108.6,
-			"keystrokeP50Ms": 17,
-			"keystrokeP95Ms": 22.8,
-			"derived": "2026-12-21: CI's production reading (run 50798428048) divided by its PERF_RUNNER_SCALE of 2.5, since the calibration machine is away; re-bless there"
+			"loadMs": 174.7,
+			"keystrokeP50Ms": 63.7,
+			"keystrokeP95Ms": 77,
+			"derived": "2026-12-21: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50798428048, 50828572848), since the calibration machine is away; re-bless there"
 		},
 		"giant-single-list-1MB-paste-blocks": {
 			"loadMs": 229.2,
@@ -415,10 +415,10 @@
 			"keystrokeP95Ms": 38.8
 		},
 		"giant-single-list-1MB-remote-insert": {
-			"loadMs": 145.2,
-			"keystrokeP50Ms": 14.4,
-			"keystrokeP95Ms": 18.2,
-			"derived": "2026-12-21: CI's production reading (run 50798428048) divided by its PERF_RUNNER_SCALE of 2.5, since the calibration machine is away; re-bless there"
+			"loadMs": 239.8,
+			"keystrokeP50Ms": 32.2,
+			"keystrokeP95Ms": 41.7,
+			"derived": "2026-12-21: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50798428048, 50828572848), since the calibration machine is away; re-bless there"
 		},
 		"giant-single-blockquote-1MB-paste-blocks": {
 			"loadMs": 152.9,

@@ -147,7 +147,7 @@ describe('foldRevealIfSelectionEscaped: containment scope', () => {
 		// The click's own queued selectionchange lands after showSource swapped but before
 		// placeCaret moves into the source, so an unchecked containment test would hide it again.
 		placeCaretAt(b.trailingText(), 2);
-		const settling = b.revealFirst(); // not awaited: left at the tick before placeCaret
+		const settling = b.revealFirst(); // not awaited: left at the wait before placeCaret
 
 		b.interaction.foldRevealIfSelectionEscaped();
 		await settleEditor();

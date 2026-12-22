@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installEditorFocusAnnouncer,
 	installModActiveTracker,
@@ -47,31 +47,31 @@ describe('editor-root listeners: blur announcer', () => {
 		const t = announcer();
 		t.outside.focus();
 		t.root.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: t.outside }));
-		await tick();
+		await rendered();
 		expect(t.count()).toBe(1);
 	});
 
 	it('emits when focus departs for no target at all', async () => {
 		const t = announcer();
 		t.root.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
-		await tick();
+		await rendered();
 		expect(t.count()).toBe(1);
 	});
 
 	it('stays silent when focus moves within the root', async () => {
 		const t = announcer();
 		t.root.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: t.inside }));
-		await tick();
+		await rendered();
 		expect(t.count()).toBe(0);
 	});
 
 	// A structural commit unmounts the focused block (focusout, no relatedTarget) and puts
-	// focus back after its own tick: focus that came back never left.
+	// focus back after its own render: focus that came back never left.
 	it('stays silent when focus returns to the root within the flush', async () => {
 		const t = announcer();
 		t.root.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
 		t.inside.focus();
-		await tick();
+		await rendered();
 		expect(t.count()).toBe(0);
 	});
 });

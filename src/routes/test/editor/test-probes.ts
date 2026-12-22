@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type {
 	InputRecording,
 	InputRecordingHandle,
@@ -474,10 +474,10 @@ export function installTestProbes({
 			try {
 				if (editor.__test.readSource() === md) {
 					source.load(md === '' ? '\n' : '');
-					await tick();
+					await rendered();
 				}
 				source.load(md);
-				await tick();
+				await rendered();
 			} finally {
 				off();
 			}
@@ -864,7 +864,7 @@ export function installTestProbes({
 			keydownCount: interactionTraceKeydownCount
 		},
 		// The harness's one way to wait out a gesture that records no keydown result.
-		drainTick: (): Promise<void> => tick(),
+		drainRender: (): Promise<void> => rendered(),
 		// ── The consumer's diagnostics call (real, not the extracted builder) ──
 		// Through the real call, so the `includeSource ?? false` default is exercised where
 		// it lives.

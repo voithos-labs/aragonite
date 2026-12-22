@@ -63,8 +63,8 @@ export function createTextBatch(deps: TextBatchDeps): TextBatch {
 			if (needsCheckpoint) return;
 			clearTimer();
 			if (pausesHeld) return;
-			// A real-time pause, not async sequencing (G4.4 allowlist): tick() is a microtask
-			// and cannot express "stopped typing for 250 ms".
+			// A real-time pause, not sequencing (G4.4 allowlist): `rendered()` is a microtask and
+			// cannot express "stopped typing for 250 ms".
 			timer = setTimeout(batch.interrupt, UNDO_DEBOUNCE_MS);
 		},
 		interrupt() {

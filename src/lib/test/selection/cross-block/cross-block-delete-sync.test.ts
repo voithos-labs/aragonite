@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { replaceRange } from '#lib/selection/cross-block/range-replace.js';
 import { makeRangeEnv } from './range-context';
 import { parse } from '#lib/core/parser.js';
@@ -47,7 +47,7 @@ describe('a composition’s removal, before any await: commit-primitive converge
 		void replaceRange(env.mutCtx, { kind: 'composition' });
 		expect(env.deps.undoManager.getStacks().undo).toHaveLength(1);
 
-		await tick();
+		await rendered();
 		await env.history.requestUndo();
 		expect(serialize(env.deps.doc)).toBe(original);
 	});
@@ -78,7 +78,7 @@ describe('cross-block delete beside the folded trailing blank (GH #129)', () => 
 		env.deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1], offset: 4 });
 
 		void replaceRange(env.mutCtx, { kind: 'composition' });
-		await tick();
+		await rendered();
 
 		expect(serialize(env.deps.doc)).toBe('\n');
 		expect(env.doc.suffix).toBe('');
@@ -100,7 +100,7 @@ describe('cross-block delete beside the folded trailing blank (GH #129)', () => 
 		env.deps.selectionState.enterCrossBlock({ path: [0], offset: 0 }, { path: [1, 0], offset: 1 });
 
 		void replaceRange(env.mutCtx, { kind: 'composition' });
-		await tick();
+		await rendered();
 
 		expect(serialize(env.deps.doc)).toBe('\n');
 		expect(env.doc.suffix).toBe('');

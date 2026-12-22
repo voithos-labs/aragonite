@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Miss-analysis: every follow case wrote a paragraph, never a kind whose write rule changes bytes.
 import { describe, expect, it } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
@@ -80,7 +80,7 @@ describe('the popover follow after a kind rewrites the bytes it was given', () =
 		const s = secondImageSelected(pad);
 
 		s.changeTo('![a longer!](a.png) ![b](a.png)\n');
-		await tick();
+		await rendered();
 
 		expect(s.selection.widget?.sourceStart).toBe(20);
 	});
@@ -91,7 +91,7 @@ describe('the popover follow after a kind rewrites the bytes it was given', () =
 
 		// A later change that moves nothing: the selected image stays where it is.
 		s.changeTo('![a](a.png) ![b](a.png)\n');
-		await tick();
+		await rendered();
 
 		expect(s.selection.widget?.sourceStart).toBe(12);
 	});

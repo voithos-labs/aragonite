@@ -6,7 +6,8 @@
  */
 
 import { neverACommand } from '../../browser/composition';
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Attachment } from 'svelte/attachments';
 import { assertInvariant, devWarn } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuClosed } from '../../invariants/menu-closes';
@@ -74,7 +75,7 @@ export function createMenuPresence(deps: MenuPresenceDeps): MenuPresence {
 
 	function closeMenu(menu: OpenMenu, cause: MenuCloseCause): boolean {
 		const taken = menu.close(cause);
-		void tick().then(() =>
+		void rendered().then(() =>
 			assertInvariant('menu-closes', () => checkMenuClosed(open.includes(menu), cause))
 		);
 		return taken;

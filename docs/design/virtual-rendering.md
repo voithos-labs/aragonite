@@ -62,8 +62,8 @@ Lists don't scroll. They write heights into their tables, and the scroll owner t
 
 1. It opens on the first height write (or just before a list rebuilds its table).
 2. It picks the block to keep still, from the scroll and the tables as they are right then, and notes where that block sits.
-3. Every height written before the next tick joins it, whatever wrote it: an edit re-measuring three nested lists, a rebuild, a mount batch, a size report.
-4. At the tick it reads where the block sits now and scrolls by the difference (or not at all, when that's zero).
+3. Every height written before the editor's next render is in the DOM joins it, whatever wrote it: an edit re-measuring three nested lists, a rebuild, a mount batch, a size report.
+4. Once it is, the round reads where the block sits now and scrolls by the difference (or not at all, when that's zero).
 
 Again, some technical details:
 
@@ -80,7 +80,7 @@ Again, some technical details:
 An image decoding, a font swapping in, a lazy embed: those have to be accounted for too, lest we cause the dreaded slide. So everything a list windows (a block, a list item, a table row) watches its own size, and its list corrects for any change.
 
 - That's one hook, `src/lib/windowing/use-measured-child.svelte.ts` :: `useMeasuredChild`. It joins the batch at mount, measures again after an edit and on a resize, always into the child's own list under the child's own id. A list never reports its own height to the list above it; that list measures the container's box like any other child.
-- Every watched child shares one ResizeObserver per editor, and its callback only records heights. The scroll write comes at the tick after, so nothing the correction moves lands inside the browser's size reports. The observer is made after the editor's own width watcher, so a width change rebuilds the tables before the blocks' reports arrive.
+- Every watched child shares one ResizeObserver per editor, and its callback only records heights. The scroll write comes a render later, so nothing the correction moves lands inside the browser's size reports. The observer is made after the editor's own width watcher, so a width change rebuilds the tables before the blocks' reports arrive.
 - A child starts watching its size one frame after it mounts, since a watch begun while the browser is still handing out size reports is skipped (and logged as a ResizeObserver loop error). The mount's own height comes from the batch anyway.
 
 ### For the curious
@@ -116,7 +116,7 @@ A plugin container that lays its children out side by side (a carousel) can't be
 
 ## Doing something to a block you can't see
 
-Example: undo lands the caret five thousand blocks away, search jumps to the next match, focus moves off the bottom of the window. To account for that, anything that must touch a block's DOM first reveals it: the editor walks its path (remember how absolute indices allow for stable, absolute paths? yeah, this is one of the uses) from the top, scrolling each windowed scope to the target, waiting for that target to mount, rinse and repeat till we finally get to the thing we touch. A level whose target is already mounted (in the window, in the overscan band (the few extra blocks mounted past each edge), or pinned) is skipped for free, so the common short hop resolves in a tick with no scroll.
+Example: undo lands the caret five thousand blocks away, search jumps to the next match, focus moves off the bottom of the window. To account for that, anything that must touch a block's DOM first reveals it: the editor walks its path (remember how absolute indices allow for stable, absolute paths? yeah, this is one of the uses) from the top, scrolling each windowed scope to the target, waiting for that target to mount, rinse and repeat till we finally get to the thing we touch. A level whose target is already mounted (in the window, in the overscan band (the few extra blocks mounted past each edge), or pinned) is skipped for free, so the common short hop resolves at once, with no scroll.
 
 Sometimes the block can never mount: it lives inside a collapsed `<details>` block, or a guess was off and the scroll missed. Reveal gives up instead of hanging, and that's fine. The document and the selection are data (paths and offsets, remember), the operation already did its real work on them, and only the very last step, putting the browser's caret in a DOM node, needed the block to exist. The caret shows up the next time the block mounts.
 

@@ -6,7 +6,8 @@
  * the next frame for a move the browser made; it reads layout and writes only the bar and the mark.
  */
 
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 import { MediaQuery } from 'svelte/reactivity';
 import type { SelectionState } from '../selection/selection-state.svelte';
 import {
@@ -139,7 +140,7 @@ export function createDrawnCaret(deps: DrawnCaretDeps): EditorDrawnCaret {
 		if (requested) return;
 		requested = true;
 		markCaretRequest();
-		void tick().then(paintRequested);
+		void rendered().then(paintRequested);
 	}
 
 	function paintRequested(): void {

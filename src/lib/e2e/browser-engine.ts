@@ -69,7 +69,7 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 	pointerAfterDrag:
 		"Playwright's WebKit sends no pointerup when a drag ends and no pointerdown for the next press, so whatever waits on the release waits on",
 	queuedKey:
-		"Firefox over BiDi makes a key in the page's own process, so a key sent while the page is busy fires, and is stamped, only once it frees",
+		'Firefox over BiDi stamps a key sent while the page is busy with the time the page frees, so the key cannot be shown to have waited in the queue',
 	nativeDrop:
 		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",
 	modifierDrop:

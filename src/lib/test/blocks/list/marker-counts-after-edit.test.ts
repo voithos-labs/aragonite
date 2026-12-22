@@ -4,7 +4,7 @@
 // Miss-analysis: the rows that made a to-do in place ran with the perf instruments on, which turn
 // the dev recount off, and source mode's column doesn't move, so nothing compared the counts.
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { Document } from '#lib/core/nodes.js';
 import { parse } from '#lib/core/parser.js';
 import {
@@ -24,7 +24,7 @@ type Seam = { getDocument(): Document };
 describe('a list’s marker-width counts after an edit', () => {
 	it('match a fresh parse when an item becomes a to-do and back', async () => {
 		const editor = mountEditor<Seam>({ source: '- a\n- b\n', presentationMode: 'source' });
-		await tick();
+		await rendered();
 		const stored = () => Array.from(editor.instance.__test.getDocument().children[0].markerWidths!);
 		const parsed = () => Array.from(parse(editor.source()).children[0].markerWidths!);
 		const steps: Record<string, string> = {};
@@ -34,7 +34,7 @@ describe('a list’s marker-width counts after an edit', () => {
 		};
 		const type = async (text: string) => {
 			typeInto(surfaceAt(editor, [0, 0, 0]), text);
-			await tick();
+			await rendered();
 		};
 		const press = async (shiftKey: boolean) => {
 			await pressKeyAt(editor, [0, 0, 0], 0, { key: 'z', ctrlKey: true, shiftKey });

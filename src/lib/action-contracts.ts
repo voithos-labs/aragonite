@@ -46,7 +46,7 @@ export type UndoGrouping = 'entry' | 'join-typing';
 export type DiscardIfNoop = boolean;
 
 /**
- * Where the caret goes after a commit, read after the tick so it sees the tree the commit left.
+ * Where the caret goes after a commit, read once the commit renders, so it sees the tree it left.
  * It returns a value and places nothing; the commit puts the caret there through the editor's
  * caret landing (`selection/caret-landing.ts`), and null leaves the caret where it is.
  */

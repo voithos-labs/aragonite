@@ -10,6 +10,7 @@ import {
 	placeCaret,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { pressHardwareKey } from '#lib/test/harness/insertion-routes.js';
 import { cellAt, installTableLayoutStubs } from './mount-table';
 
 let restoreLayout: () => void;
@@ -40,16 +41,7 @@ describe('the caret-edge delete still rewrites a cell whose text opens like a ma
 		placeCaret(el, cell.length - 2);
 
 		// The key's keydown passes, so its delete arrives at `beforeinput`.
-		el.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
-		);
-		el.dispatchEvent(
-			new InputEvent('beforeinput', {
-				inputType: 'deleteContentBackward',
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pressHardwareKey(el, { key: 'Backspace' });
 		await mounted.settle();
 
 		expect(mounted.source()).toBe(expected);

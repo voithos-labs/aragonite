@@ -3,7 +3,8 @@
 // that are already built, as the consumer guide promises.
 // Miss-analysis: every case mounted with the prop fixed, so nothing pinned a switch after mount.
 import { describe, it, expect, afterEach } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installLayoutStubs,
 	mountEditor,
@@ -26,7 +27,7 @@ function handleCount(): number {
 async function setHandles(on: boolean): Promise<void> {
 	mounted!.props.blockDragHandles = on;
 	flushSync();
-	await tick();
+	await rendered();
 	await mounted!.settle();
 }
 

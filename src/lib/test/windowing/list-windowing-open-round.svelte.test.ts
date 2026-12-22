@@ -2,7 +2,8 @@
 // Miss-analysis: every window row read a table and a scroll that matched, so none saw a rebuild
 // unmount the block at the top in the flush before its correction, remounting it from estimates.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { HeightOracle } from '../../windowing/height-estimator';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
@@ -44,7 +45,7 @@ describe('a list while a round is open', () => {
 		flushSync();
 		expect(windowing.window.start, 'b20 stays mounted until the round closes').toBe(before.start);
 
-		await tick();
+		await rendered();
 		// The round kept b20 still: 20 blocks of 90px above it.
 		expect(port.scrollTop()).toBe(1800);
 		cleanup();

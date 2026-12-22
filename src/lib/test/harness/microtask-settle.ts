@@ -12,7 +12,7 @@ export async function settlesWithin(p: Promise<unknown>, turns = 50): Promise<bo
 	return settled;
 }
 
-/** Far more turns than the longest chain of ticks the editor awaits inside a listener. */
+/** Far more turns than the longest chain of awaits the editor runs inside a listener. */
 export const MICROTASK_CHECKPOINT_TURNS = 1000;
 
 /** The browser's checkpoint: every microtask a listener queued runs before the next event. */

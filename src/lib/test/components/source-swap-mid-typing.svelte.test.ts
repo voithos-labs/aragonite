@@ -4,7 +4,8 @@
 // Miss-analysis: the swap rows pinned the typing `edit` the swap released as correct, and no row
 // had a host react to it.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { flushSync, mount, tick, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { installLayoutStubs, placeCaret } from '#lib/test/harness/mount-editor.svelte.js';
 import { dispatchKey, settleEditor } from '#lib/test/harness/settle.js';
 import { UNDO_DEBOUNCE_MS } from '#lib/editor-actions/commit/text-batch.js';
@@ -39,13 +40,13 @@ function mountHost(text: string, echo = false) {
 			vi.useFakeTimers();
 			surface().textContent = blockText;
 			surface().dispatchEvent(new InputEvent('input', { bubbles: true }));
-			await tick();
+			await rendered();
 		},
 		/** Loads `next`, then lets the pause run out. */
 		async loadThenPause(next: string) {
 			host.load(next);
 			flushSync();
-			await tick();
+			await rendered();
 			await pause();
 		},
 		pause

@@ -65,4 +65,4 @@ reachable from a focused block, and no requirement covered a change to the tree 
 landing while a plugin's editing area is open at all.
 
 The keyboard commit moved focus twice (onto the block's input, then onto the diagram's view from
-the plugin's own `tick().then(focus)`), and every check read only where focus ended up.
+the plugin's own `rendered().then(focus)`), and every check read only where focus ended up.

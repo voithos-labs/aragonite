@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: every source closed over a still document, never after an undo or `source` swap.
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { mount, unmount, flushSync, tick } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
+import { settleEditor } from '#lib/test/harness/settle.js';
 import type { EditorInstance } from '#lib';
 import { Editor } from '#lib/svelte.js';
 import { headless } from '#lib/testing.js';
@@ -38,9 +39,7 @@ function mountEditorWithLiveSource(initial: string) {
 	flushSync();
 	return {
 		props,
-		settle: async () => {
-			for (let i = 0; i < 12; i++) await tick();
-		},
+		settle: settleEditor,
 		sourceEl: () => target!.querySelector<HTMLElement>('.math-block-source')
 	};
 }
@@ -62,7 +61,7 @@ async function revealWithDraft(
 
 describe('a render-primary fold writes back only what its reveal measured', () => {
 	// A write from elsewhere (an undo, a host's write) lands on the block before the blur arrives;
-	// the blur runs with no tick after the write, before the shown source repaints.
+	// the blur runs with no wait after the write, before the shown source repaints.
 	it('declines the fold when the document at the index moved under the open reveal', async () => {
 		const editor = mountEditorWithLiveSource(OPENED);
 		const el = await revealWithDraft(editor, '$$\ndraft\n$$');

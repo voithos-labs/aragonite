@@ -44,9 +44,9 @@ function paintedLeft(selector: string): string | undefined {
 	return document.querySelector<HTMLElement>(selector)?.style.left;
 }
 
-/** Waits on `tick()` alone, so a measure held for a frame never lands. */
-async function painted(selector: string, left: string): Promise<string | undefined> {
-	await settleEditor(() => paintedLeft(selector) === left);
+/** Waits on the settle alone, so a measure held for a frame never lands. */
+async function painted(selector: string): Promise<string | undefined> {
+	await settleEditor();
 	return paintedLeft(selector);
 }
 
@@ -62,11 +62,11 @@ describe('with animation frames held, a block overlay still paints a change', ()
 		});
 		const probe = sources.add('probe', [{ type: 'mark', path: [0], start: 0, end: 5, class: 'm' }]);
 		flushSync();
-		expect(await painted('.decoration-overlay', '0px')).toBe('0px');
+		expect(await painted('.decoration-overlay')).toBe('0px');
 
 		probe.set([{ type: 'mark', path: [0], start: 6, end: 11, class: 'm' }]);
 
-		expect(await painted('.decoration-overlay', '48px')).toBe('48px');
+		expect(await painted('.decoration-overlay')).toBe('48px');
 	});
 
 	it('repaints a moved range', async () => {
@@ -80,10 +80,10 @@ describe('with animation frames held, a block overlay still paints a change', ()
 			context: editorMountContext({ services: { rangeCoverage: () => coverage } })
 		});
 		flushSync();
-		expect(await painted('.selection-overlay-endpoint', '0px')).toBe('0px');
+		expect(await painted('.selection-overlay-endpoint')).toBe('0px');
 
 		coverage = over(6, 11);
 
-		expect(await painted('.selection-overlay-endpoint', '48px')).toBe('48px');
+		expect(await painted('.selection-overlay-endpoint')).toBe('48px');
 	});
 });

@@ -3,7 +3,7 @@
 // leaves the tree a reload of those bytes reads, as the toggle inside one block already does.
 // Miss-analysis: the cross-block write kept each block's kind by construction, and the read-back
 // check skipped top-level leaves, so a paragraph whose bytes reload as a heading passed silently.
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { describe, it, expect } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
@@ -84,7 +84,7 @@ describe('un-bolding across blocks takes the kind the bytes read as', () => {
 		env.selection.enterCrossBlock(at([0, 0], 2), at([0, 1], 5));
 
 		env.crossBlockCommands.run('format.toggleStrong');
-		await tick();
+		await rendered();
 
 		expect(env.source()).toBe('> a\n>\n> - b\n>\n> c\n');
 		expect(describeConvergence(env.deps.doc)).toBeNull();

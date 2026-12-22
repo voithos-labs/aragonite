@@ -6,7 +6,7 @@
  * is down.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkCaretCanLand } from '../../invariants/caret-can-land';
 import { isPreviewMode, type PresentationMode } from '../../presentation-mode';
@@ -71,8 +71,8 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 		}
 		focusedHostEl = host;
 		applyFocusedAttr();
-		// A tick later, since focus can move inside a render, which may not write state.
-		if (host) void tick().then(() => moves++);
+		// A render later, since focus can move inside a render, which may not write state.
+		if (host) void rendered().then(() => moves++);
 	}
 
 	function clear(): void {

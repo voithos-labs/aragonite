@@ -2,7 +2,8 @@
 // A mark's hover comes from hit-testing the pointer against the painted rects, starts once and
 // ends once per hover, keyed by the decoration rather than the rect the overlay repaints.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mount, unmount, flushSync, tick } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import DecorationOverlay from '#lib/components/overlays/DecorationOverlay.svelte';
 import type { BlockComponent } from '#lib/block-component.js';
 import { parse } from '#lib/core/parser.js';
@@ -105,7 +106,7 @@ async function swappableSource(sources: ReturnType<typeof setup>['sources'], fir
 
 async function settle(): Promise<void> {
 	flushSync();
-	await tick();
+	await rendered();
 	flushSync();
 }
 

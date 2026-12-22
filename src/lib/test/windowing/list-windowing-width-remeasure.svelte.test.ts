@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: the one width case had both corrections pick the same block, so they cancelled.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { MeasuredHeightOracle } from '../../windowing/height-estimator';
 import type { Scrollport } from '../../windowing/scrollport';
 import type { ListWindowing } from '../../windowing/list-windowing.svelte';
@@ -61,7 +62,7 @@ describe('list-windowing width re-measure', () => {
 		oracle.dropMeasured();
 		widthVersion++;
 		flushSync();
-		await tick();
+		await rendered();
 
 		expect(await screenOffsetOf(windowing, port, anchor)).toBe(heldOffset);
 		cleanup();

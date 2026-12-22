@@ -6,12 +6,13 @@
   the host's import (a paste's, a drop's, the `+`'s) stand in the frame, dimmed, until it answers.
 -->
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
-	import type {
-		ContainerDrawContext,
-		ImportOutcome,
-		ImportTicket,
-		Selection
+	import { onMount, untrack } from 'svelte';
+	import {
+		rendered,
+		type ContainerDrawContext,
+		type ImportOutcome,
+		type ImportTicket,
+		type Selection
 	} from '@voithos-labs/aragonite/plugin';
 	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
@@ -174,9 +175,9 @@
 		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
 		if (!landed.length) return;
 		fresh = { from: wait.slot, to: wait.slot + landed.length };
-		// The landed slides are drawn by the next tick, and the strip can't scroll to one before.
-		await tick();
-		show(wait.slot);
+		// The strip can't scroll to a landed slide before it's drawn.
+		await rendered();
+		if (!gone) show(wait.slot);
 	}
 
 	function picked() {
