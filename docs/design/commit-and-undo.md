@@ -17,7 +17,7 @@ interface UndoEntry {
 }
 ```
 
-Collapsed, single-block, and cross-block selections all use that one `selection` representation. The stack is capped at 200 entries (nobody has asked for more yet), and on a restore the snapshot replaces the tree, so there's never a question of which state is correct.
+Collapsed, single-block, and cross-block selections all use that one `selection` representation. The stack is capped at 200 entries (nobody has asked for more yet). On a restore the snapshot replaces the tree, so there's never a question of which state is correct, at least until a peer writes (§ Undo beside a peer).
 
 **Unless the grammar moved.** Switch a plugin off and an older entry's tree still holds that plugin's blocks, so installing it as it stands would bring them back. So when the editor reads another grammar than the entry was read under (the block openers compared one by one, plus the setext switch), the undo reads the entry's bytes again instead. It splices the live document to them the way the byte splice does (§ The byte splice), so the blocks the undo didn't touch keep their nodes and ids, and the caret goes back to the byte it held, since its path may name another block now. That leans on the live document already reading under the editor's grammar, so whatever changes the grammar reads the document again first. G1.189 checks it in dev.
 

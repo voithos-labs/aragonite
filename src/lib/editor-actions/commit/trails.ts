@@ -1,9 +1,9 @@
 /**
- * The undo stacks beside a peer: from the first peer's write, every entry
- * keeps a trail, its step as byte changes (`docs/design/commit-and-undo.md` § Undo beside a peer).
- * That write seals each entry from its snapshot, each peer's write moves every trail past itself,
- * and each of the editor's own writes goes on the front of the top's. Until then nothing is kept,
- * and a `load` or a `source` swap ends the keeping.
+ * The undo stacks beside a peer: from the first peer's write, every entry keeps a trail, its step
+ * as byte changes (`docs/design/commit-and-undo.md` § Undo beside a peer). That write works each
+ * entry's trail out from its snapshot, each peer's write moves every trail past itself, and each
+ * of the editor's own writes goes on the front of the top's. Until then nothing is kept, and a
+ * `load` or a `source` swap ends the keeping.
  */
 
 import type { UndoEntry } from '../../undo/types';
@@ -23,7 +23,7 @@ import type { DocumentStamp } from './document-stamp';
 import type { EditorActionsDeps } from '../deps';
 
 export interface Trails {
-	/** Before a peer's write lands: the first seals both stacks. */
+	/** Before a peer's write lands: the first gives every entry on both stacks its trail. */
 	beforeRemote(): void;
 	/** A write through the commit frame landed: a peer's moves every trail, the editor's own goes on
 	 *  the front of the top's. */
@@ -36,7 +36,7 @@ export function createTrails(
 	deps: Pick<EditorActionsDeps, 'doc' | 'bytes' | 'starts' | 'undoManager' | 'stamps'>
 ): Trails {
 	let stop: (() => void) | null = null;
-	// The document the trails were sealed in: a `load` or a `source` swap ends it, and the keeping.
+	// The document the trails were first kept in: a `load` or a `source` swap ends it and the keeping.
 	let sealedIn: DocumentStamp | null = null;
 	let ends: DocumentEnds = { prefix: '', suffix: '' };
 	let last: ReturnType<typeof writeAndUndo> | null = null;
