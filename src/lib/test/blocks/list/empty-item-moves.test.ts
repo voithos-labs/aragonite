@@ -76,6 +76,7 @@ const LIFTS = [
 	{ shape: 'an empty item above it', source: '- p\n- \n  - x\n', after: '- p\n- \n- x\n' },
 	{ shape: 'CRLF', source: '- \r\n  - x\r\n- b\r\n', after: '- \r\n- x\r\n- b\r\n' },
 	{ shape: 'no final line break', source: '- \n  - x', after: '- \n- x' },
+	// The empty item holds the blank line as a block, which takes two to stand between two lists.
 	{ shape: 'a blank line above it', source: '- \n\n  - x\n- b\n', after: '- \n\n\n- x\n- b\n' }
 ];
 
@@ -84,7 +85,7 @@ describe('lifting the first item under an empty item', () => {
 		{ route: 'Shift+Tab', key: SHIFT_TAB },
 		{ route: 'Backspace at its start', key: BACKSPACE }
 	])('$route', ({ key }) => {
-		it.each(LIFTS)('with $shape, changes only its indent', async ({ source, after }) => {
+		it.each(LIFTS)('with $shape, lands on its own line', async ({ source, after }) => {
 			const { bytes, focus, moved } = await press(source, key);
 			expect(bytes).toBe(after);
 			expect(focus).toEqual(moved);
