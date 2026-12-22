@@ -110,11 +110,14 @@ async function yOf(page: Page, index: number): Promise<number | null> {
 	);
 }
 
+// WebKit scrolls by whole pixels, and a removal at the end scrolls twice: the clamp, the correction.
+const ROUNDED_PX = 1.5;
+
 async function expectStill(page: Page, line: Line): Promise<void> {
 	await settle(page);
 	const y = await yOf(page, line.index);
 	expect(y, `paragraph ${line.index} was ${line.y}px below the view's top`).not.toBeNull();
-	expect(Math.abs(y! - line.y)).toBeLessThanOrEqual(1);
+	expect(Math.abs(y! - line.y)).toBeLessThanOrEqual(ROUNDED_PX);
 }
 
 /** The host's call: replace bytes `from` to `to` of the document with `text`. */

@@ -454,8 +454,10 @@ export const probes = {
 		await tapCaret(ctx, 0, 'peer-wait');
 		await ctx.page.evaluate(START_PEER_WRITES);
 		await typeSentenceOnGboard(ctx, 'peer-wait');
-		await ctx.page.evaluate(`window.__peer.phase = 'pause'`);
+		// Quiet for the tap, which waits for the line to hold still.
+		await ctx.page.evaluate(`window.__peer.phase = 'quiet'`);
 		await tapInsideWord(ctx, 0, 'peer-wait-word');
+		await ctx.page.evaluate(`window.__peer.phase = 'pause'`);
 		await sleep(PEER_PAUSE_MS);
 		const calls = await ctx.page.evaluate(STOP_PEER_WRITES);
 		ctx.device.screenshot('peer-wait');
@@ -492,6 +494,7 @@ const START_PEER_WRITES = `(() => {
 	};
 	watch();
 	peer.timer = setInterval(() => {
+		if (peer.phase === 'quiet') return;
 		const mark = 'P' + ++peer.n + 'q ';
 		peer.calls.push({ mark, phase: peer.phase, at: performance.now(), landed: null });
 		t.peerWrite(0, 0, mark);
