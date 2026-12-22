@@ -2,13 +2,18 @@
 // Who asks the scroll owner to hold a document edge, what a held edge beats, and when it lets go.
 // Miss-analysis: every hold row held a block or a placed target, and none asked for an edge the
 // browser's own scroll was heading to.
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { rendered } from '#lib/rendered.js';
+import {
+	destroyMountedEditors,
+	installLayoutStubs,
+	mountEditor
+} from '../harness/mount-editor.svelte';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 
 const END = 900;
 
-/** An owner whose next round moves the block it holds by `grow`, the caret's block when `caret`. */
+/** An owner whose rounds move the block it holds, the caret's block when `caret`. */
 function makeOwner(opts: { caret?: boolean } = {}) {
 	const port = stubScrollport({ viewportHeight: 100, maxScrollTop: END });
 	const owner = stubScrollOwner(port);
@@ -25,10 +30,10 @@ function makeOwner(opts: { caret?: boolean } = {}) {
 		syncScrollTop: () => {}
 	});
 	port.setScrollTop(300);
-	/** A round in which the held block moves 40px. */
-	async function round(): Promise<void> {
+	/** A round in which the held block moves `by` px. */
+	async function round(by = 40): Promise<void> {
 		owner.beginRound();
-		growth += 40;
+		growth += by;
 		await rendered();
 	}
 	return { port, owner, round };
@@ -92,6 +97,18 @@ describe('scroll owner: a held document edge', () => {
 		expect(port.scrollTop()).toBe(340);
 	});
 
+	it('a scroll that reaches the end holds it, and one that leaves it lets go', async () => {
+		const { port, owner, round } = makeOwner();
+		port.setScrollTop(END);
+		owner.scrolled();
+		await round(-40);
+		expect(port.scrollTop()).toBe(END);
+		port.setScrollTop(END - 300);
+		owner.scrolled();
+		await round();
+		expect(port.scrollTop()).toBe(END - 260);
+	});
+
 	it('lets go once the edge is reached and measured, so a later round holds the block', async () => {
 		const { port, owner, round } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End' }));
@@ -101,5 +118,24 @@ describe('scroll owner: a held document edge', () => {
 		port.setScrollTop(END - 200);
 		await round();
 		expect(port.scrollTop()).toBe(END - 160);
+	});
+});
+
+describe('scroll owner: what it hears ends with the editor', () => {
+	afterEach(destroyMountedEditors);
+
+	it('unmounting a page-scrolled editor leaves no scroll listener on the window', async () => {
+		installLayoutStubs();
+		const add = vi.spyOn(window, 'addEventListener');
+		const remove = vi.spyOn(window, 'removeEventListener');
+		const editor = mountEditor({ source: 'One.\n\nTwo.\n', scrollMode: 'host' });
+		await editor.settle();
+		await editor.destroy();
+		const scrollListeners = (spy: typeof add) =>
+			spy.mock.calls.filter(([type]) => type === 'scroll').map(([, listener]) => listener);
+		const removed = new Set(scrollListeners(remove));
+		expect(scrollListeners(add).filter((listener) => !removed.has(listener))).toEqual([]);
+		add.mockRestore();
+		remove.mockRestore();
 	});
 });

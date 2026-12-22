@@ -120,6 +120,8 @@ export interface ScrollOwner {
 	/** A keydown, pointerdown or wheel on the scroll container: drop any held placement. A key the
 	 *  browser scrolls to the document's start or end by holds that edge while its heights settle. */
 	release(gesture?: Event): void;
+	/** A scroll of the scroll container: reaching the end holds it while its heights settle. */
+	scrolled(): void;
 	/** Called by the root list alone. */
 	resolveTargetsWith(resolver: TargetResolver): RootListScroll;
 }
@@ -207,7 +209,6 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (port) return port;
 		const host = deps.getScrollHost();
 		if (host) port = openPort(host);
-		port?.subscribe(followEdge);
 		return port;
 	}
 
@@ -224,10 +225,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	const edgeTop = (p: Scrollport, side: Edge) => (side === 'start' ? 0 : p.endTop());
 	const atEdge = (p: Scrollport, side: Edge) => Math.abs(p.scrollTop() - edgeTop(p, side)) < 1;
 
-	// Reaching the end holds it, and leaving the held edge lets go, while a scroll still heading for
-	// it (the key's own animation) keeps it.
+	// A scroll still heading for the held edge (the key's own animation) keeps it; one heading away
+	// lets go.
 	function followEdge(): void {
-		const p = port;
+		const p = writable();
 		if (!p) return;
 		const top = p.scrollTop();
 		if (!edge && !placement && atEdge(p, 'end')) edge = { side: 'end', key: null, settling: false };
@@ -582,6 +583,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			const side = gesture && edgeKey(gesture);
 			if (side) edge = { side, key: gesture, settling: false };
 		},
+		scrolled: followEdge,
 		resolveTargetsWith(next) {
 			resolver = next;
 			return {
