@@ -1,6 +1,6 @@
 # Feature: asking for the document's end or start gets you there (VR-17)
 
-In reading mode End and Home are the browser's own scroll, aimed at the end the page had when the key went down. Blocks that mount on the way and measure taller than their guesses used to leave the reader short of the bottom, and a second press got there. Now the edge the reader asked for is held while the heights there settle, then let go.
+In reading mode End and Home are the browser's own scroll, aimed at the end the page had when the key went down, and blocks that mount on the way can measure taller than their guesses. The edge the reader asked for is held while the heights there settle, then let go, so one press gets there.
 
 Fixtures: `/test/editor` (the editor scrolls itself), `/test/page-scroll` (the page scrolls) and `/test/plugins?scroll=host` (a scrolling box around the editor), Chromium at 1280 by 720, 60 and 600 paragraphs of uneven length in wide letters, which wrap more than the guess counts. Each row clicks the first paragraph, does one gesture, waits for the scroll and the page height to stop changing, and reads how far the scroll sits from the edge.
 
