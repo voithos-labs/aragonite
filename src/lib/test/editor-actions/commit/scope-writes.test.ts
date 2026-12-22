@@ -164,14 +164,14 @@ describe('a list a mutation owned and wrote', () => {
 	});
 
 	it('gets it once, however often the mutation owned it, and none where it wrote nothing', () => {
-		const doc = parse('- \n- b\n');
+		const doc = parse('- a\n- b\n');
 		enablePerfInstruments();
 		resetPerfInstruments();
 		try {
 			writtenBelow(doc, (scope) => {
-				for (const block of [sublist('- x\n'), parse('1. y\n').children[0]]) {
+				for (const source of ['- x\n', '1. y\n']) {
 					const item = scope.own([0, 0]).at(-1)!;
-					spliceChildren(item, item.children!.length, 0, [block]);
+					spliceChildren(item, item.children!.length, 0, [parse(source).children[0]]);
 				}
 				scope.own([0, 1]);
 			});
@@ -179,8 +179,20 @@ describe('a list a mutation owned and wrote', () => {
 		} finally {
 			disablePerfInstruments();
 		}
-		// Both writes got it: the first one's blank line is gone too.
+		expect(serialize(doc)).toBe('- a\n  - x\n  1. y\n- b\n');
+	});
+
+	it('gets it over every write since it was first owned', () => {
+		const doc = parse('- \n- b\n');
+		writtenBelow(doc, (scope) => {
+			for (const block of [sublist('- x\n'), parse('1. y\n').children[0]]) {
+				const item = scope.own([0, 0]).at(-1)!;
+				spliceChildren(item, item.children!.length, 0, [block]);
+			}
+		});
+
 		expect(serialize(doc)).toBe('- \n  - x\n  1. y\n- b\n');
+		expectParseConverged(doc);
 	});
 
 	it('keeps one id per block where it took a block out and merged the ones it put in', () => {
