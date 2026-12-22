@@ -11,7 +11,7 @@ import { makeSimContext } from './helpers';
 // What each gesture is expected to do: requirements/simulation/live-editing-ops.md.
 
 const DOC = [
-	'# Live rules',
+	'# **Live** rules',
 	'',
 	'These notes pair **cell division** with plain prose and a [syllabus](https://bio.example/s).',
 	''
@@ -54,6 +54,9 @@ test.describe('note-taking simulation: live-mode editing ops', () => {
 
 		await g.liveDemoteHeading(HEADING);
 		await assertCheckpoint(ctx, 'after-demote');
+
+		await g.liveEnterAtMarkedHeading(HEADING);
+		await assertCheckpoint(ctx, 'after-marked-heading-enter');
 
 		await g.liveSplitInsideConstruct(PROSE, 'cell division');
 		await assertCheckpoint(ctx, 'after-split');

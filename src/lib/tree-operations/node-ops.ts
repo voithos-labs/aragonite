@@ -33,6 +33,7 @@ import type { SharingState } from './sharing';
 import { ensureUnsharedPath } from './unshare';
 import { replacePreservingFirst, type StructuralChange } from './structural-change';
 import { checkSingleNodeSink } from '../invariants/single-node-sink';
+import { checkSplitKeepsHeadingText } from '../invariants/split-keeps-heading-text';
 import {
 	NEXT_PROSE_LINE,
 	asBody,
@@ -165,31 +166,52 @@ export function splitNode(
 		secondHalfIndex: blockIndex + first.nodes.length,
 		landingOffset: reopened
 			? CURSOR_EXACT_START
-			: (movedHeadingLanding(node, offset) ?? CURSOR_START)
+			: (movedHeadingLanding(node, offset, reading) ?? CURSOR_START)
 	};
 }
 
-/** A split's halves of `node` cut at `offset`: structure past the text stays with the first, and a
- *  format run the cut goes through closes on it and reopens on the second where delimiters hide. */
+/** A split's halves of `node` cut at `offset`, and `at`, where in the text the cut stood: structure
+ *  past the text stays with the first, and a run the cut tears reopens where delimiters hide. */
 export function splitHalves(
 	node: NodeView,
 	offset: number,
 	owner: NodeView | undefined,
 	bodyEnding: LineEnding,
 	stores: SplitStores
-): { firstRaw: string; secondRaw: string; reopened: boolean } {
+): { firstRaw: string; secondRaw: string; reopened: boolean; at: number } {
 	const lineEnding = trailingLineEnding(node.raw, bodyEnding);
 	const cut = cutPastLineEnding(getBlockKindDescriptor(node.kind), node, offset);
-	const { head, rest } = cutKeepingStructure(node, cut);
+	const taken = cutKeepingStructure(node, cut, stores.first.reading);
+	// A cut moved past a line ending still stands at the caller's offset in the text.
+	const at = taken.at === cut ? offset : taken.at;
 	// Both halves are escaped: either can collide with the container's syntax alone (a stranded
 	// `</details>`, or a first half that is a bare closer once its trailing text is cut away).
 	const written = (half: string) =>
 		terminateLine(normalizeBodyWrite(owner, half, bodyEnding), lineEnding);
-	const literal = { firstRaw: written(head), secondRaw: written(rest), reopened: false };
+	const literal = {
+		firstRaw: written(taken.head),
+		secondRaw: written(taken.rest),
+		reopened: false
+	};
+	const halves = rebalancedHalves(node, at, literal, lineEnding, stores);
+	assertInvariant('split-keeps-heading-text', () =>
+		checkSplitKeepsHeadingText(node, stores.first.readWritten(halves.firstRaw).children)
+	);
+	return { ...halves, at };
+}
+
+/** `literal` with a format run the cut goes through closed and reopened, where delimiters hide. */
+function rebalancedHalves(
+	node: NodeView,
+	at: number,
+	literal: { firstRaw: string; secondRaw: string; reopened: boolean },
+	lineEnding: LineEnding,
+	stores: SplitStores
+): { firstRaw: string; secondRaw: string; reopened: boolean } {
 	// Only a block that hides its delimiters rebalances, since a literal half would show runs the
 	// user never saw; the rebalancer declines when its bytes do not parse back.
 	if (!stores.first.reading.hidesDelimitersAtCaret()) return literal;
-	const rebalanced = rebalanceLiveSplit(node, offset, literal.firstRaw, literal.secondRaw, stores);
+	const rebalanced = rebalanceLiveSplit(node, at, literal.firstRaw, literal.secondRaw, stores);
 	if (!rebalanced) return literal;
 	// The rewrite verifies each half on its own, where a missing final line ending is legal; side
 	// by side the halves would share a line and rejoin on reload.

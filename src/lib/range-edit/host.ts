@@ -641,7 +641,7 @@ function halvesAt(
 	lead: string,
 	cutIn: Reading
 ): [string, string] {
-	const cut = cutKeepingStructure(written, caret);
+	const cut = cutKeepingStructure(written, caret, cutIn);
 	const tail = after === '' ? cut.rest.replace(/^\r?\n/, '') : cut.rest;
 	if (!cutIn.hidesDelimitersAtCaret()) return [cut.head, tail];
 	const { holder, index, owner, lineEnding } = slotAt(doc, path);
