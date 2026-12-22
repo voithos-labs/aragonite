@@ -16,12 +16,12 @@ export function checkInstalledEntry(
 	snapshot: Document,
 	doc: Document
 ): InvariantViolation | null {
-	return offBytes(
-		'history-install',
-		`${op} left the document off its entry's bytes`,
-		serialize(snapshot),
-		doc
-	);
+	const off = offBytes(serialize(snapshot), doc);
+	if (off === null) return null;
+	return {
+		code: 'history-install',
+		message: `${op} left the document off its entry's bytes ${off}`
+	};
 }
 
 /** G1.358: an entry with a trail leaves the text before it with the trail's step undone. */
@@ -30,21 +30,19 @@ export function checkTrailInstalled(
 	expected: string,
 	doc: Document
 ): InvariantViolation | null {
-	return offBytes('trail-install', `${op} left the document off its trail's bytes`, expected, doc);
+	const off = offBytes(expected, doc);
+	if (off === null) return null;
+	return { code: 'trail-install', message: `${op} left the document off its trail's bytes ${off}` };
 }
 
-function offBytes(
-	code: string,
-	what: string,
-	expected: string,
-	doc: Document
-): InvariantViolation | null {
+/** Where `doc` first differs from `expected`, with both texts from there; null where it doesn't. */
+function offBytes(expected: string, doc: Document): string | null {
 	const installed = serialize(doc);
 	if (installed === expected) return null;
 	let at = 0;
 	while (installed[at] === expected[at]) at++;
 	const excerpt = (text: string) => JSON.stringify(text.slice(at, at + 40));
-	return { code, message: `${what} at ${at}: ${excerpt(installed)}, not ${excerpt(expected)}` };
+	return `at ${at}: ${excerpt(installed)}, not ${excerpt(expected)}`;
 }
 
 /** `waiting` drafts a save opened and left uncommitted when it returned. */
