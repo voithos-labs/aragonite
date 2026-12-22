@@ -96,7 +96,7 @@ function windowingUnit(opts: UnitOpts): ListWindowing {
 		? {
 				beginRound: scrollOwner.beginRound,
 				roundOpen: scrollOwner.roundOpen,
-				measureSoon: scrollOwner.measureSoon,
+				measureSoon: scrollOwner.measureMounts,
 				scrollToMount: scrollOwner.scrollToMount
 			}
 		: {

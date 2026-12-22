@@ -37,7 +37,7 @@ describe("a nested list's first heights", () => {
 				scroll: {
 					beginRound: owner.beginRound,
 					roundOpen: owner.roundOpen,
-					measureSoon: owner.measureSoon,
+					measureSoon: owner.measureMounts,
 					scrollToMount: owner.scrollToMount
 				},
 				getFocusIds: () => null,

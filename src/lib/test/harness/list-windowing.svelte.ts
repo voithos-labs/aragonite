@@ -139,7 +139,7 @@ function ownerWrites(owner: ScrollOwner): ListWindowingDeps['scroll'] {
 	return {
 		beginRound: owner.beginRound,
 		roundOpen: owner.roundOpen,
-		measureSoon: owner.measureSoon,
+		measureSoon: owner.measureMounts,
 		scrollToMount: owner.scrollToMount
 	};
 }

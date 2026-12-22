@@ -97,6 +97,9 @@ export interface ScrollOwner {
 	/** Runs `run` after the current flush, with every other list's and block overlay's reads, so
 	 *  blocks mounting together cost one layout. */
 	measureSoon(run: () => void): void;
+	/** A list's `measureSoon` for the blocks it mounted; what the page end refused of a correction
+	 *  while they wait is written by the round their measure opens. */
+	measureMounts(run: () => void): void;
 	/** Runs `run` once the blocks this flush mounted have been measured into the tables, before
 	 *  the browser's next size reports. */
 	afterMeasures(run: () => void): void;
@@ -181,6 +184,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	let lastMinted: Token | null = null;
 	let roundsOpened = 0;
 	let open: Round | null = null;
+	const mounts = new Set<() => void>();
+	// What the page end refused of a correction, and the round the mounted blocks' measure opens,
+	// which writes it once the tables match the page.
+	let refused: { px: number; round: Round | null } | null = null;
 	const soon = new Set<() => void>();
 	const afterSoon = new Set<() => void>();
 	let queued = false;
@@ -241,8 +248,17 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		void rendered().then(measureQueued);
 	}
 
+	function measureMounted(): void {
+		const runs = [...mounts];
+		mounts.clear();
+		for (const run of runs) run();
+		// Measures that moved nothing opened no round, and nothing is owed.
+		if (refused && !refused.round) refused = null;
+	}
+
 	function measureQueued(): void {
 		queued = false;
+		measureMounted();
 		const runs = [...soon];
 		soon.clear();
 		for (const run of runs) run();
@@ -299,12 +315,9 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			if (now) placement.path = now;
 			else drop();
 		}
-		let to = corrects ? roundTarget(round) : null;
-		// A write counts the blocks its flush mounted, or a page shorter than the tables clamps it.
-		if (to && soon.size > 0) {
-			measureQueued();
-			to = roundTarget(round);
-		}
+		const to = corrects ? roundTarget(round) : null;
+		const owed = refused?.round === round ? refused.px : 0;
+		if (refused?.round === round) refused = null;
 		// Cleared after the reads, so a table they rebuild joins this round instead of opening one.
 		open = null;
 		const p = writable();
@@ -312,8 +325,16 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (p && to && 'top' in to) {
 			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
-		} else if (p && to && 'by' in to) p.scrollBy(to.by);
-		runAfterMeasures();
+		} else if (p && (owed !== 0 || (to && 'by' in to))) {
+			const by = (to && 'by' in to ? to.by : 0) + owed;
+			const from = p.scrollTop();
+			p.scrollBy(by);
+			const short = from + by - p.scrollTop();
+			// The page is shorter than the tables until the blocks this flush mounted are measured.
+			if (mounts.size > 0 && Math.abs(short) >= 1) refused = { px: short, round: null };
+		}
+		// With mounted blocks still to measure, what waits on them runs after their round instead.
+		if (mounts.size === 0) runAfterMeasures();
 		if (!p) return;
 		for (const listener of [...closed]) listener();
 	}
@@ -327,6 +348,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0, placed };
 		open = round;
 		roundsOpened++;
+		if (refused && !refused.round) refused.round = round;
 		void rendered().then(() => {
 			if (open === round) closeRound();
 		});
@@ -435,6 +457,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		measureSoon(run) {
 			queue();
 			soon.add(run);
+		},
+		measureMounts(run) {
+			queue();
+			mounts.add(run);
 		},
 		afterMeasures(run) {
 			queue();
