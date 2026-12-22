@@ -1,9 +1,9 @@
 /**
- * The undo stacks beside a peer: from the first peer's write that finds a step to undo, every entry
+ * The undo stacks beside a peer: from the first peer's write, every entry
  * keeps a trail, its step as byte changes (`docs/design/commit-and-undo.md` § Undo beside a peer).
  * That write seals each entry from its snapshot, each peer's write moves every trail past itself,
  * and each of the editor's own writes goes on the front of the top's. Until then nothing is kept,
- * and once both stacks are empty again the keeping stops.
+ * and a `load` or a `source` swap ends the keeping.
  */
 
 import type { UndoEntry } from '../../undo/types';
@@ -19,10 +19,11 @@ import { selectionBytes, selectionThrough } from '../../selection/range-bytes';
 import { lineKey } from '../../schema/line-keys';
 import { writeAndUndo, type DocumentEnds } from './edit-changes';
 import type { FrameHistory } from './commit-frame';
+import type { DocumentStamp } from './document-stamp';
 import type { EditorActionsDeps } from '../deps';
 
 export interface Trails {
-	/** Before a peer's write lands: the first that finds a step seals both stacks. */
+	/** Before a peer's write lands: the first seals both stacks. */
 	beforeRemote(): void;
 	/** A write through the commit frame landed: a peer's moves every trail, the editor's own goes on
 	 *  the front of the top's. */
@@ -32,21 +33,26 @@ export interface Trails {
 }
 
 export function createTrails(
-	deps: Pick<EditorActionsDeps, 'doc' | 'bytes' | 'starts' | 'undoManager'>
+	deps: Pick<EditorActionsDeps, 'doc' | 'bytes' | 'starts' | 'undoManager' | 'stamps'>
 ): Trails {
 	let stop: (() => void) | null = null;
+	// The document the trails were sealed in: a `load` or a `source` swap ends it, and the keeping.
+	let sealedIn: DocumentStamp | null = null;
 	let ends: DocumentEnds = { prefix: '', suffix: '' };
 	let last: ReturnType<typeof writeAndUndo> | null = null;
 
 	const stacks = () => deps.undoManager.getStacks();
-	const empty = ({ undo, redo }: ReturnType<typeof stacks>) => undo.length + redo.length === 0;
 
-	function unseal(): void {
-		stop?.();
-		stop = last = null;
+	function sealed(): boolean {
+		if (stop && !sealedIn?.live) {
+			stop();
+			stop = last = sealedIn = null;
+		}
+		return stop !== null;
 	}
 
-	function seal(both: ReturnType<typeof stacks>): void {
+	function seal(): void {
+		const both = stacks();
 		const live = deps.bytes.measured();
 		for (const stack of [both.undo, both.redo]) {
 			let above: Text = { ...live.doc, tops: topsOf(live) };
@@ -57,6 +63,7 @@ export function createTrails(
 				above = { ...snapshot, tops: snapshot.children };
 			}
 		}
+		sealedIn = deps.stamps.current();
 		ends = { prefix: deps.doc.prefix, suffix: deps.doc.suffix };
 		stop = deps.starts.follow({
 			heard(write) {
@@ -71,14 +78,12 @@ export function createTrails(
 
 	return {
 		beforeRemote() {
-			const both = stacks();
-			if (empty(both)) unseal();
-			else if (!stop) seal(both);
+			if (!sealed()) seal();
 		},
 		wrote(history) {
 			const write = last?.();
 			last = null;
-			if (!stop || !write) return;
+			if (!sealed() || !write) return;
 			if (history !== 'remote') {
 				const top = deps.undoManager.peekUndo();
 				if (top?.trail && write.undo.length > 0) top.trail.revert.unshift(write.undo);
@@ -89,9 +94,7 @@ export function createTrails(
 			moveStack(both.redo, write.changes);
 		},
 		pushing(entry) {
-			if (!stop) return;
-			if (empty(stacks())) unseal();
-			else entry.trail = { revert: [], selection: null, moved: false };
+			if (sealed()) entry.trail = { revert: [], selection: null, moved: false };
 		}
 	};
 }

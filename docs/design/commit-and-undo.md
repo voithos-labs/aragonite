@@ -175,7 +175,7 @@ The holds and the queue live in `createWriteHolds`. Keys never meet a hold: ever
 
 Ctrl+Z takes back your own writes and nothing of a peer's. A snapshot can't do that: it's the whole document from before your step, peer text missing, so installing it would delete theirs.
 
-So the first peer write that finds something on either stack gives every entry a **trail**: its step as byte changes, the ones that take the document back to the entry's snapshot (worked out from the snapshots, which share every block a step left alone). From then on:
+So the first peer write gives every entry on both stacks a **trail**: its step as byte changes, the ones that take the document back to the entry's snapshot (worked out from the snapshots, which share every block a step left alone). From then on:
 
 - each peer write moves every trail past its own changes (`mapChanges`, newest entry first, carried down the stack), so a delete of your text splits around the peer's and your deleted text comes back after theirs,
 - each of your writes puts its own undo on the front of the top entry's trail, so a typing burst a peer wrote into is still one step,

@@ -17,6 +17,7 @@ import {
 	typeInto,
 	type MountedEditor
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { insertBy } from '#lib/test/harness/insertion-routes.js';
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { SYNTAX_PLUGINS } from '../behavior/corpus';
 
@@ -194,5 +195,56 @@ describe("a peer's composed write", () => {
 		expect(text(b)).toBe('oe\n');
 		await b.undo();
 		expect([text(a), text(b)]).toEqual(['one\n', 'one\n']);
+	});
+});
+
+// Pinned from the two-editor property (seed 828126246): an editor whose stacks were empty when a
+// peer first wrote keeps its later steps exactly, so its undo hands the peer no wider change.
+describe('an editor a peer wrote to before it had a step', () => {
+	it("undoes in changes that leave the peer's letter to the peer's own undo", async () => {
+		const a = await mounted('α\n');
+		const b = await mounted('α\n');
+		const RELAY = {};
+		for (const [from, to] of [
+			[a, b],
+			[b, a]
+		])
+			from.handle.on('edit', (e) => {
+				if (e.origin !== RELAY) to.handle.applyChanges(e.changes, { origin: RELAY });
+			});
+		const typeAt = async (m: typeof a, from: number, to: number, letter: string) => {
+			await m.handle.select({ anchor: from, head: to });
+			await m.editor.settle();
+			await insertBy('soft key', document.activeElement as HTMLElement, letter);
+			await m.editor.settle();
+		};
+		await typeAt(b, 0, 0, '가');
+		await typeAt(a, 1, 2, 'Ѐ');
+		await typeAt(a, 0, 0, 'Ё');
+		expect(text(b)).toBe('Ё가Ѐ\n');
+		await a.undo();
+		expect(text(b)).toBe('가α\n');
+		await b.undo();
+		expect([text(a), text(b)]).toEqual(['α\n', 'α\n']);
+	});
+});
+
+// Pinned from the two-editor property (seed 2877744773), and failing today: a chord that moves its
+// markers past a letter writes the letter again, so the undo revives a letter a peer deleted.
+describe('a format chord that moved its markers past a letter', () => {
+	it.fails("doesn't bring back the letter a peer deleted when undone", async () => {
+		const m = await mounted('ab\n');
+		await m.handle.select({ anchor: 0, head: 2 });
+		await m.editor.settle();
+		m.handle.run('format.toggleStrong');
+		await m.editor.settle();
+		await m.handle.select({ anchor: 2, head: 3 });
+		await m.editor.settle();
+		m.handle.run('format.toggleStrong');
+		await m.editor.settle();
+		expect(text(m)).toBe('a**b**\n');
+		await m.peer([{ from: 0, to: 1, insert: '' }]);
+		await m.undo();
+		expect(text(m)).toBe('**b**\n');
 	});
 });
