@@ -3,7 +3,8 @@ import { EditorPage } from '../../editor-page';
 import { edgeKey } from '../../platform-keys';
 import { asLf } from '../../test-content';
 
-// Live mode: Home on a heading whose text opens with hidden markers, then Enter. Requirements: `marked-heading-start.md`.
+// Live mode: Home on a heading whose text opens with hidden markers, then Enter or a line-led
+// paste. Requirements: `marked-heading-start.md`.
 
 test.describe('text editing: a cut at a marked heading’s start', () => {
 	let editor: EditorPage;
@@ -54,4 +55,20 @@ test.describe('text editing: a cut at a marked heading’s start', () => {
 		await editor.bridge.waitForSourceEquals(`\n${source}`);
 		await undoneInOne(source);
 	});
+
+	const PASTES: Array<[clip: string, after: string]> = [
+		['\n', '\n# **Bold** title\n\nbody\n'],
+		['\npara one', '\n# para one**Bold** title\n\nbody\n'],
+		['para one\n\npara two', '# **para one**\n\n**para twoBold** title\n\nbody\n']
+	];
+	for (const [clip, after] of PASTES)
+		test(`a paste of ${JSON.stringify(clip)} there, in one undo step`, async () => {
+			const source = '# **Bold** title\n\nbody\n';
+			await homeOn(source);
+			await editor.seedClipboard(clip);
+			await editor.paste();
+			await editor.bridge.waitForSourceEquals(after);
+			expect(await editor.parseConverged()).toBe(true);
+			await undoneInOne(source);
+		});
 });

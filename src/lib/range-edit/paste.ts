@@ -883,6 +883,15 @@ const targetCut = (
 	lead = ''
 ) => cutLeaf(doc, leaf, from, to, { before, after, lead });
 
+/** Byte `at` of `leaf` where the block's cut takes it: its text start where only hidden opening
+ *  runs stand before `at`. */
+function textCutByte(doc: RangeDoc, leaf: LaidBlock, at: number): number {
+	const point = doc.layout.pointAt(at);
+	if (!point || point.path.join() !== leaf.path.join()) return at;
+	const offset = doc.host.leaf.textCut(doc.tree, leaf.path, point.offset, doc.mode);
+	return doc.layout.byteOf(leaf.path, offset) ?? at;
+}
+
 /** `mid` set between the halves of `cut`, a paste over `[from, to)`, each later line behind the
  *  markers there; the caret after it, where the text joined to the second half ends. */
 function betweenHalves(
@@ -1048,8 +1057,12 @@ function landedAsText(
 	}
 	const line = text.indexOf('\n');
 	// A line break at the text start of a block whose opening stands before its text (a heading's
-	// `# `) takes the block down with its text, as Enter there does.
-	const headed = line === 0 && from === leaf.text!.from && leaf.text!.from > leaf.from;
+	// `# `), or past hidden openers there, takes the block down with its text, as Enter there does.
+	const textStart = leaf.text!.from;
+	const headed =
+		line === 0 &&
+		textCutByte(doc, leaf, from) === textStart &&
+		(textStart > leaf.from || from > textStart);
 	if (line >= 0 && (oneLined || headed)) {
 		const cut = targetCut(doc, target, text.slice(0, line), text.slice(line + 1));
 		const edit = betweenHalves(doc, from, to, cut, '\n');
