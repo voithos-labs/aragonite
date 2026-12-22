@@ -118,18 +118,29 @@ export function dropCarries(data: DataTransfer | null, importsImages: boolean): 
 	);
 }
 
-/** A menu's read, the text alone; null when refused. It waits for a menu that just closed to
- *  leave the page, since Safari draws its Paste prompt over whatever still shows. */
+/** A menu's read, every text type and picture as a paste event's, the text alone for plain; null
+ *  when refused. It waits for a closing menu to leave, since Safari draws its Paste prompt over it. */
 export async function readClipboard(plain = false): Promise<ClipboardRead | null> {
 	await rendered();
-	let read: string;
+	const types: Record<string, string> = {};
+	const files: File[] = [];
 	try {
-		read = await navigator.clipboard.readText();
+		// Safari and Firefox prompt at each read, so `readText` stands in only where `read` is missing.
+		if (!navigator.clipboard.read) types['text/plain'] = await navigator.clipboard.readText();
+		else
+			for (const item of await navigator.clipboard.read())
+				for (const type of item.types) {
+					const picture = type.startsWith('image/');
+					if (plain ? type !== 'text/plain' : !picture && !type.startsWith('text/')) continue;
+					const blob = await item.getType(type);
+					if (picture) files.push(new File([blob], `image.${type.slice(6)}`, { type }));
+					else types[type] ??= await blob.text();
+				}
 	} catch {
 		return null;
 	}
-	const text = normalizeLineEndings(read);
-	return clipOf(text, plain, ownEntryFor(text));
+	const text = normalizeLineEndings(types['text/plain'] ?? '');
+	return clipOf(text, plain, ownEntryFor(text), types, files);
 }
 
 /** Text a caller hands over as a paste would bring it, with no clipboard read and no entry;

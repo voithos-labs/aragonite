@@ -11,10 +11,9 @@ any) is pasted.
 Replacing a **multi-block** selection is its own concern, covered in
 `image-paste-cross-block.md`.
 
-**Playwright exception:** a real image cannot be written to the system clipboard from
-a spec, because `navigator.clipboard.write` with an image blob is not scriptable under
-the test runner. These specs construct a `DataTransfer` carrying a `File` and dispatch a
-synthetic `paste` event on the focused block, which enters the editor at the same
+**Playwright exception:** only Chromium lets a spec put a real PNG on the system clipboard
+(`menu-paste.md` pastes one), and these rows name their files. These specs construct a
+`DataTransfer` carrying a `File` and dispatch a synthetic `paste` event on the focused block, which enters the editor at the same
 `onPaste` handler a real paste does. Caret placement, undo, and every assertion stay
 real user actions. The harness installs the hook via `?imagePaste=on` (the prop is
 set-once at mount) and swaps its per-image response through `window.__test.imagePaste`.

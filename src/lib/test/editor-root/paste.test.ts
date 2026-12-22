@@ -6,6 +6,7 @@
 // events the editor takes, and a field inside the root kept its paste only by binding none.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRootPaste } from '#lib/components/editor-root/paste.js';
+import { scriptedClip } from '#lib/browser/clipboard.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { registerEditor, __resetActiveEditorForTests } from '#lib/active-editor.js';
 import { parse } from '#lib/core/parser.js';
@@ -363,7 +364,7 @@ describe('where a paste is aimed', () => {
 
 		const aimed = h.paste.aim();
 		expect(preparePaste).not.toHaveBeenCalled();
-		await aimed?.({ text: '!', plain: false, asksRewrites: true });
+		await aimed?.(scriptedClip('!', true));
 		// Text in one block is that block's own write, never the splice.
 		expect(h.leafWrites).toEqual([{ path: [0], raw: 'hello!\n' }]);
 		expect(h.commits).toEqual([]);
@@ -464,16 +465,12 @@ describe('a paste whose document a swap replaced on the way', () => {
 		const { h, swap } = swappable();
 		const aimed = h.paste.aim()!;
 		swap();
-		expect(await aimed({ text: 'x', plain: false, asksRewrites: true })).toBe(false);
+		expect(await aimed(scriptedClip('x', true))).toBe(false);
 		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
 
 	it.each([
-		[
-			'a menu',
-			(h: ReturnType<typeof harness>) =>
-				h.paste.aim()!({ text: 'x', plain: false, asksRewrites: true })
-		],
+		['a menu', (h: ReturnType<typeof harness>) => h.paste.aim()!(scriptedClip('x', true))],
 		[
 			'insertMarkdown',
 			(h: ReturnType<typeof harness>) =>
@@ -562,13 +559,51 @@ describe('a paste carrying images', () => {
 		expect(h.leafWrites).toHaveLength(1);
 	});
 
-	it('asks the block where before the import waits', () => {
+	// Miss-analysis: every picture row fired a paste event, and the menu rows read text alone.
+	it('from a menu, hands the read’s pictures to the host’s import, as a paste event does', async () => {
+		const h = harness({ onPasteImage: async () => '![[shot.png]]' });
+		const el = h.block([0], { preparePaste: answers(5) });
+		el.tabIndex = 0;
+		el.focus();
+
+		expect(await h.paste.aim()?.({ ...scriptedClip('', true), files: [pngFile()] })).toBe(true);
+		expect(h.leafWrites).toEqual([{ path: [0], raw: 'hello![[shot.png]]\n' }]);
+	});
+
+	/** A paste of `files` by a paste event, or by a menu whose read carried them. */
+	const PICTURE_ROUTES = [
+		[
+			'a paste event',
+			(h: ReturnType<typeof harness>, el: HTMLElement, files: File[]) =>
+				void h.fire(el, { text: '', files })
+		],
+		[
+			'a menu',
+			(h: ReturnType<typeof harness>, el: HTMLElement, files: File[]) => {
+				el.tabIndex = 0;
+				el.focus();
+				void h.paste.aim()?.({ ...scriptedClip('', true), files });
+			}
+		]
+	] as const;
+
+	// Miss-analysis: only the paste event's route asked the block before the import, so a menu's
+	// picture landed at wherever the caret had moved in the block by the host's answer.
+	it.each(PICTURE_ROUTES)('from %s, asks the block where before the import waits', (_, paste) => {
 		const h = harness({ onPasteImage: () => new Promise(() => {}) });
 		const preparePaste = answers(0);
-		const el = h.block([0], { preparePaste });
-
-		h.fire(el, { text: '', files: [pngFile()] });
+		paste(h, h.block([0], { preparePaste }), [pngFile()]);
 		expect(preparePaste).toHaveBeenCalledOnce();
+	});
+
+	it.each(PICTURE_ROUTES)('from %s, lets the block go once the host declined', async (_, paste) => {
+		const h = harness({ onPasteImage: async () => null });
+		const finish = vi.fn();
+		paste(h, h.block([0], { preparePaste: () => ({ start: 0, end: 0, finish }) as never }), [
+			pngFile()
+		]);
+		await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true));
+		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
 
 	it('reports an imported image that found nowhere to land', async () => {

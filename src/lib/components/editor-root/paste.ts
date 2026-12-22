@@ -97,9 +97,13 @@ export interface RootPasteDeps {
  *  moved into the document, or a shown source drafted them. */
 export type AimedPaste = ((clip: PastedClip) => Promise<boolean>) & Joins;
 
+/** A paste aimed at the place the editor held when it was made, for a clipboard read; true as an
+ *  `AimedPaste` is. */
+export type ReadPaste = (clip: ClipboardRead) => Promise<boolean>;
+
 /** Whether the place a paste is aimed at takes `apart` (several blocks) as blocks of its own, read
  *  as it lands; and where among a box's children it lands now, from the boxes alone, or null. */
-type Joins = { blocks?(apart: string): boolean; at?(): GapCaretPosition | null };
+type Joins = { blocks?(apart: string): boolean; at?(): GapCaretPosition | null; ask?(): unknown };
 
 export interface RootPaste {
 	/** `root` is the element the installing effect captured, not a live binding. */
@@ -107,9 +111,9 @@ export interface RootPaste {
 	/** Pastes `clip` at the editor's caret or range; `below` makes it a block of its own (see
 	 *  `onEmptyParagraph`). True as an `AimedPaste` is. */
 	paste(clip: PastedClip, options?: { below?: boolean }): Promise<boolean>;
-	/** A paste aimed now, for a caller that waits on something first (a menu's clipboard read);
-	 *  null with nowhere to aim. */
-	aim(): AimedPaste | null;
+	/** A paste aimed now for a clipboard read that arrives later (a menu's), taken as a paste
+	 *  event's read, its pictures through the host's import; null with nowhere to aim. */
+	aim(): ReadPaste | null;
 	/** Lands a drop's data at the caret a click at the drop point placed, its images through the
 	 *  host's import as a paste's; true once it was taken. */
 	dropAt(clip: ClipboardRead): Promise<boolean>;
@@ -238,7 +242,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	function aimAt(holder: Holder, now: boolean, late = !now): AimedPaste | null {
 		const land = readyPasteFor(holder, now, late);
 		const aimed = (clip: PastedClip) => asked(() => land!(rewrittenAt(holder, clip)));
-		return land && Object.assign(aimed, { blocks: land.blocks, at: land.at });
+		return land && Object.assign(aimed, { blocks: land.blocks, at: land.at, ask: land.ask });
 	}
 
 	/** `holder` read into a paste past the rewrites, its place held as bytes until the clipboard
@@ -412,20 +416,24 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return ready && Object.assign(ready, { blocks, at: () => boxPlaceOf(held!.now()) });
 	}
 
-	/** The block's caret held now, the block asked once the clipboard has text. */
+	/** The block's caret held now, the block asked once the clipboard has text, or by `ask` before
+	 *  a wait of the paste's own. */
 	function askedLate({ path, block }: BlockHolder, live: Live): ReadyPaste | null {
 		const span = caretIn(path);
 		const held = span && heldSpan(ctx, { path, ...span });
-		const land = async (read: (() => HeldEnds | null) | null, clip: RewrittenClip) => {
-			const answer = block.preparePaste?.() ?? null;
-			try {
-				return await intoBlock(path, answer, clip, read, span ?? undefined);
-			} finally {
-				answer?.finish?.(true);
-			}
-		};
+		let answer: PreparedPaste | null | undefined;
+		const ask = () => (answer ??= block.preparePaste?.() ?? null);
+		// The block's records go once the paste settled, landed or not, wherever it was asked.
+		const finish = () => answer?.finish?.(true);
+		const land = (read: (() => HeldEnds | null) | null, clip: RewrittenClip) =>
+			intoBlock(path, ask(), clip, read, span ?? undefined);
+		if (held) {
+			const ready = heldLanding(held, live, land, finish);
+			return ready && Object.assign(ready, { ask });
+		}
 		// A shown source's caret counts its own text, which no byte of the document holds.
-		return held ? heldLanding(held, live, land) : live((clip) => land(null, clip));
+		const drafted = live((clip) => land(null, clip));
+		return Object.assign((clip: RewrittenClip) => drafted(clip).finally(finish), { ask });
 	}
 
 	/** The raw offsets the editor's selection holds in the text block at `path`, a selected widget
@@ -572,7 +580,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	async function pasteRead(aimed: AimedPaste, clip: ClipboardRead): Promise<boolean> {
 		const images = imagesIn(clip);
-		return images.length ? (await imported(aimed, images).settled).landed.length > 0 : aimed(clip);
+		if (!images.length) return aimed(clip);
+		// Asked before the import waits, as a paste event's block is, so a caret moved meanwhile in
+		// the block leaves the place the paste was made.
+		aimed.ask?.();
+		return (await imported(aimed, images).settled).landed.length > 0;
 	}
 
 	/** `images` through the host's import, landed where `aimed` stands: the one place an import
@@ -646,7 +658,8 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		},
 		aim() {
 			const holder = holderAt(document.activeElement);
-			return holder && aimAt(holder, false);
+			const aimed = holder && aimAt(holder, false);
+			return aimed && ((clip) => pasteRead(aimed, clip));
 		},
 		dropAt(clip) {
 			const holder = holderAt(document.activeElement);
