@@ -53,7 +53,6 @@ import type { PlaceholderPolicy } from './components/blocks/placeholder-hint.sve
 import type { BlockElLookup } from './caret/block-el-lookup';
 import type {
 	CodeMenuItemsHook,
-	PasteImageHook,
 	ResolveImageUrl,
 	ImageCrossOrigin,
 	ResolveLinkUrl,
@@ -208,8 +207,7 @@ export interface EditorPolicies {
 	 *  answer every such route reads, with the mode and the `linkClick` prop read at the click. */
 	activationClick: ActivationClick;
 	/** The host's hooks, read at each use so a swapped or added one reaches built blocks.
-	 *  Undefined leaves an image paste on the plain-text path and renders no run or menu button. */
-	onPasteImage: () => PasteImageHook | undefined;
+	 *  Undefined renders no run or menu button. */
 	onRunCode: () => RunCodeHook | undefined;
 	codeMenuItems: () => CodeMenuItemsHook | undefined;
 	/** Whether a prose surface lets the browser's own spell checker run, read live. */

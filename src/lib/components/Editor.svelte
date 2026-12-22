@@ -1230,7 +1230,6 @@
 		placeholder: () => placeholderPolicy,
 		theme: () => theme,
 		activationClick,
-		onPasteImage: () => onPasteImage,
 		onRunCode: () => onRunCode,
 		codeMenuItems: () => codeMenuItems,
 		browserSpellcheck: () => browserSpellcheck,

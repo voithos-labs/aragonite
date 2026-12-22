@@ -131,7 +131,6 @@ function clipboardOver(source: string, start = IMAGE_RANGE.start) {
 			holdInsertion: () => createInsertionRecords([]).hold({}, null)
 		},
 		pasteOffset: (caret: number) => caret,
-		onPasteImage: () => undefined,
 		endTypingBurst: () => {},
 		selection,
 		crossBlock: { handlePaste: async () => false, handleCut: async () => false },

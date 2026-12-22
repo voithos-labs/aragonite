@@ -185,7 +185,6 @@ function stubbedPolicies(): EditorPolicies {
 			() => 'modifier',
 			createPressTracker()
 		),
-		onPasteImage: () => undefined,
 		onRunCode: () => undefined,
 		codeMenuItems: () => undefined,
 		browserSpellcheck: () => true,
