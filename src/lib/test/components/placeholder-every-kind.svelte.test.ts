@@ -14,6 +14,7 @@ import { bundledPluginDirs, PLUGIN_VALUE_DIRS } from '../invariants/lint/scan-so
 import { getAllRegisteredKinds } from '#lib/schema/block-kind-descriptor.js';
 import type { PlaceholderBlock, PluginsProp } from '#lib';
 import { admonitions } from '#packages/admonitions/src/index.js';
+import { carousel } from '#packages/carousel/src/index.js';
 import { details } from '#packages/details/src/index.js';
 import { emoji } from '#packages/emoji/src/index.js';
 import { footnotes } from '#packages/footnotes/src/index.js';
@@ -30,6 +31,7 @@ afterEach(destroyMountedEditors);
 /** Every bundled plugin by its directory, so a plugin added on disk fails until it is listed. */
 const BUNDLED: Record<string, () => PluginsProp[number]> = {
 	admonitions: () => admonitions,
+	carousel: () => carousel,
 	details: () => details,
 	emoji: () => emoji,
 	footnotes: () => footnotes,
@@ -78,6 +80,7 @@ const NEVER_ASKED: Record<string, string> = {
 	directiveContainer: CONTAINER,
 	'admonitions/admonition': CONTAINER,
 	'admonitions/alert': CONTAINER,
+	'carousel/carousel': CONTAINER,
 	'details/details': CONTAINER,
 	'footnotes/definition': CONTAINER,
 	'mermaid/diagram': 'edited in its own textarea, which is not the shared editable element'

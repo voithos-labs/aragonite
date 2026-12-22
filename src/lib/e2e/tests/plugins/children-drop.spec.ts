@@ -1,8 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test, expect } from '../../fixtures';
 import { skipUnlessSupported } from '../../browser-engine';
+import { desktopDrag } from '../../desktop-drag';
+import type { Point } from '../../text-runs';
 import { getCalls, setResponses } from '../clipboard/image-paste-harness';
 import { PluginsPage } from './helpers';
 
@@ -11,16 +10,15 @@ import { PluginsPage } from './helpers';
 // browser's own, through CDP, so `files` reads empty until the drop, as a real one does.
 
 type Page = PluginsPage['page'];
-type Point = { x: number; y: number };
 
 const N = '![N](n.png)';
 const strip = (title: string, ...children: string[]) =>
 	`:::strip ${title}\n\n${children.map((c) => `${c}\n\n`).join('')}:::`;
 const doc = (...blocks: string[]) => `${['before', ...blocks, 'after'].join('\n\n')}\n`;
 const THREE = doc(strip('T', 'one', 'two', 'three'));
-// A landing in a box with no children writes it flush against both lines, as any paste there does.
+// A landing in a box that holds nothing stands a blank line off both of its lines.
 const EMPTY = doc(':::strip T\n:::');
-const EMPTY_N = doc(`:::strip T\n${N}\n:::`);
+const EMPTY_N = doc(`:::strip T\n\n${N}\n\n:::`);
 
 async function open(page: Page, source: string, hook = true): Promise<PluginsPage> {
 	skipUnlessSupported(page, 'cdp');
@@ -35,31 +33,6 @@ async function open(page: Page, source: string, hook = true): Promise<PluginsPag
 	await editor.loadContent(source);
 	await editor.waitForRenderFlush();
 	return editor;
-}
-
-/** A drag from the desktop carrying files named `names`, written to disk for the browser to read. */
-async function desktopDrag(page: Page, names = ['n.png']) {
-	// Not the test's output folder: the browser drags nothing from a path a test title spells.
-	const dir = mkdtempSync(join(tmpdir(), 'drop-'));
-	const files = names.map((name) => {
-		const path = join(dir, name);
-		writeFileSync(path, Buffer.from([137, 80, 78, 71]));
-		return path;
-	});
-	const cdp = await page.context().newCDPSession(page);
-	const data = { items: [], files, dragOperationsMask: 1 };
-	const send = (type: 'dragEnter' | 'dragOver' | 'drop' | 'dragCancel', { x, y }: Point) =>
-		cdp.send('Input.dispatchDragEvent', { type, x, y, data });
-	let entered = false;
-	return {
-		async over(at: Point) {
-			if (!entered) await send('dragEnter', at);
-			entered = true;
-			await send('dragOver', at);
-		},
-		drop: (at: Point) => send('drop', at),
-		cancel: (at: Point) => send('dragCancel', at)
-	};
 }
 
 /** A point `fx`, `fy` of the way across the box of the block at `path`. */

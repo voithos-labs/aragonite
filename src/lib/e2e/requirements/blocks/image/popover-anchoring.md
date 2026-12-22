@@ -13,3 +13,7 @@
   `loadingdone`), though nothing the overlay watches resized
   - Miss-analysis: the re-anchor rows moved the image by an edit, a resize or a sibling's load;
     none moved the text above it by a font, which the link card's overlay already answered
+- Overlay follows the image when a box inside the document scrolls it (here a quote a host's CSS
+  caps at 160px and lets scroll), though the scroll fires on that box alone
+  - Miss-analysis: every re-anchor row moved the image by something the page or the editor fired;
+    none scrolled a box inside the document, which only the carousel's strip made common

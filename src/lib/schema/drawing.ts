@@ -9,7 +9,7 @@ import type { Mode } from '../presentation-mode';
 import type { Block } from './doc-view';
 import type { CodePainter } from './code-highlighter';
 import type { BlockView } from './block-view';
-import type { BlockType, Editor } from './plugin-unit';
+import type { BlockType, Editor, ImportTicket } from './plugin-unit';
 import type { Closable, MarkerHost } from './container-block';
 import type { AmbientPrefix, TitleRowLook } from '../block-component';
 
@@ -60,6 +60,9 @@ export interface ContainerDrawContext extends DrawContext {
 	/** While pictures are dragged over a box whose type takes children, the slot they'd land at (a
 	 *  `children` index); null otherwise. Draw the cue from it: the editor draws none there. */
 	readonly drag: { readonly slot: number } | null;
+	/** The picture imports waiting to land as children of this box, oldest first, each until it
+	 *  settles: a paste's, a drop's and an `importImages` call's alike. Draw the wait from them. */
+	readonly imports: readonly ImportTicket[];
 }
 
 /** The context of a block focused whole (`edit: 'box'`). */

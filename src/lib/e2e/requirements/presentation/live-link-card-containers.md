@@ -21,6 +21,7 @@ clicks, real typing and a real `Mod+Z`; the source is what each scenario checks 
 - a destination carrying a `|` is escaped by the cell's own raw-write rule on the way in, and the
   table still parses as one cell rather than splitting into two
 - remove-link in a cell unwraps to the text the user was already seeing and leaves the row whole
+- a link in a table wide enough to scroll sideways: the card follows the link as the table scrolls
 
 ## User interactions
 
@@ -37,3 +38,7 @@ a run: the cell path resolves through `findCellPathForElement` and the container
 commit primitive was already covered by unit tests, so the behavior worked the whole time and only
 the documentation was wrong. The lesson is the standing one, that a claim about behavior gets a
 run rather than an argument, and this file is the run.
+
+The card in a scrolled table stayed put because its scroll listener sat on the editor and on the
+card's own scrollers, never on one around the link; every row here opened the card on a table
+that fit the column.

@@ -1,4 +1,5 @@
 import { admonitions } from '@voithos-labs/aragonite-admonitions';
+import { carousel } from '@voithos-labs/aragonite-carousel';
 import { highlight } from '@voithos-labs/aragonite-highlight';
 import { highlightJs } from '@voithos-labs/aragonite-highlight/renderer';
 import { details } from '@voithos-labs/aragonite-details';
@@ -23,6 +24,7 @@ import { tagMarks } from '../../examples/showcase/tag-marks';
 // The bundled plugins as the demo routes list them: one export each, for a route that wants a few,
 // and `DEMO_PLUGINS` for the whole tour.
 export const DEMO_ADMONITIONS = admonitions;
+export const DEMO_CAROUSEL = carousel;
 export const DEMO_DETAILS = details;
 export const DEMO_TOC = toc;
 export const DEMO_FOOTNOTES = footnotes;
@@ -72,6 +74,7 @@ export const DEMO_TAGS = tagMarks;
 
 export const DEMO_PLUGINS = [
 	DEMO_ADMONITIONS,
+	DEMO_CAROUSEL,
 	DEMO_DETAILS,
 	DEMO_TOC,
 	DEMO_FOOTNOTES,

@@ -47,6 +47,7 @@
 	import { dragsAsRange, installRangeDrag, paintedRangeAt } from '../selection/range-drag';
 	import { countDragPaint } from '../browser/point';
 	import type { PasteContext } from '../selection/cross-block/range-paste';
+	import type { GapCaretPosition } from '../selection/gap-caret';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
 	import { useRootWindowing } from '../windowing/use-container-windowing.svelte';
@@ -569,6 +570,7 @@
 	let dropCaret = $state<DropCaretRect | null>(null);
 	// Keyed by the box's path, so a drag over one box redraws no other.
 	const dragSlots = new SvelteMap<string, number>();
+	const imports = new SvelteMap<ImportTicket, () => GapCaretPosition | null>();
 
 	$effect(() => {
 		const dispose = events.on('edit', (e) => {
@@ -1218,7 +1220,8 @@
 		textMoves,
 		readingFocus,
 		containerChords,
-		dragSlot: (path) => dragSlots.get(path.join()) ?? null
+		dragSlot: (path) => dragSlots.get(path.join()) ?? null,
+		importsIn: (path) => rootPaste.importsIn(path)
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -1231,7 +1234,6 @@
 		placeholder: () => placeholderPolicy,
 		theme: () => theme,
 		activationClick,
-		onPasteImage: () => onPasteImage,
 		onRunCode: () => onRunCode,
 		codeMenuItems: () => codeMenuItems,
 		browserSpellcheck: () => browserSpellcheck,
@@ -1560,7 +1562,8 @@
 		onPasteImage: () => onPasteImage,
 		events,
 		isHostChrome,
-		stamps
+		stamps,
+		imports
 	});
 
 	/* --------------------- Editor-root clipboard routing ---------------------- */

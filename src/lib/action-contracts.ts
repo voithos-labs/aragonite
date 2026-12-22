@@ -78,7 +78,7 @@ export interface SourceSplice {
 	removal?: true;
 	/** The write's own changes, where `changes` is wider than them; asked only while something
 	 *  reads what the write changed. */
-	exact?(): readonly ByteChange[];
+	exact?(): readonly ByteChange[] | null;
 }
 
 /** A commit's caret kept by `holdLandings` instead of put down; `place` puts it down, unless an

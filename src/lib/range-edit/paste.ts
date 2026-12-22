@@ -86,6 +86,8 @@ export interface Pasted {
 	ended?: true;
 	/** Set where it takes the place of a block held whole: the line under is that block's separator. */
 	inPlace?: true;
+	/** Set where a removal over a range made the place, whose rules spaced what it left. */
+	overRange?: true;
 }
 
 /** The paste of `pasted` over `[from, to)`: a caret, or a range inside one text block's text. */
@@ -456,7 +458,8 @@ function bytesLanded(
 	let read: RangeDoc | undefined;
 	const blocks = () => (seen.blocks = read ??= transformed(doc, lf, pasted.transform));
 	const off = () => (plain ? doc.host.escaped(lf) : blocks().source);
-	const apart = held.holds === 'text' ? null : pasteApart(doc, from, off, held.parent, true);
+	const edges = !pasted.overRange;
+	const apart = held.holds === 'text' ? null : pasteApart(doc, from, off, held.parent, true, edges);
 	if (apart) return apart;
 	const leaf = leafHolding(doc, from, to)?.leaf;
 	// A block whose lines are no body (a link definition) holds no pasted line: lines with text land
@@ -559,7 +562,7 @@ function underBlock(
 ): Edit {
 	const parent = leaf.path.slice(0, -1);
 	const below = doc.layout.block([...parent, leaf.path.at(-1)! + 1]);
-	const edit = pasteApart(doc, below?.from ?? leaf.to, read, parent, true)!;
+	const edit = pasteApart(doc, below?.from ?? leaf.to, read, parent, true, true)!;
 	if (!ended || onBlankLine(doc, edit)) return edit;
 	// The last child's line stays in its container; elsewhere the blank line under is the line.
 	if (!below) return containerLineUnder(doc, at, edit);
@@ -937,7 +940,7 @@ function landedOffText(
 	const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
 	const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
 	if (starts && textLine(doc, clip, plain)) return bytes(plain ? doc.host.escaped(clip) : clip);
-	const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
+	const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false, true) : null;
 	if (above) return above;
 	// On an empty line no block holds, what lands stays apart from the block under it too.
 	const emptyLine =

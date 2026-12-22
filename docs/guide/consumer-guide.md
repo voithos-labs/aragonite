@@ -23,7 +23,7 @@ This is gonna be a long one, so here are the sections:
 | [Events](#events) | The nine channels an editor reports on, and what each one carries |
 | [Presentation modes](#presentation-modes) | One document shown five ways, from raw Markdown to fully rendered |
 | [Images and links](#images-and-links) | Rewriting URLs, importing pasted images, and which URLs the editor refuses to load |
-| [Plugins](#plugins) | Listing plugins per editor, and the twelve that ship in the box |
+| [Plugins](#plugins) | Listing plugins per editor, and the thirteen that ship in the box |
 | [Theming](#theming) | The CSS variables the editor reads, and three ways to restyle it |
 | [Keyboard shortcuts](#keyboard-shortcuts) | Every shortcut, how to rebind or disable one, and which keys the editor swallows |
 | [Embedding in a host layout](#embedding-in-a-host-layout) | Letting your page scroll the editor, and putting your own content above the document |
@@ -122,7 +122,7 @@ Two things hold for all three:
   import '@voithos-labs/aragonite/styles/editor-theme.css';
   ```
 
-- **Plugins go in `plugins` as usual.** Every bundled plugin runs here (import its `style.css` too, `@voithos-labs/aragonite-latex/style.css` say, if it has one: admonitions, details, footnotes, latex, mermaid, parrot, spellcheck and toc do), and so does any plugin that draws with plain DOM. One that ships Svelte components of its own needs a bundler that compiles Svelte; [the plugin guide](plugin-guide.md#what-draws-your-plugin-and-where-it-runs) says which plugins those are.
+- **Plugins go in `plugins` as usual.** Every bundled plugin runs here (import its `style.css` too, `@voithos-labs/aragonite-latex/style.css` say, if it has one: admonitions, carousel, details, footnotes, latex, mermaid, parrot, spellcheck and toc do), and so does any plugin that draws with plain DOM. One that ships Svelte components of its own needs a bundler that compiles Svelte; [the plugin guide](plugin-guide.md#what-draws-your-plugin-and-where-it-runs) says which plugins those are.
 
 ### React
 
@@ -797,7 +797,7 @@ Each editor reads the plugins its own array lists, at mount, and again when you 
 
 ### Bundled plugins
 
-Twelve first-party plugins ship as packages of their own, one per plugin, named `@voithos-labs/aragonite-<plugin>` (plugins other people wrote are in the [plugin gallery](plugin-gallery.md)). Install the ones you want next to the editor:
+Thirteen first-party plugins ship as packages of their own, one per plugin, named `@voithos-labs/aragonite-<plugin>` (plugins other people wrote are in the [plugin gallery](plugin-gallery.md)). Install the ones you want next to the editor:
 
 ```powershell
 npm install @voithos-labs/aragonite @voithos-labs/aragonite-latex @voithos-labs/aragonite-toc
@@ -807,6 +807,7 @@ Each one releases with the editor and asks for exactly its version, so bump them
 
 ```ts
 import { admonitions } from '@voithos-labs/aragonite-admonitions';
+import { carousel } from '@voithos-labs/aragonite-carousel';
 import { details } from '@voithos-labs/aragonite-details';
 import { toc } from '@voithos-labs/aragonite-toc';
 import { footnotes } from '@voithos-labs/aragonite-footnotes';
@@ -823,6 +824,7 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 | Plugin | What it teaches the editor |
 | --- | --- |
 | `admonitions` or `admonitions({ convertAlertsOnPaste? })` | `:::name` directive callouts and native GitHub alerts (`> [!NOTE]` blockquotes) render as styled boxes |
+| `carousel` | A `:::carousel Title` box of pictures, one per paragraph, shows them one at a time under its title, with arrows, dots and the alt text as a caption. Without the plugin it's the pictures stacked in a plain `:::` box |
 | `details` | A canonical `<details>` HTML block (`<details>` or `<details open>`, a `<summary>` line, a Markdown body, `</details>`) becomes an editable collapsible section whose summary is a real editable child; an opening tag spelled any other way stays a plain HTML block |
 | `toc` or `toc({ maxDepth? })` | A `[[toc]]` line becomes a live table of contents: every heading in the document, indented by level, each entry navigating to its heading on click or on Enter from the keyboard |
 | `footnotes` | GFM footnotes: `[^label]: content` definitions render as an editable block, and `[^label]` references render as superscript numbers in first-reference order |
@@ -838,6 +840,8 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 A few of them take options or need a word more.
 
 **Admonitions.** Pass `{ convertAlertsOnPaste: true }` to rewrite pasted GitHub alerts to directive source instead of rendering them natively.
+
+**Carousel.** Adding pictures goes through your `onPasteImage` ([Image paste](#image-paste)). Without it there's no `+`, and picture files dropped or pasted on a carousel aren't taken in. A picture by URL still works.
 
 **Table of contents.** Headings inside blockquotes, lists and callouts are listed too, and following an entry changes no bytes, so entries work in every presentation mode. `maxDepth` (1 through 6, default 6) lists only the top levels, in the editor whose list holds it:
 
@@ -856,7 +860,7 @@ Two editors in one process can list different depths this way. At runtime anythi
 The two options:
 
 - `entries` adds rows of your own, listed after the built-in ones. A row either inserts Markdown (`insert`) or runs a function (`run`, handed the pick and, if the row sets `takesArgument: true`, the word typed after a space). The `/query` stays until `run` writes through the pick (`pick.write(text)` or `pick.insertBlock(markdown)`). A `run` may be async: if it opens a picker and waits, the pick writes nothing once you've loaded another note, so a choice made after a note switch lands nowhere. A row whose id matches a built-in one hides that built-in, and yours shows up with your other rows.
-- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `admonitions/admonition`, `details/details`, `latex/block`, `mermaid/diagram` and `toc/toc`).
+- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `admonitions/admonition`, `carousel/carousel`, `details/details`, `latex/block`, `mermaid/diagram` and `toc/toc`).
 
 Calling `slashCommands` with options again lays them over the first ones field by field. So `slashCommands({ entries: [stamp] })({ exclude: ['table'] })` still lists the stamp row, and `({ entries: [] })` is how one editor drops them. A row with both `insert` and `run`, or neither, is refused: the editor reports it (to `onError`, and on the `error` event) and runs the plugin on its defaults.
 

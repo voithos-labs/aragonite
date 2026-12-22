@@ -3,8 +3,9 @@
  * at a time, under its title row. It is laid out as a strip, so its children all stay mounted and
  * its height is the type's own. Its `+` hands the pictures picked to the host's import, after the
  * last child. A paste or a drop of pictures, or of blocks that aren't prose, lands as children, and
- * a picture dragged over it tints the box. Its `:::stack` twin takes children the same way with them
- * stacked, drawn by the editor. Dev and e2e harness only.
+ * a picture dragged over it tints the box. The pictures waiting on the import are written on the
+ * box. Its `:::stack` twin takes children the same way with them stacked, drawn by the editor. Dev
+ * and e2e harness only.
  */
 
 import {
@@ -80,14 +81,20 @@ function drawStrip(block: Block, ctx: ContainerDrawContext) {
 	pick.addEventListener('change', () => {
 		const files = [...(pick.files ?? [])];
 		pick.value = '';
-		if (files.length) ctx.editor.importImages(files, { into: block, slot: block.children.length });
+		if (!files.length) return;
+		const ticket = ctx.editor.importImages(files, { into: block, slot: block.children.length });
+		dom.dataset.ownListed = String(ctx.imports.includes(ticket));
 	});
 	dom.append(add, pick, ctx.children);
-	// The cue is the slot a dragged picture would land at; the count shows a spec what redrew.
+	// The cue is the slot a dragged picture would land at, and the wait each waiting import's slot
+	// and files; the count shows a spec what redrew.
 	let updates = 0;
 	const cue = () => {
 		if (ctx.drag) dom.dataset.dragSlot = String(ctx.drag.slot);
 		else delete dom.dataset.dragSlot;
+		const waits = ctx.imports.map((t) => `${t.slot()}:${t.files.map((f) => f.name).join('+')}`);
+		if (waits.length) dom.dataset.waiting = waits.join(' ');
+		else delete dom.dataset.waiting;
 	};
 	cue();
 	return {

@@ -118,6 +118,8 @@ const CHROME_PRESS_FOCUS: FileRule = {
 			'the link card holds focus in its field and gives the caret back through `selection/caret-restore.ts`',
 		'src/lib/components/blocks/table/TableActionMenu.svelte':
 			'an ARIA menu with roving focus, which Escape returns to the cell it opened from',
+		'packages/carousel/src/CarouselBlock.svelte':
+			'its `+` keeps focus through the file chooser and after, since an add at a named place moves no caret; a click in the text gives the caret back',
 		'packages/toc/src/TocBlock.svelte':
 			'its entries are real buttons for tab order and Enter, and a press moves the caret to the heading'
 	},

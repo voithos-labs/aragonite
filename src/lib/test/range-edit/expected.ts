@@ -1021,10 +1021,21 @@ function landedInGap(
 		const text = next + /^[ \t>]*/.exec(source.slice(next))![0].length;
 		return !!last && linesOf(c)!.length > 1 && last.own && last.from <= text && text < last.to;
 	});
-	if (below > 0 && !blank(out, below) && !blank(out, lineStart(out, stop)) && !closes)
-		out = out.slice(0, below) + under.trimEnd() + eol + out.slice(below);
 	// Over it: the child of the parent that ends where the place's line starts, a title row aside.
 	const title = holder && host.facts(holder.type).titleRow?.type;
+	// A box holding nothing has no spacing of its own: what lands stands off both of its lines.
+	const empty =
+		!!closer?.own &&
+		linesOf(holder!)!.length > 1 &&
+		read.blocks.every(
+			(b) =>
+				b.path.length !== parent.length + 1 ||
+				b.path.slice(0, -1).join() !== parent.join() ||
+				b.type === title ||
+				source.slice(b.from, b.to).trim() === ''
+		);
+	if (below > 0 && !blank(out, below) && !blank(out, lineStart(out, stop)) && (!closes || empty))
+		out = out.slice(0, below) + under.trimEnd() + eol + out.slice(below);
 	const over = read.blocks.findLast(
 		(b) =>
 			b.path.length === parent.length + 1 &&
@@ -1034,8 +1045,8 @@ function landedInGap(
 	);
 	const first = lineStart(out, place + lead.length);
 	const apart = first === 0 || blank(out, lineStart(out, first - 1)) || blank(out, first);
-	const flush = !!over && over.to >= lineStart(source, place) && (marked || past);
-	if (!flush || apart) return [out];
+	const flush = (!!over && over.to >= lineStart(source, place)) || empty;
+	if (!flush || !(marked || past) || apart) return [out];
 	const marks = out.slice(first, place + lead.length).trimEnd();
 	return [out.slice(0, first) + marks + eol + out.slice(first)];
 }

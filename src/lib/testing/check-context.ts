@@ -377,6 +377,7 @@ function standIn(
 		// A checked editor has no host, so no image import: every file is declined.
 		importsImages: false,
 		importImages: (files) => ({
+			files: [],
 			slot: () => null,
 			settled: Promise.resolve({ landed: [], declined: files.slice(), failed: [] })
 		})

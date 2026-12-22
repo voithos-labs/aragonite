@@ -69,6 +69,7 @@ export const TEMPLATE_VERSION_SITES = /** @type {const} */ ([
  *  editor it states. The parrot states a caret range, as a template, so it's a template site. */
 export const PLUGIN_VALUE_SITES = /** @type {const} */ ([
 	['packages/admonitions/src/admonitions-plugin.ts', VALUE_PINS],
+	['packages/carousel/src/carousel-plugin.ts', VALUE_PINS],
 	['packages/details/src/details-plugin.ts', VALUE_PINS],
 	['packages/emoji/src/emoji-plugin.ts', VALUE_PINS],
 	['packages/footnotes/src/footnotes-plugin.ts', VALUE_PINS],

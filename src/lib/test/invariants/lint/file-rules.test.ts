@@ -463,6 +463,8 @@ const RULES: FileRule[] = [
 				'frame-time paint of a caret the browser moved: reads layout, writes only the caret element (G4.143)',
 			'src/lib/selection/pointer-session.ts':
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
+			'packages/carousel/src/CarouselBlock.svelte':
+				"rAF frames of a carousel's 180 ms step: an animation cadence that orders nothing",
 			'src/lib/editor-actions/commit/text-batch.ts':
 				'setTimeout wall-clock undo debounce, a pause detection rendered() cannot express',
 			'packages/spellcheck/src/hover.ts':
@@ -495,7 +497,9 @@ const RULES: FileRule[] = [
 			'src/lib/windowing/scroll-owner.ts':
 				'`showSideways`, which every reveal of a position passes: a caret, a match, a byte, a cell',
 			'src/lib/selection/autoscroll.ts':
-				"a drag's autoscroll cadence, which follows the pointer, not a position"
+				"a drag's autoscroll cadence, which follows the pointer, not a position",
+			'packages/carousel/src/CarouselBlock.svelte':
+				"a carousel's step between its own slides; a caret, a match or a reveal in a slide still goes through `showSideways`"
 		},
 		reason:
 			'a position revealed by hand misses the boxes around it that scroll sideways; show it through `showSideways` or the scroll owner',
@@ -3497,6 +3501,64 @@ const READS_WALK_NOTHING: FileRule = {
 	misses: [at(DOCUMENT_READ, 'return walkFrom(this.#reads.blocks);')]
 };
 
+// ── G4.601 a picture import starts in one function ───────────────────────────
+
+const ROOT_PASTE = `${SOURCE_DIR.components}editor-root/paste.ts`;
+const IMAGE_ARM = `${SOURCE_DIR.components}paste-image-arm.ts`;
+
+/** The host's image hook taken to be called: any mention but a declaration, a hand-over by name
+ *  and the question whether there is one (`!!onPasteImage`). */
+const TAKES_IMAGE_HOOK = /(?<!!!(?:\w+\.)*)\bonPasteImage\b(?!\??\s*[:,}=])/g;
+const IMPORT_RUNS = /(?<!function\s+)\bcreateImagePasteArm\s*\(|\bimageArm\s*\.\s*run\s*\(/g;
+
+/** Whether `file` takes the host's image hook anywhere but the image arm, or makes an arm or runs
+ *  its import anywhere but the paste entry's `imported`, which lists each import in its box. */
+function importsOutsideTheDoor(file: SourceFile): boolean {
+	const classes = fileClasses(file);
+	const sites = (shape: RegExp) =>
+		[...file.code.matchAll(shape)].filter(({ index }) => classes[index] === CODE);
+	if (file.relPath !== IMAGE_ARM && sites(TAKES_IMAGE_HOOK).length > 0) return true;
+	return sites(IMPORT_RUNS).some(({ 0: call, index }) => {
+		if (file.relPath !== ROOT_PASTE) return true;
+		return (
+			!call.startsWith('create') && enclosingFunction(file.code, index, classes) !== 'imported'
+		);
+	});
+}
+
+const IMPORT_DOOR: FileRule = {
+	id: 'G4.601 the host’s image hook is called through one function, which lists the import in its box',
+	matches: importsOutsideTheDoor,
+	reaches: [ROOT_PASTE, IMAGE_ARM],
+	reason:
+		'an import started anywhere else is listed in no box, so the box it lands in draws no wait for it (`ctx.imports`): hand the files to `paste.ts :: imported`, through a paste or `importImages`',
+	hits: [
+		at(ROOT_PASTE, 'function pasteRead(aimed, images) { return imageArm.run(images); }'),
+		at(ROOT_PASTE, 'const hook = deps.onPasteImage(); await hook(image);'),
+		at(`${SOURCE_DIR.components}x.ts`, 'const arm = createImagePasteArm(deps);'),
+		at(`${SOURCE_DIR.components}x.ts`, 'const md = await policies.onPasteImage()?.(image);'),
+		at(`${SOURCE_DIR.components}x.svelte`, '<script>const hook = onPasteImage;</script>')
+	],
+	misses: [
+		at(
+			ROOT_PASTE,
+			'function imported(aimed, images) { return { settled: imageArm.run(images) }; }'
+		),
+		at(ROOT_PASTE, 'const imageArm = createImagePasteArm(deps);'),
+		at(ROOT_PASTE, 'const importsImages = () => !!deps.onPasteImage();'),
+		at(IMAGE_ARM, 'const importImage = deps.onPasteImage();'),
+		at(
+			`${SOURCE_DIR.components}x.ts`,
+			'const paste = { onPasteImage: () => onPasteImage, events };'
+		),
+		at(`${SOURCE_DIR.components}x.ts`, 'interface D { onPasteImage?: PasteImageHook }'),
+		at(
+			`${SOURCE_DIR.components}x.ts`,
+			'export function createImagePasteArm(deps: D): A { return a; }'
+		)
+	]
+};
+
 const SOURCES = collectEditorSources();
 describeFileRules(
 	[
@@ -3515,7 +3577,8 @@ describeFileRules(
 		ONE_WRITE,
 		SPLICE_READS,
 		PAINT_CALLERS,
-		READS_WALK_NOTHING
+		READS_WALK_NOTHING,
+		IMPORT_DOOR
 	],
 	SOURCES
 );

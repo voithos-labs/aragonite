@@ -435,7 +435,10 @@ function pastedAcross(
 	const blank = typed && opens && isBlankText(text);
 	const spaced = blank ? intoOpened(doc, after, place, text) : null;
 	if (spaced) return { ...landed(spaced), blocks: 0, ...into };
-	const held = pasted(removed.inPlace ? TEXT : place, removed.inPlace);
+	const held = {
+		...pasted(removed.inPlace ? TEXT : place, removed.inPlace),
+		overRange: true as const
+	};
 	const pastedOver = pasteAt(brokenOpen(after, place), place.at, place.at, held);
 	// A key's one line that a paste would read as blocks at text (a marker) is that block's own
 	// write instead, so the marker makes its kind there, as typing it does.

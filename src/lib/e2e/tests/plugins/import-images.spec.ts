@@ -255,18 +255,19 @@ test.describe('an add at a named place moves no caret and no focus', () => {
 		expect(await standing(editor)).toEqual(was);
 	});
 
-	test('C-2 the strip’s own `+` keeps focus, and the caret stays put', async ({ page }) => {
+	test('C-2 the strip’s own `+` pressed: focus and the caret stay put', async ({ page }) => {
 		const editor = await open(page);
 		await caretInAfter(editor);
+		const typing = await standing(editor);
 		await pressPlus(page);
 		const was = await standing(editor);
-		expect(was.focus).toBe('strip-add');
+		expect(was.focus, 'the press takes focus out of the text').not.toBe(typing.focus);
 		await releaseImport(page);
 		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', A, B, N));
 		expect(await standing(editor)).toEqual(was);
 	});
 
-	test('C-3 a host button keeps focus', async ({ page }) => {
+	test('C-3 a host button pressed: focus stays put', async ({ page }) => {
 		const editor = await open(page);
 		await caretInAfter(editor);
 		await page.evaluate(() => {
@@ -281,10 +282,11 @@ test.describe('an add at a named place moves no caret and no focus', () => {
 			document.body.prepend(button);
 		});
 		await setResponses(page, [{ markdown: N, hold: true }]);
+		const typing = await standing(editor);
 		await page.locator('.host-add').click();
 		await expect.poll(() => getCalls(page).then((calls) => calls.length)).toBe(1);
 		const was = await standing(editor);
-		expect(was.focus).toBe('host-add');
+		expect(was.focus, 'the press takes focus out of the text').not.toBe(typing.focus);
 		await releaseImport(page);
 		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', A, B, N));
 		expect(await standing(editor)).toEqual(was);

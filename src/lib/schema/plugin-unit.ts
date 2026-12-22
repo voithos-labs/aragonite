@@ -174,10 +174,13 @@ export interface ImportPlace {
 	readonly slot: number;
 }
 
-/** An `importImages` call, as it waits on the host and lands. */
+/** Pictures handed to the host's import, as they wait and land: what `importImages` answers, and
+ *  what a box's `ctx.imports` lists for a paste, a drop or a call alike. */
 export interface ImportTicket {
-	/** The slot the files will land at, as the place stands now. Null once the box is gone, and once
-	 *  the call settled: what landed is children by then, with no place left to follow. */
+	/** The pictures handed over, in order. */
+	readonly files: readonly File[];
+	/** The slot the files will land at as the place stands now, or of the child a paste over a
+	 *  selection lands in; null once that place is gone or the import settled. */
 	slot(): number | null;
 	readonly settled: Promise<ImportOutcome>;
 }
