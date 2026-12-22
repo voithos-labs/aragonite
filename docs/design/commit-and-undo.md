@@ -169,6 +169,8 @@ A host can call it from inside the editor's own events, and then the change can'
 - A public write that starts meanwhile (a draft's commit, `run`, `openMenu`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
 - `load` or a `source` swap drops what waits, since it was made for the old text.
 
+A socket message can meet one hold on its own: an IME composing a word. The browser owns that word's text until the composition ends, and a write that redraws its block drops it. So a change that reaches the top-level block being composed waits, and every change after it waits too (a change elsewhere lands at once). The composition's own write lands what waits first and is written past it as a byte change (`writeOverWaiting`), so the host hears the peer's echo, then the word in bytes that already hold it; at a shared point the peer's text goes first. A composition that wrote nothing lets the waiting changes land once it has ended and rendered.
+
 The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.
 
 ### Undo beside a peer

@@ -54,6 +54,8 @@ export interface CompositionTracker {
 	live(): boolean;
 	/** Whether `el` holds the open composition. */
 	openIn(el: HTMLElement | null | undefined): boolean;
+	/** The element holding the open composition; null with none, or a start no host claimed yet. */
+	host(): HTMLElement | null;
 	/** Whether a dropped composition ended at `e`, so a commit `e` would run has already run. */
 	endedBy(e: Event): boolean;
 	/** Calls `listener` each time a composition opens, moves or closes. */
@@ -121,6 +123,7 @@ export function createCompositionTracker(): CompositionTracker {
 		},
 		live: () => live,
 		openIn: (el) => !!el && owner?.el === el,
+		host: () => owner?.el ?? null,
 		endedBy: (e) => endedAt === e,
 		subscribe(listener) {
 			listeners.add(listener);

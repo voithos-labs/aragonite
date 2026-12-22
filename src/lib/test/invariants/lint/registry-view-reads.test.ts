@@ -189,7 +189,8 @@ export function actionDepsWithoutGrammar(
 		() => undefined,
 		// @ts-expect-error the Enter completion reads the editor's grammar
 		undefined,
-		() => '\n'
+		() => '\n',
+		() => false
 	);
 	// @ts-expect-error the action deps carry the editor's reading
 	return deps;

@@ -118,7 +118,13 @@ export function createStandardNestedActions(
 	if (!overrideFactory) {
 		return {
 			...defaults,
-			blockEdit: withEnterCompletion(blockEdit, childAt, deps.reading.grammar, getLineEnding)
+			blockEdit: withEnterCompletion(
+				blockEdit,
+				childAt,
+				deps.reading.grammar,
+				getLineEnding,
+				containerEdit.peersWaiting
+			)
 		};
 	}
 
@@ -128,7 +134,8 @@ export function createStandardNestedActions(
 			{ ...blockEdit, ...(overrides.blockEdit ?? {}) },
 			childAt,
 			deps.reading.grammar,
-			getLineEnding
+			getLineEnding,
+			containerEdit.peersWaiting
 		),
 		focus: { ...focus, ...(overrides.focus ?? {}) },
 		containerEdit: { ...containerEdit, ...(overrides.containerEdit ?? {}) }

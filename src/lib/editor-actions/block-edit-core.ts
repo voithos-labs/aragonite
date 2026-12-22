@@ -143,6 +143,14 @@ export function contentUpdate(
 		// resolves as a write that landed and the block puts its caret back without a repaint.
 		if (write.unchanged)
 			return withStoredCaret(Promise.resolve(true), caret, write.storedOffset, true, open);
+		// Peer changes waiting on this write (a composition's) land first, and it's written past them.
+		const before = scope.children()[index]?.raw ?? '';
+		const over = scope.overWaiting(
+			index,
+			{ before, after: write.text, caret, began: preEditOffset },
+			op
+		);
+		if (over) return withStoredCaret(over, caret, write.storedOffset, false, open);
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
 		const done = scope.typeIn(index, preEditOffset, history, async () => {

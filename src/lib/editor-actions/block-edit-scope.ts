@@ -12,7 +12,8 @@ import type {
 	ContainerScope,
 	InPlaceResult,
 	MultiScopeTarget,
-	UndoGrouping
+	UndoGrouping,
+	WaitedWrite
 } from '../action-contracts';
 import { blockNodeAt, type BodyParent } from '../tree-operations/node-primitives';
 import type { NodeView } from '../core/node-views';
@@ -30,6 +31,7 @@ import type { GapCaretSelection } from '../selection/gap-caret';
 import type { LandingOutcome, RevealPolicy } from '../selection/caret-landing';
 import type { RemovalGesture } from '../selection/caret-target';
 import { removeWholeBlock } from '../selection/cross-block/range-removal';
+import { writeOverWaiting } from './commit/remote-write';
 import { getStateForNode } from '../block-lists/state-registry';
 import type { EditorActionsDeps, EditorRoot, UndoController } from './deps';
 import type { NestedActionsDeps } from './nested/nested-actions';
@@ -108,6 +110,12 @@ export interface CommitScope {
 	): Promise<T>;
 	/** The keystroke's in-place write, for a write the trial reparse keeps in its block. */
 	typeLeaf(i: number, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
+	/** Child `i`'s write past peer changes waiting on it; null when none wait. */
+	overWaiting(
+		i: number,
+		write: Omit<WaitedWrite, 'path'>,
+		op?: OpDescriptor
+	): Promise<boolean> | null;
 	/** A position below child `i`. */
 	at(i: number, subPath: readonly number[], offset: number): CaretPosition;
 	/** Put the caret at `pos` through the editor's caret landing, for an edit with no commit. */
@@ -175,6 +183,12 @@ export function createTopLevelScope(
 		typeIn: (i, preEditOffset, history, work) =>
 			controller.typingKeystroke(docPathFrom([i]), preEditOffset, deps.blockIds[i], history, work),
 		typeLeaf: (i, write, caret, op) => controller.typeLeaf(docPathFrom([i]), write, caret, op),
+		overWaiting: (i, write, op) =>
+			writeOverWaiting(
+				{ holds: deps.holds, bytes: deps.bytes, controller },
+				{ ...write, path: docPathFrom([i]) },
+				op
+			),
 		at: (i, subPath, offset) => ({ path: docPathFrom([i, ...subPath]), offset }),
 		land: (pos) => deps.caretLanding.land(pos),
 		beside: (i, dir) => landingBeside(deps, [i], dir),
@@ -295,6 +309,8 @@ function containerScope(parts: ContainerParts): CommitScope {
 			),
 		typeLeaf: (i, write, caret, op) =>
 			parts.containerEdit.typeLeaf(extendDocPath(parts.path(), i), write, caret, op),
+		overWaiting: (i, write, op) =>
+			parts.containerEdit.overWaiting({ ...write, path: extendDocPath(parts.path(), i) }, op),
 		at: (i, subPath, offset) => ({ path: docPathFrom([...parts.path(), i, ...subPath]), offset }),
 		// Through the editor root rather than this list's refs: a write that changed this
 		// container's kind replaced its component, and its refs with it.

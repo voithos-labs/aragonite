@@ -8,11 +8,23 @@
  */
 
 import { untrack } from 'svelte';
+import { rendered } from '../../rendered';
 import { docPathFrom } from '../../core/coordinate-spaces';
+import type { WaitedWrite } from '../../action-contracts';
 import { splitsSurrogatePair } from '../../core/lines';
 import { splitsLineEndingPair } from '../../core/line-ending-pairs';
-import { changedBytes, trimmedChange, type ByteChange } from '../../tree-operations/byte-changes';
+import {
+	changedBytes,
+	changesBetween,
+	mapChanges,
+	mapPos,
+	trimmedChange,
+	type ByteChange
+} from '../../tree-operations/byte-changes';
 import type { Change } from '../../core/change';
+import type { OpDescriptor } from '../../schema/operations';
+import type { CompositionTracker } from '../../browser/composition';
+import { rangeRead, type DocumentBytes } from '../../selection/range-bytes';
 import { emitCommitError, type EditorEvents } from '../../editor-events';
 import type { UndoController } from '../deps';
 
@@ -86,10 +98,18 @@ export interface RemoteWritesDeps {
 	events: EditorEvents;
 	/** The document's bytes now. */
 	source(): string;
+	composition: Pick<CompositionTracker, 'live' | 'subscribe'>;
+	/** The bytes of the top-level block holding the open composition, or of the whole document
+	 *  where it can't be told; null with none open. */
+	composing(): { from: number; to: number } | null;
 }
 
 export function createRemoteWrites(deps: RemoteWritesDeps) {
 	const { holds } = deps;
+	// What waited on a composition that wrote nothing of its own lands once it has ended and rendered.
+	deps.composition.subscribe(() => {
+		if (!deps.composition.live()) void rendered().then(() => holds.take());
+	});
 	return {
 		apply(changes: readonly Change[], origin: unknown): void {
 			if (holds.isOpen()) throw new Error('aragonite: applyChanges was called inside a write');
@@ -114,7 +134,12 @@ export function createRemoteWrites(deps: RemoteWritesDeps) {
 							reveal: 'mount'
 						})
 				);
-			if (holds.waiting().length === 0 && !holds.held()) return land();
+			const composing = untrack(deps.composing);
+			// A word being composed is the browser's until it ends, so a write reaching its block waits.
+			const reaches =
+				composing !== null &&
+				narrowed.some(({ from, to }) => from <= composing.to && to >= composing.from);
+			if (holds.waiting().length === 0 && !holds.held() && !reaches) return land();
 			holds.wait({
 				changes: narrowed,
 				// An undo started inside another's `edit` installs past a firm hold and can move the bytes;
@@ -130,6 +155,54 @@ export function createRemoteWrites(deps: RemoteWritesDeps) {
 			});
 		}
 	};
+}
+
+export interface OverWaitingDeps {
+	holds: WriteHolds;
+	bytes: DocumentBytes;
+	controller: Pick<UndoController, 'commitSource'>;
+}
+
+/** A local write made while peer changes wait (a composition's own): they land first, then its
+ *  change, moved past them, joins the typing burst. Null when nothing waits or it can't be placed. */
+export function writeOverWaiting(
+	deps: OverWaitingDeps,
+	write: WaitedWrite,
+	op: OpDescriptor = { kind: 'updateContent', detail: { length: write.after.length } }
+): Promise<boolean> | null {
+	const waiting = deps.holds.waiting();
+	const [own] = changesBetween(write.before, write.after);
+	// A line break inside a nested block takes its container's prefix, which plain bytes don't carry.
+	if (waiting.length === 0 || !own || (write.path.length > 1 && own.insert.includes('\n')))
+		return null;
+	const end = own.from + own.insert.length;
+	const outside = write.caret < own.from ? write.caret : write.caret - end + own.to;
+	const caretAt: { byte: number | null } = { byte: null };
+	const read = rangeRead(deps.bytes, [write.path], (layout) => {
+		const from = layout.byteOf(write.path, own.from);
+		const to = layout.byteOf(write.path, own.to);
+		caretAt.byte = layout.byteOf(write.path, outside);
+		return from === null || to === null ? null : { from, to };
+	});
+	if (!read || caretAt.byte === null) return null;
+	const { from, to } = read.range;
+	let changes: ByteChange[] = [{ from, to, insert: own.insert }];
+	let caret = caretAt.byte;
+	for (const past of waiting) {
+		changes = mapChanges(changes, past.changes, 'past');
+		caret = mapPos(caret, past.changes);
+	}
+	deps.holds.take();
+	if (deps.holds.waiting().length > 0) return null;
+	const inOwn = write.caret >= own.from && write.caret <= end && changes.length > 0;
+	const at = inOwn ? changes[0].from + (write.caret - own.from) : mapPos(caret, changes);
+	return deps.controller.commitSource({
+		changes,
+		caret: { at, holds: 'text' },
+		op,
+		snapshot: { path: write.path, offset: write.began },
+		history: 'join-typing'
+	});
 }
 
 /** `changes` as plain changes to `text`, or a throw naming the first that doesn't fit: each must be

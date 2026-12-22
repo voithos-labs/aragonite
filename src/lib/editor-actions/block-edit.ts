@@ -56,6 +56,7 @@ export function createBlockEditActions(
 		actions,
 		(blockIndex) => scope.children()[blockIndex],
 		deps.reading.grammar,
-		() => documentLineEnding(deps.doc)
+		() => documentLineEnding(deps.doc),
+		() => deps.holds.waiting().length > 0
 	);
 }

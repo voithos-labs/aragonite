@@ -187,6 +187,7 @@ export function makeCommitScopeStub(
 		},
 		typeIn: (_i, _offset, _history, work) => work(),
 		typeLeaf: () => ({ wrote: false }),
+		overWaiting: () => null,
 		at: (i, subPath, offset) => ({ path: docPathFrom([i, ...subPath]), offset }),
 		// No render window here: every ref counts as mounted.
 		async land(pos) {
@@ -308,7 +309,9 @@ export function makeStubContainerEdit(): ContainerEditActions {
 		land: vi.fn(async () => 'placed' as const),
 		removeWhole: vi.fn(async () => false),
 		beside: () => null,
-		reportCommitError: vi.fn()
+		reportCommitError: vi.fn(),
+		overWaiting: () => null,
+		peersWaiting: () => false
 	};
 }
 

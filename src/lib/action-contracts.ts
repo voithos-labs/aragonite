@@ -397,6 +397,16 @@ export interface CommitController {
 	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
 }
 
+/** A text block's write from `before` to `after` (its bytes), the caret in `after` and the caret the
+ *  input began at, for one that meets peer changes waiting on it. */
+export interface WaitedWrite {
+	path: DocPath;
+	before: string;
+	after: string;
+	caret: number;
+	began: number;
+}
+
 /** What a container reaches the editor root for, forwarded unchanged through nested containers.
  *  A keystroke runs `typingKeystroke`, then a commit or `typeLeaf`. */
 export interface ContainerEditActions {
@@ -428,6 +438,10 @@ export interface ContainerEditActions {
 	beside(path: DocPath, dir: -1 | 1): Landing | GapCaretSelection | null;
 	/** Report a write refused before its commit to the editor's `error` event. */
 	reportCommitError(error: unknown, op: OperationKind, path: DocPath): void;
+	/** A write made while peer changes wait, written past them once they land; null when none wait. */
+	overWaiting(write: WaitedWrite, op?: OpDescriptor): Promise<boolean> | null;
+	/** Whether peer changes wait on the next write, which then writes its text and completes nothing. */
+	peersWaiting(): boolean;
 }
 
 export type InPlaceResult =

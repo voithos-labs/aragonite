@@ -78,6 +78,7 @@
 	import { failWrite, startsAlone, writeOpen } from '../editor-actions/commit/reading-write-gate';
 	import { createPluginAsking } from '../schema/plugin-asking';
 	import { createRemoteWrites, createWriteHolds } from '../editor-actions/commit/remote-write';
+	import { idsHolding } from '../windowing/child-ids';
 	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
@@ -1773,7 +1774,24 @@
 		return drafts.edit();
 	}
 
-	const remoteWrites = createRemoteWrites({ controller, holds, events, source: bytes.source });
+	const remoteWrites = createRemoteWrites({
+		controller,
+		holds,
+		events,
+		source: bytes.source,
+		composition,
+		composing: composingBytes
+	});
+
+	// The top-level block holding the composition, found by id: a path read off the page lags a write
+	// that renumbered it in this turn. Where none can be told, the whole document.
+	function composingBytes(): { from: number; to: number } | null {
+		const host = composition.host();
+		if (!host && !composition.live()) return null;
+		const top = host && idsHolding(host)?.at(-1);
+		const block = top ? bytes.layout().block([plainIds.indexOf(top)]) : undefined;
+		return block ? { from: block.from, to: block.to } : { from: 0, to: bytes.source().length };
+	}
 
 	export function applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void {
 		remoteWrites.apply(changes, options?.origin);
