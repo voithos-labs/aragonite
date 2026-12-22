@@ -59,7 +59,12 @@ interface Fixture extends MountedListWindowing {
 
 function fixture(
 	column: Column,
-	opts: { scrollTop?: number; focused?: number[]; domTop?: (index: number) => number } = {}
+	opts: {
+		scrollTop?: number;
+		focused?: string[];
+		domTop?: (index: number) => number;
+		maxScrollTop?: number;
+	} = {}
 ): Fixture {
 	const live = liveChildren(
 		[0, 1, 2, 3, 4, 5].map((i) => makePara(`p${i}\n`)),
@@ -81,7 +86,8 @@ function fixture(
 		children: live.children,
 		ids: live.ids,
 		listHeight: 210,
-		getFocusPath: () => opts.focused ?? null,
+		maxScrollTop: opts.maxScrollTop,
+		getFocusIds: () => opts.focused ?? null,
 		// A header above the list pushes the list down as it grows.
 		chromeAbove: () => box.header,
 		ownerDeps: {
@@ -232,7 +238,7 @@ interface Row {
 	name: string;
 	/** Where the scroll starts, when not at b3's top. */
 	scrollTop?: number;
-	focused?: number[];
+	focused?: string[];
 	run(f: Fixture): Promise<unknown> | void;
 	/** Read after the render that closes the round the run opened. */
 	expect: Record<Column, (f: Fixture) => Promise<void> | void>;
@@ -325,7 +331,7 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			// The header sits above every list, so a list's focused block doesn't decide its hold.
 			name: 'the header slot growing at the page’s top, a block focused',
 			scrollTop: 0,
-			focused: [4],
+			focused: ['b4'],
 			run: growHeader,
 			expect: {
 				'host anchoring holds': scrollTopIs(0),
@@ -459,6 +465,7 @@ const NON_WRITES = [
 	'watchSize',
 	'roundOpen',
 	'onRoundClosed',
+	'afterMeasures',
 	'pathAt',
 	// Scrolls a box inside the document sideways; the editor's own position stays.
 	'showSideways'
@@ -703,6 +710,36 @@ describe('scroll owner: the edges', () => {
 		owner.beginRound();
 		await rendered();
 		expect(heard).toEqual(['a', 'b', 'b']);
+	});
+
+	// Miss-analysis: every correcting row measured before its round opened, so none saw a mount
+	// batch queued behind the round's write, which then met the clamp at the document's end.
+	it('a round that writes counts the blocks its flush mounted, at the document’s end', async () => {
+		const f = fixture('free', { maxScrollTop: START + 5 });
+		const writes = vi.spyOn(f.port, 'scrollBy');
+		f.live.children.splice(0, 0, makePara('px\n'));
+		f.live.ids.splice(0, 0, 'bx');
+		flushSync();
+		// b1 mounts in the same flush, 15px shorter than the table has it.
+		f.windowing.registerChild('b1', { index: 2, readHeight: () => HEIGHTS.b1 - 15 });
+		await rendered();
+		await rendered();
+		expect(writes.mock.calls).toEqual([[ESTIMATE - 15]]);
+		expect(f.port.scrollTop()).toBe(START + ESTIMATE - 15);
+		f.cleanup();
+	});
+
+	// Miss-analysis: a list's held box let go before its blocks were measured, so no row saw a
+	// page shorter than the tables clamp the scroll at the end before the correction wrote.
+	it('what waits on the measures meets the scroll their round wrote', async () => {
+		const f = fixture('free');
+		let seen: number | null = null;
+		f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
+		f.owner.afterMeasures(() => (seen = f.port.scrollTop()));
+		await rendered();
+		await rendered();
+		expect(seen).toBe(START + GROWTH);
+		f.cleanup();
 	});
 
 	it('the port is opened once, and not before the root mounts', async () => {

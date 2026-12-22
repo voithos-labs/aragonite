@@ -1653,8 +1653,7 @@
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
-		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0,
-		getFocusPath: focusAttribution.getFocusedPath
+		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0
 	});
 
 	// Set after the windowing signals it holds exist; the windowing hook below reads it back.
@@ -1670,7 +1669,7 @@
 		scrollHost: getScrollHost,
 		scrollport: scrollOwner.port,
 		blockElLookup: getBlockElByPath,
-		focusedPath: focusAttribution.trackFocusedPath,
+		focusedIds: focusAttribution.trackFocusedIds,
 		heightOracle,
 		followWrites: starts.follow,
 		listTree,

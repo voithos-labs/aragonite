@@ -4,7 +4,6 @@
  * takes. A suite passes only the fixture and the one option it tunes.
  */
 import { flushSync } from 'svelte';
-import { rendered } from '#lib/rendered.js';
 import {
 	createListWindowing,
 	type ListWindowing,
@@ -99,11 +98,9 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const owner = stubScrollOwner(port, ownerDeps);
 	const listEl = stubListEl(port, listHeight, chromeAbove);
 
-	const getFocusPath = deps.getFocusPath ?? (() => null);
 	const tree = createListTree({
 		getScrollTop: () => port.scrollTop(),
-		getViewportHeight: () => port.viewportHeight(),
-		getFocusPath
+		getViewportHeight: () => port.viewportHeight()
 	});
 	let windowing!: ListWindowing;
 	const cleanup = $effect.root(() => {
@@ -114,7 +111,7 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 			getListEl: () => listEl,
 			getPort: () => port,
 			scroll: ownerWrites(owner),
-			getFocusPath,
+			getFocusIds: () => null,
 			getWidthVersion: () => 0,
 			getViewportHeightVersion: () => 0,
 			getParentPath: () => [],
@@ -157,7 +154,7 @@ export interface NestedListOptions {
 	listHeight: number;
 	/** The space between the child's own top and this list's first block. */
 	chromeAbove?: number;
-	getFocusPath?: () => number[] | null;
+	getFocusIds?: () => readonly string[] | null;
 }
 
 /** A list nested in the root's child `at`, placed where the root's height table puts that child,
@@ -185,7 +182,7 @@ export function mountNestedList(options: NestedListOptions): {
 			getListEl: () => listEl,
 			getPort: () => root.port,
 			scroll: ownerWrites(root.owner),
-			getFocusPath: options.getFocusPath ?? (() => null),
+			getFocusIds: options.getFocusIds ?? (() => null),
 			getWidthVersion: () => 0,
 			getViewportHeightVersion: () => 0,
 			getParentPath: () => [at],
@@ -206,15 +203,7 @@ export function mountNestedList(options: NestedListOptions): {
 	};
 }
 
-/** The focus path of the block `id`, as the editor reads it off the block's element: the element's
- *  path updates with the rest of the DOM, after the round a change opens has made its pick. */
-export function focusFollowing(ids: readonly string[], id: string) {
-	let at = ids.indexOf(id);
-	const stop = $effect.root(() => {
-		$effect(() => {
-			const next = ids.indexOf(id);
-			void rendered().then(() => (at = next));
-		});
-	});
-	return { getFocusPath: () => (at === -1 ? null : [at]), stop };
+/** Focus on the block `id`, as the editor reads it: by id, until the block leaves the list. */
+export function focusOn(ids: readonly string[], id: string) {
+	return { getFocusIds: () => (ids.includes(id) ? [id] : null) };
 }

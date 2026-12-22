@@ -73,7 +73,8 @@
 		caretLanding,
 		rangeCoverage,
 		finger,
-		holdSpan
+		holdSpan,
+		scrollOwner
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const {
 		editorRoot: getEditorRoot,
@@ -123,7 +124,8 @@
 	let win = $derived(windowing.window);
 	useWindowFloor(
 		() => tableEl,
-		() => win
+		() => win,
+		scrollOwner.afterMeasures
 	);
 	const sliceWindow = windowSlicer<NodeView>();
 	let slice = $derived(sliceWindow(node.children ?? [], rowsState.innerBlockIds, win));

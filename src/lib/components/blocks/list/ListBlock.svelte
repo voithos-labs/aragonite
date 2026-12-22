@@ -20,7 +20,8 @@
 	let { node, index, myPath = [] }: { node: NodeView; index: number; myPath?: number[] } = $props();
 	const itemPath = childPaths();
 
-	const { controller, selection, caretWriter } = getContext<EditorServices>(EDITOR_SERVICES_KEY);
+	const { controller, selection, caretWriter, scrollOwner } =
+		getContext<EditorServices>(EDITOR_SERVICES_KEY);
 
 	let boxEl: HTMLElement | undefined = $state();
 
@@ -69,7 +70,8 @@
 	let win = $derived(windowing.window);
 	useWindowFloor(
 		() => boxEl,
-		() => win
+		() => win,
+		scrollOwner.afterMeasures
 	);
 	const sliceWindow = windowSlicer<NodeView>();
 	let slice = $derived(sliceWindow(node.children ?? [], listState.innerBlockIds, win));

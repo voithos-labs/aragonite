@@ -45,8 +45,9 @@ export interface ListWindowingDeps {
 	 *  under `scrollMode="self"`, the host's scroller or the page viewport under `"host"`. */
 	getPort: () => ScrollportReader | null;
 	scroll: ListScrollWrites;
-	/** The focused block's full path, so each level knows which block to hold in place. */
-	getFocusPath: () => number[] | null;
+	/** The ids of the focused block and the blocks holding it, so each level knows which block to
+	 *  keep mounted and hold in place. */
+	getFocusIds: () => readonly string[] | null;
 	/** Counter bumped on an editor width change, after the height estimator's measured cache
 	 *  is cleared. Rebuilds the height table at the new width and re-measures mounted blocks. */
 	getWidthVersion: () => number;
@@ -325,8 +326,16 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		);
 	}
 
-	function focusedIndex(): number | null {
-		return focusedIndexIn(deps.getFocusPath(), deps.getParentPath());
+	// A table's lookup of the focus is kept beside it, since the window reads it on every scroll.
+	const focusedIn = new WeakMap<
+		HeightTable,
+		{ ids: readonly string[] | null; index: number | null }
+	>();
+	function focusedIndex(of: HeightTable): number | null {
+		const ids = deps.getFocusIds();
+		let known = focusedIn.get(of);
+		if (known?.ids !== ids) focusedIn.set(of, (known = { ids, index: focusedIndexIn(ids, of) }));
+		return known.index;
 	}
 
 	const win: BlockWindow = createBlockWindow({
@@ -337,7 +346,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		getPort: deps.getPort,
 		getLocalScrollTop: localScrollTop,
 		getViewportHeight: scopeViewportHeight,
-		getPinnedIndex: focusedIndex,
+		getPinnedIndex: () => focusedIndex(table),
 		holdsRange: deps.scroll.roundOpen,
 		overscan: deps.overscan,
 		pinExtensionCap: deps.pinExtensionCap,
@@ -407,6 +416,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		path: () => knownPath,
 		built: () => latestTable ?? table,
 		current: () => table,
+		focusedIndex: (of) => untrack(() => focusedIndex(of)),
 		contentTop: () => {
 			const port = deps.getPort();
 			const listEl = deps.getListEl();

@@ -14,7 +14,7 @@ import {
 	resetPerfInstruments
 } from '../../perf/instruments';
 import {
-	focusFollowing,
+	focusOn,
 	makePara,
 	mountListWindowing,
 	type MountedListWindowing
@@ -60,20 +60,15 @@ function mount(): Fixture {
 	const ids = $state(Array.from({ length: COUNT }, (_, i) => idOf(i)));
 	let widthVersion = $state(0);
 	const oracle = liveOracle();
-	const focus = focusFollowing(ids, FOCUSED);
+	const focus = focusOn(ids, FOCUSED);
 	const scope = mountListWindowing({
 		children,
 		ids,
 		oracle,
 		listHeight: COUNT * HEIGHT,
 		getWidthVersion: () => widthVersion,
-		getFocusPath: focus.getFocusPath
+		getFocusIds: focus.getFocusIds
 	});
-	const cleanup = scope.cleanup;
-	scope.cleanup = () => {
-		focus.stop();
-		cleanup();
-	};
 	scope.port.setScrollTop(SCROLL_TOP);
 	return {
 		scope,

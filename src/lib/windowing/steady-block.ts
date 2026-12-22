@@ -30,15 +30,17 @@ export type HeldBlock = {
  *  correction can't use a distance worked out some other way. */
 export type HeldDelta = number & { readonly [measured]: true };
 
-/** The focused block's index among the children of the list at `listPath`, or null when the
- *  focus path doesn't run through that list. */
+/** Where in `table` the block holding focus sits, found by the ids of the focused block and the
+ *  blocks holding it, or null when none of them is in this list. */
 export function focusedIndexIn(
-	focusPath: readonly number[] | null,
-	listPath: readonly number[]
+	focusIds: readonly string[] | null,
+	table: HeightTable
 ): number | null {
-	if (!focusPath || focusPath.length <= listPath.length) return null;
-	for (let i = 0; i < listPath.length; i++) if (focusPath[i] !== listPath[i]) return null;
-	return focusPath[listPath.length];
+	for (const id of focusIds ?? []) {
+		const index = table.ids.indexOf(id);
+		if (index !== -1) return index;
+	}
+	return null;
 }
 
 /** The viewport's top and bottom in a list's own coordinates. */

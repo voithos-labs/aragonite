@@ -13,6 +13,7 @@ import { isPreviewMode, type PresentationMode } from '../../presentation-mode';
 import { readBlockPath } from '../../selection/path-lookup';
 import { CONTENT_EMPTY_ATTR, PRESS_HELD_ATTR, SOURCE_AT_CARET_ATTR } from '../../browser/painted';
 import { onRoot, removeAll } from './listeners';
+import { idsHolding } from '../../windowing/child-ids';
 import type { TextMoves } from '../overlays/text-moves';
 
 export interface FocusAttributionDeps {
@@ -27,26 +28,25 @@ export interface FocusAttribution {
 	install(root: HTMLElement): () => void;
 	/** Entering a preview mode marks the already-focused block, since no re-focus fires. */
 	applyForMode(): void;
-	/** The focused block's path as it stands now, read off its element: a keyed move that keeps
-	 *  focus renumbers the block, so a path noted when focus arrived would name its old neighbour. */
-	getFocusedPath(): number[] | null;
-	/** `getFocusedPath`, read so a derived re-runs once focus moves to another block. Focus leaving
-	 *  the editor isn't a move: a window switch hands it back to the same block. */
-	trackFocusedPath(): number[] | null;
+	/** The ids of the focused block and the windowed blocks holding it, tracked: a derived re-runs
+	 *  when focus moves to another element, not when it leaves (a window switch hands it back). */
+	trackFocusedIds(): readonly string[] | null;
 }
 
 export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribution {
 	// Plain fields, never reactive: focusout fires mid-teardown during a structural commit,
 	// where a reactive write would trip state_unsafe_mutation.
 	let focusedHostEl: HTMLElement | null = null;
+	// The element itself, which a table cell's row is found from: the cell has no host of its own.
+	let focusedEl: Element | null = null;
 	let paintedHostEl: HTMLElement | null = null;
 	let editorRoot: HTMLElement | null = null;
 	let pressHeld = false;
 	// Whether focus sits on a row that shows its source at the caret, which live mode marks too.
 	let onSourceRow = false;
-	let readAttr: string | null = null;
-	let readPath: number[] | null = null;
 	let moves = $state(0);
+	// The same array for the same element, so a list's lookup by it stays cached.
+	let known: { el: Element; ids: readonly string[] | null } | null = null;
 
 	// Never in source or reading, whose DOM stays byte-identical; a held press keeps the prior
 	// paint so markers can't move the text the caret is about to land in.
@@ -71,24 +71,30 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 		}
 		focusedHostEl = host;
 		applyFocusedAttr();
-		// A render later, since focus can move inside a render, which may not write state.
-		if (host) void rendered().then(() => moves++);
+	}
+
+	function focusOn(el: Element | null): void {
+		if (focusedEl === el) return;
+		focusedEl = el;
+		// A render later, since focus can move inside a render, which may not write state; the ids
+		// are read again then, once the blocks that just mounted have noted theirs.
+		if (el)
+			void rendered().then(() => {
+				known = null;
+				moves++;
+			});
 	}
 
 	function clear(): void {
 		setFocusedHost(null);
+		focusOn(null);
 	}
 
-	// Parsed only when the attribute changes, since windowing reads it on every height correction.
-	function focusedPath(): number[] | null {
-		if (!focusedHostEl?.isConnected) return null;
-		const attr = focusedHostEl.getAttribute('data-block-path');
-		if (attr !== readAttr) {
-			readAttr = attr;
-			const path = readBlockPath(focusedHostEl);
-			readPath = path && path.length > 0 ? path : null;
-		}
-		return readPath;
+	function focusedIds(): readonly string[] | null {
+		const el = focusedEl;
+		if (!el?.isConnected) return null;
+		if (known?.el !== el) known = { el, ids: idsHolding(el) };
+		return known.ids;
 	}
 
 	// The root carries the press as well, so a row focused under it reads hidden in the stylesheet
@@ -116,12 +122,13 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 			}
 			onSourceRow = e.target instanceof Element && e.target.hasAttribute(SOURCE_AT_CARET_ATTR);
 			setFocusedHost(host as HTMLElement);
+			focusOn(e.target as Element);
 			// Every way of placing a caret focuses its editable element, whoever wrote the code,
 			// so a consumer's own caret placement is checked here too (G1.33).
 			const landed = e.target;
 			if (landed instanceof HTMLElement) {
 				assertInvariant('caret-can-land', () =>
-					checkCaretCanLand(landed, deps.mode, focusedPath() ?? [])
+					checkCaretCanLand(landed, deps.mode, readBlockPath(host) ?? [])
 				);
 			}
 		};
@@ -152,10 +159,9 @@ export function createFocusAttribution(deps: FocusAttributionDeps): FocusAttribu
 	return {
 		install,
 		applyForMode: applyFocusedAttr,
-		getFocusedPath: focusedPath,
-		trackFocusedPath() {
+		trackFocusedIds() {
 			void moves;
-			return focusedPath();
+			return focusedIds();
 		}
 	};
 }

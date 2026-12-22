@@ -160,10 +160,10 @@ describe('one growth inside a container is corrected once', () => {
 	const GROWTH = 100;
 	for (const [name, focus] of [
 		['no caret', null],
-		['the caret in b4, below the container', [4]]
+		['the caret in b4, below the container', ['b4']]
 	] as const) {
 		it(`one write of the growth's size: ${name}`, async () => {
-			const scope = mountScope({ getFocusPath: () => (focus ? [...focus] : null) });
+			const scope = mountScope({ getFocusIds: () => focus });
 			const nested = mountNestedList({
 				root: scope,
 				at: 2,

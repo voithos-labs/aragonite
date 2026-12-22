@@ -3,6 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
 import { rendered } from '#lib/rendered.js';
 import { createFocusAttribution } from '#lib/components/editor-root/focus.svelte.js';
+import { noteChildEl } from '#lib/windowing/child-ids.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 
 const teardowns: (() => void)[] = [];
@@ -20,6 +21,7 @@ function editor(mode: PresentationMode = 'source') {
 		el.setAttribute('data-block-path', JSON.stringify(path));
 		const leaf = document.createElement('button');
 		el.append(leaf);
+		noteChildEl(el, `b${path.join()}`);
 		root.append(el);
 		return { el, leaf };
 	};
@@ -61,46 +63,56 @@ describe('editor-root focus attribution: the per-level pin', () => {
 	it('focus inside a host pins its path; focus on no host clears it', () => {
 		const e = editor();
 		e.focusIn(e.second.leaf);
-		expect(e.attribution.getFocusedPath()).toEqual([1]);
+		expect(e.attribution.trackFocusedIds()).toEqual(['b1']);
 		e.focusIn(e.root);
-		expect(e.attribution.getFocusedPath()).toBeNull();
+		expect(e.attribution.trackFocusedIds()).toBeNull();
 	});
 
 	it('focusout toward a node still in the root keeps the pin; departing clears it', () => {
 		const e = editor();
 		e.focusIn(e.first.leaf);
 		e.focusOut(e.first.leaf, e.second.leaf);
-		expect(e.attribution.getFocusedPath()).toEqual([0]);
+		expect(e.attribution.trackFocusedIds()).toEqual(['b0']);
 		e.focusOut(e.first.leaf, e.outside);
-		expect(e.attribution.getFocusedPath()).toBeNull();
+		expect(e.attribution.trackFocusedIds()).toBeNull();
 		e.focusIn(e.first.leaf);
 		e.focusOut(e.first.leaf, null);
-		expect(e.attribution.getFocusedPath()).toBeNull();
+		expect(e.attribution.trackFocusedIds()).toBeNull();
 	});
 
 	// Miss-analysis: every case focused a host and read at once, so none saw a keyed move renumber
 	// the focused host while focus stayed on it, which left the path naming its old sibling.
-	it('names the focused block where it is now, after a move that keeps focus', () => {
+	it('names the focused block by id, through a move that renumbers it', () => {
 		const e = editor();
 		e.focusIn(e.second.leaf);
 		e.root.insertBefore(e.second.el, e.first.el);
 		e.second.el.setAttribute('data-block-path', '[0]');
 		e.first.el.setAttribute('data-block-path', '[1]');
-		expect(e.attribution.getFocusedPath()).toEqual([0]);
+		expect(e.attribution.trackFocusedIds()).toEqual(['b1']);
 		e.second.el.remove();
-		expect(e.attribution.getFocusedPath()).toBeNull();
+		expect(e.attribution.trackFocusedIds()).toBeNull();
+	});
+
+	it('names every windowed block holding the focused one, innermost first', () => {
+		const e = editor();
+		const inner = document.createElement('div');
+		inner.setAttribute('data-block-path', '[1,0]');
+		const leaf = document.createElement('button');
+		inner.append(leaf);
+		e.second.el.append(inner);
+		noteChildEl(inner, 'b1,0');
+		e.focusIn(leaf);
+		expect(e.attribution.trackFocusedIds()).toEqual(['b1,0', 'b1']);
 	});
 
 	// Miss-analysis: the path was only ever read on demand, so nothing saw a list's window keep a
 	// block mounted for focus after focus had moved to another one.
 	it('a tracked read re-runs once focus moves to another block, and not when it leaves', async () => {
 		const e = editor();
-		const tracked: (number[] | null)[] = [];
-		const plain: (number[] | null)[] = [];
+		const tracked: (readonly string[] | null)[] = [];
 		teardowns.push(
 			$effect.root(() => {
-				$effect(() => void tracked.push(e.attribution.trackFocusedPath()));
-				$effect(() => void plain.push(e.attribution.getFocusedPath()));
+				$effect(() => void tracked.push(e.attribution.trackFocusedIds()));
 			})
 		);
 		flushSync();
@@ -116,15 +128,14 @@ describe('editor-root focus attribution: the per-level pin', () => {
 		await settle();
 		e.focusIn(e.second.leaf);
 		await settle();
-		expect(tracked).toEqual([null, [0], [1]]);
-		expect(plain).toEqual([null]);
+		expect(tracked).toEqual([null, ['b0'], ['b1']]);
 	});
 
 	it('teardown detaches the listeners', () => {
 		const e = editor();
 		e.teardown();
 		e.focusIn(e.first.leaf);
-		expect(e.attribution.getFocusedPath()).toBeNull();
+		expect(e.attribution.trackFocusedIds()).toBeNull();
 	});
 });
 
@@ -187,7 +198,7 @@ describe('editor-root focus attribution: data-focused', () => {
 			press('pointerdown', e.second.leaf);
 			e.focusIn(e.second.leaf);
 			expect(e.marked()).toEqual([e.first.el]);
-			expect(e.attribution.getFocusedPath()).toEqual([1]);
+			expect(e.attribution.trackFocusedIds()).toEqual(['b1']);
 			press(release, e.second.leaf);
 			expect(e.marked()).toEqual([e.second.el]);
 		}

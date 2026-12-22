@@ -5,7 +5,6 @@
  */
 import type { TargetTop } from './scroll-owner';
 import {
-	focusedIndexIn,
 	heldBlock,
 	heldDelta,
 	heldIndexIn,
@@ -29,12 +28,13 @@ export interface ListLevel {
 	/** This list's top in the scroll content, off its element; null before it mounts. */
 	contentTop(): number | null;
 	isInWindow(index: number): boolean;
+	/** Where the block holding focus sits in `table`, one of this list's own. */
+	focusedIndex(table: HeightTable): number | null;
 }
 
 export interface ListTreeDeps {
 	getScrollTop: () => number | null;
 	getViewportHeight: () => number;
-	getFocusPath: () => readonly number[] | null;
 }
 
 export interface ListTree {
@@ -107,7 +107,7 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 	}
 
 	/** The held block at each level, from the viewport's top down, preferring the caret's block. */
-	function descend(localTop: number, focus: readonly number[] | null): HeldStep[] {
+	function descend(localTop: number, withFocus: boolean): HeldStep[] {
 		const steps: HeldStep[] = [];
 		let level = levelAt([]);
 		let top = localTop;
@@ -116,7 +116,7 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 			const table = level.built();
 			// Only the top clamps to the list: one starting below the viewport's top still ends at the fold.
 			const view = { top: Math.max(0, top), bottom: top + height };
-			const held = heldBlock(table, view, focusedIndexIn(focus, level.path()));
+			const held = heldBlock(table, view, withFocus ? level.focusedIndex(table) : null);
 			if (!held) break;
 			steps.push({ level, held, table });
 			const inner = levelAt([...level.path(), held.index]);
@@ -147,9 +147,8 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		const rootTop = levelAt([])?.top() ?? null;
 		if (scrollTop === null || rootTop === null) return null;
 		const localTop = scrollTop - rootTop;
-		const focus = deps.getFocusPath();
-		const candidates = [descend(localTop, focus)];
-		if (candidates[0].some((step) => step.held.focused)) candidates.push(descend(localTop, null));
+		const candidates = [descend(localTop, true)];
+		if (candidates[0].some((step) => step.held.focused)) candidates.push(descend(localTop, false));
 		const before = candidates.map(
 			(steps) =>
 				walk(

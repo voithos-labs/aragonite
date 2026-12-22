@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { HeightModel } from '../../windowing/height-model';
 import { createListTree, type ListLevel } from '../../windowing/list-tree';
-import type { HeightTable } from '../../windowing/steady-block';
+import { focusedIndexIn, type HeightTable } from '../../windowing/steady-block';
 
 const tableOf = (heights: Record<string, number>): HeightTable => ({
 	model: new HeightModel(Object.values(heights)),
@@ -14,7 +14,8 @@ function levelOf(
 	path: number[],
 	table: HeightTable | (() => HeightTable),
 	top: number | null,
-	mounted: (index: number) => boolean = () => true
+	mounted: (index: number) => boolean = () => true,
+	focus: readonly string[] | null = null
 ): ListLevel {
 	const read = typeof table === 'function' ? table : () => table;
 	return {
@@ -23,7 +24,8 @@ function levelOf(
 		current: read,
 		top: () => top,
 		contentTop: () => top,
-		isInWindow: mounted
+		isInWindow: mounted,
+		focusedIndex: (of) => focusedIndexIn(focus, of)
 	};
 }
 
@@ -35,16 +37,20 @@ const CHROME = 20;
 // Taller than the document, so every block shows.
 const VIEWPORT = 1000;
 
-function treeWith(opts: { scrollTop?: number; focus?: number[] | null; inner?: ListLevel | null }) {
+/** The ids of the focused block and the blocks holding it, innermost first. */
+type Focus = readonly string[] | null;
+
+function treeWith(opts: { scrollTop?: number; focus?: Focus; inner?: ListLevel | null }) {
 	const root = tableOf(ROOT);
 	const inner = tableOf(INNER);
+	const focus = opts.focus ?? null;
 	const tree = createListTree({
 		getScrollTop: () => opts.scrollTop ?? 0,
-		getViewportHeight: () => VIEWPORT,
-		getFocusPath: () => opts.focus ?? null
+		getViewportHeight: () => VIEWPORT
 	});
-	tree.add(levelOf([], root, 0));
-	const nested = opts.inner === undefined ? levelOf([2], inner, CHROME) : opts.inner;
+	tree.add(levelOf([], root, 0, undefined, focus));
+	const nested =
+		opts.inner === undefined ? levelOf([2], inner, CHROME, undefined, focus) : opts.inner;
 	if (nested) tree.add(nested);
 	return { tree, root, inner };
 }
@@ -111,7 +117,7 @@ describe('list tree: the block a round holds', () => {
 	});
 
 	it('holds a focused block below the container at the root, once', () => {
-		expect(movedAfter({ scrollTop: 200 + CHROME + 150, focus: [3] }, growN0)).toBe(50);
+		expect(movedAfter({ scrollTop: 200 + CHROME + 150, focus: ['b3'] }, growN0)).toBe(50);
 	});
 
 	it('stops at the container when the top sits in its chrome above the list', () => {
@@ -128,10 +134,9 @@ describe('list tree: the block a round holds', () => {
 		const tree = createListTree({
 			getScrollTop: () => 0,
 			// The list starts at 400 and the viewport ends 50px into it, inside b0.
-			getViewportHeight: () => 450,
-			getFocusPath: () => [1]
+			getViewportHeight: () => 450
 		});
-		tree.add(levelOf([], tableOf(ROOT), 400));
+		tree.add(levelOf([], tableOf(ROOT), 400, undefined, ['b1']));
 		expect(tree.holdForRound()).toBeNull();
 	});
 });
@@ -149,23 +154,18 @@ describe('list tree: a round over one list', () => {
 	 *  at the round's open and whatever `change` leaves at its close. */
 	function movedAcross(
 		scrollTop: number,
-		focus: number[] | null,
+		focus: Focus,
 		change: (state: { built: HeightTable; now: HeightTable }) => void
 	): number | null {
 		const state = { built: table(IDS), now: table(IDS) };
 		state.now = state.built;
 		const tree = createListTree({
 			getScrollTop: () => scrollTop,
-			getViewportHeight: () => VIEWPORT,
-			getFocusPath: () => focus
+			getViewportHeight: () => VIEWPORT
 		});
 		tree.add({
-			path: () => [],
-			built: () => state.built,
-			current: () => state.now,
-			top: () => 0,
-			contentTop: () => 0,
-			isInWindow: () => true
+			...levelOf([], () => state.built, 0, undefined, focus),
+			current: () => state.now
 		});
 		const read = tree.holdForRound();
 		change(state);
@@ -181,30 +181,36 @@ describe('list tree: a round over one list', () => {
 
 	it.each([
 		['the block at the top, a grown above it', INSIDE, null, grow, 30],
-		['the caret’s block below the top, a grown above it', INSIDE, [4], grow, 30],
+		['the caret’s block below the top, a grown above it', INSIDE, ['e'], grow, 30],
 		['nothing at the list’s top edge', 0, null, grow, null],
 		['the block at the top, a block inserted below it', INSIDE, null, insertBeforeD, 0],
-		['the caret’s block, a block inserted above it', INSIDE, [4], insertBeforeD, 40],
+		['the caret’s block, a block inserted above it', INSIDE, ['e'], insertBeforeD, 40],
 		['the block at the top removed', INSIDE, null, reorder(['a', 'b', 'd', 'e', 'f']), 0],
-		['the caret’s block removed: the top one holds', INSIDE, [4], reorder(['a', 'b', 'c', 'f']), 0],
+		[
+			'the caret’s block removed: the top one holds',
+			INSIDE,
+			['e'],
+			reorder(['a', 'b', 'c', 'f']),
+			0
+		],
 		[
 			'the caret’s block moved past d: the top one holds',
 			INSIDE,
-			[4],
+			['e'],
 			reorder(['a', 'b', 'c', 'e', 'd', 'f']),
 			0
 		],
 		[
 			'the caret’s block at the top moved down past d',
 			INSIDE,
-			[2],
+			['c'],
 			reorder(['a', 'b', 'd', 'c', 'e', 'f']),
 			100
 		],
 		[
 			'f moved from after the caret’s block to the front',
 			INSIDE,
-			[4],
+			['e'],
 			reorder(['f', 'a', 'b', 'c', 'd', 'e']),
 			100
 		]
@@ -222,8 +228,7 @@ describe('list tree: one round over nested lists', () => {
 		const built = inner;
 		const tree = createListTree({
 			getScrollTop: () => 200 + CHROME + 150,
-			getViewportHeight: () => VIEWPORT,
-			getFocusPath: () => null
+			getViewportHeight: () => VIEWPORT
 		});
 		tree.add(levelOf([], root, 0));
 		tree.add({ ...levelOf([2], inner, CHROME), built: () => built, current: () => inner });
@@ -240,8 +245,7 @@ describe('list tree: one round over nested lists', () => {
 		let chrome = CHROME;
 		const tree = createListTree({
 			getScrollTop: () => 200 + CHROME + 150,
-			getViewportHeight: () => VIEWPORT,
-			getFocusPath: () => null
+			getViewportHeight: () => VIEWPORT
 		});
 		tree.add(levelOf([], root, 0));
 		tree.add({ ...levelOf([2], inner, CHROME), top: () => chrome });
@@ -268,8 +272,7 @@ describe('list tree: a placed block followed across a change', () => {
 		const now = { ...built };
 		const tree = createListTree({
 			getScrollTop: () => 0,
-			getViewportHeight: () => VIEWPORT,
-			getFocusPath: () => null
+			getViewportHeight: () => VIEWPORT
 		});
 		tree.add({ ...levelOf([], built.root, 0), built: () => built.root, current: () => now.root });
 		if (innerMounted) {

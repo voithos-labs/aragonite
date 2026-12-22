@@ -97,6 +97,9 @@ export interface ScrollOwner {
 	/** Runs `run` after the current flush, with every other list's and block overlay's reads, so
 	 *  blocks mounting together cost one layout. */
 	measureSoon(run: () => void): void;
+	/** Runs `run` once the blocks this flush mounted have been measured into the tables, before
+	 *  the browser's next size reports. */
+	afterMeasures(run: () => void): void;
 	/** Watches a child's size with the editor's one observer. The callback runs inside the browser's
 	 *  size report, or earlier inside an owner write, so a height it records moves the scroll there. */
 	watchSize(el: Element, onHeight: (height: number) => void): () => void;
@@ -179,6 +182,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	let roundsOpened = 0;
 	let open: Round | null = null;
 	const soon = new Set<() => void>();
+	const afterSoon = new Set<() => void>();
+	let queued = false;
 	const closed = new Set<() => void>();
 
 	function writable(): Scrollport | null {
@@ -230,10 +235,25 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		}
 	}
 
+	function queue(): void {
+		if (queued) return;
+		queued = true;
+		void rendered().then(measureQueued);
+	}
+
 	function measureQueued(): void {
+		queued = false;
 		const runs = [...soon];
 		soon.clear();
-		for (const queued of runs) queued();
+		for (const run of runs) run();
+		// A round the measures opened writes first, so what runs after meets the scroll it leaves.
+		if (!open) runAfterMeasures();
+	}
+
+	function runAfterMeasures(): void {
+		const runs = [...afterSoon];
+		afterSoon.clear();
+		for (const run of runs) run();
 	}
 
 	/** Brings the tables up to the page (queued measures, size reports not sent yet) and closes the
@@ -259,6 +279,15 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		resolver?.syncScrollTop();
 	}
 
+	/** A held placement owns the position, and re-places from the same tables; otherwise the held
+	 *  block's move. Null when the round writes nothing. */
+	function roundTarget(round: Round): ScrollTarget | null {
+		const top = targetScrollTop();
+		if (top !== null) return { top };
+		const by = (round.moved?.() ?? 0) + round.added;
+		return by === 0 ? null : { by };
+	}
+
 	// The round's own correction writes the port directly, so closing never recurses.
 	function closeRound(): void {
 		const round = open;
@@ -270,18 +299,22 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			if (now) placement.path = now;
 			else drop();
 		}
-		// A held placement owns the position, and re-places from the same tables.
-		const placed = corrects ? targetScrollTop() : null;
-		const delta = corrects && placed === null ? (round.moved?.() ?? 0) + round.added : 0;
+		let to = corrects ? roundTarget(round) : null;
+		// A write counts the blocks its flush mounted, or a page shorter than the tables clamps it.
+		if (to && soon.size > 0) {
+			measureQueued();
+			to = roundTarget(round);
+		}
 		// Cleared after the reads, so a table they rebuild joins this round instead of opening one.
 		open = null;
 		const p = writable();
-		if (!p) return;
 		// The absolute write survives the browser clamping `scrollTop` while images decode above.
-		if (placed !== null) {
-			p.setScrollTop(placed);
+		if (p && to && 'top' in to) {
+			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
-		} else if (delta !== 0) p.scrollBy(delta);
+		} else if (p && to && 'by' in to) p.scrollBy(to.by);
+		runAfterMeasures();
+		if (!p) return;
 		for (const listener of [...closed]) listener();
 	}
 
@@ -400,8 +433,12 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		},
 		watchSize: (el, onHeight) => sizes.watch(el, onHeight),
 		measureSoon(run) {
-			if (soon.size === 0) void rendered().then(measureQueued);
+			queue();
 			soon.add(run);
+		},
+		afterMeasures(run) {
+			queue();
+			afterSoon.add(run);
 		},
 		place(path, { block, hold, show }) {
 			const p = [...path];

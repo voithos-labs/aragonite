@@ -65,7 +65,7 @@ import type {
  *  built-ins are `'dark'`/`'light'`, and a consumer may name its own. */
 export type ThemeGetter = () => string;
 export type DocumentGetter = () => Document;
-export type FocusedPathGetter = () => number[] | null;
+export type FocusedIdsGetter = () => readonly string[] | null;
 export type VersionGetter = () => number;
 
 // ── Action triple (per-key: containers re-provide these three) ───────────────
@@ -244,9 +244,9 @@ export interface EditorDoc {
 	 *  Null only before the root mounts; `EditorServices.scrollOwner` writes it. */
 	scrollport: () => ScrollportReader | null;
 	blockElLookup: BlockElLookup;
-	/** The focused block's full path, which each level of windowing keeps mounted; a tracked
-	 *  read, so a list lets the block go once focus moves to another. */
-	focusedPath: FocusedPathGetter;
+	/** The ids of the focused block and every windowed block holding it, which each level of
+	 *  windowing keeps mounted; a tracked read, so a list lets go once focus moves to another. */
+	focusedIds: FocusedIdsGetter;
 	/** Per-kind height estimator, built by the root and read by nested block lists. */
 	heightOracle: HeightOracle;
 	/** Every write's runs of top-level blocks, which the root list's height table reads again. */

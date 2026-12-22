@@ -50,7 +50,8 @@
 	let listEl: HTMLElement | undefined = $state();
 	useWindowFloor(
 		() => listEl,
-		() => win
+		() => win,
+		getContext<EditorServices | undefined>(EDITOR_SERVICES_KEY)?.scrollOwner.afterMeasures
 	);
 
 	// Optional, like BlockHost's reads: a list mounted alone in a test has no editor context.

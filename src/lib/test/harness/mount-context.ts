@@ -218,7 +218,7 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		lifetime: new AbortController().signal,
 		editorRoot: () => null,
 		blockElLookup: () => null,
-		focusedPath: () => null,
+		focusedIds: () => null,
 		// Real, not a cast: a windowed container (list, table) builds its height
 		// table during init and would throw on a bare object.
 		heightOracle: createHeightOracle({
@@ -233,8 +233,7 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		// No root list registers in a bare mount, so the tree holds nothing to read.
 		listTree: createListTree({
 			getScrollTop: () => null,
-			getViewportHeight: () => 0,
-			getFocusPath: () => null
+			getViewportHeight: () => 0
 		}),
 		scrollHost: () => null,
 		// Replaced by `editorMountContext` with the scroll owner's port.

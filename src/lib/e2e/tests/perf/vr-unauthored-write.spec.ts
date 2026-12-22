@@ -143,6 +143,34 @@ const putThirtyOver = async (editor: EditorPage, index: number) => {
 	await hostReplace(editor.page, at, at + paragraph(index).length, inserted(30) + paragraph(index));
 };
 
+/** Another editor's paragraph, through the call a host relaying it makes (`applyChanges`). */
+const peerParagraphAt = async (editor: EditorPage, index: number) => {
+	const at = await startOf(editor, index);
+	await editor.page.evaluate(({ at, text }) => (window as any).__test.peerWrite(at, at, text), {
+		at,
+		text: inserted(1)
+	});
+};
+
+/** Scrolled as far down as the page goes, once the heights the scroll brings in have settled. */
+async function scrollToEnd(page: Page): Promise<void> {
+	for (let turn = 0; turn < 8; turn++) {
+		const band = await viewBand(page);
+		await scrollTo(page, band.height);
+		await settle(page);
+		const end = band.height - (band.bottom - band.top);
+		if ((await viewBand(page)).height === band.height && (await scrollTopNow(page)) >= end - 1)
+			return;
+	}
+}
+
+/** The document's last paragraph, where it sits below the view's top. */
+async function lastLine(page: Page, blocks: number): Promise<Line> {
+	const y = await yOf(page, blocks - 1);
+	expect(y).not.toBeNull();
+	return { index: blocks - 1, y: y! };
+}
+
 // A view's height above the middle, so a row can scroll a view further down and back.
 async function scrollToMiddle(page: Page): Promise<void> {
 	const band = await viewBand(page);
@@ -196,6 +224,51 @@ for (const fixture of FIXTURES) {
 			await scrollToMiddle(page);
 			const line = await topLine(page);
 			await putThirtyOver(editor, line.index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('at the document’s end, a paragraph put in above leaves the last lines', async () => {
+			await scrollToEnd(page);
+			const line = await lastLine(page, fixture.blocks);
+			await putParagraphAt(editor, (await topLine(page)).index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('at the document’s end, thirty paragraphs written over a block above', async () => {
+			await scrollToEnd(page);
+			const line = await lastLine(page, fixture.blocks);
+			await putThirtyOver(editor, (await topLine(page)).index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('at the document’s end, another editor’s paragraph above leaves the last lines', async () => {
+			await scrollToEnd(page);
+			const line = await lastLine(page, fixture.blocks);
+			await peerParagraphAt(editor, (await topLine(page)).index - BLOCKS_ABOVE);
+			await expectStill(page, line);
+		});
+
+		test('at the document’s end, the block at the top line removed: the last lines stay', async () => {
+			await scrollToEnd(page);
+			const line = await lastLine(page, fixture.blocks);
+			const top = (await topLine(page)).index;
+			const at = await startOf(editor, top);
+			await hostReplace(page, at, at + `${paragraph(top)}\n\n`.length, '');
+			await expectStill(page, line);
+		});
+
+		test('control: a paragraph put in below the view leaves the top line', async () => {
+			await scrollToMiddle(page);
+			const line = await topLine(page);
+			const band = await viewBand(page);
+			const below = await page.evaluate((bottom) => {
+				for (const el of document.querySelectorAll<HTMLElement>('.editor [data-block-path]')) {
+					if (el.getBoundingClientRect().top > bottom) return JSON.parse(el.dataset.blockPath!)[0];
+				}
+				return null;
+			}, band.bottom);
+			expect(below).not.toBeNull();
+			await putParagraphAt(editor, below);
 			await expectStill(page, line);
 		});
 
@@ -327,6 +400,21 @@ for (const fixture of FIXTURES) {
 		});
 	});
 }
+
+test('reading mode, at the document’s end, another editor’s paragraph above leaves the last lines', async ({
+	page
+}) => {
+	const editor = new EditorPage(page);
+	await editor.goto();
+	await editor.loadContent(documentOf(300));
+	await editor.setPresentationMode('reading');
+	await settle(page);
+	await scrollToEnd(page);
+	const line = await lastLine(page, 300);
+	// `edit()` refuses in reading mode; a peer's write still lands.
+	await peerParagraphAt(editor, (await topLine(page)).index - BLOCKS_ABOVE);
+	await expectStill(page, line);
+});
 
 // A container in the middle of a windowed document, so the held block sits in a nested list.
 const words = (j: number) => 'lorem ipsum dolor sit amet '.repeat(1 + (j % 5) * 3) + 'end';

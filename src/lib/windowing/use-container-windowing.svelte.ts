@@ -85,7 +85,7 @@ function windowingUnit(opts: UnitOpts): ListWindowing {
 	const {
 		heightOracle: oracle,
 		scrollport: getPort,
-		focusedPath: getFocusPath,
+		focusedIds: getFocusIds,
 		widthVersion: getWidthVersion,
 		viewportHeightVersion: getViewportHeightVersion,
 		listTree
@@ -113,7 +113,7 @@ function windowingUnit(opts: UnitOpts): ListWindowing {
 		getListEl: opts.getListEl,
 		getPort: () => getPort?.() ?? null,
 		scroll,
-		getFocusPath: () => getFocusPath?.() ?? null,
+		getFocusIds: () => getFocusIds?.() ?? null,
 		getWidthVersion: () => getWidthVersion?.() ?? 0,
 		getViewportHeightVersion: () => getViewportHeightVersion?.() ?? 0,
 		getParentPath: opts.getParentPath,

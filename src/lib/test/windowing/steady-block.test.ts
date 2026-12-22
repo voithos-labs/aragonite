@@ -10,8 +10,8 @@ import {
 } from '../../windowing/steady-block';
 import type { ListScrollWrites } from '../../windowing/list-windowing.svelte';
 
-// Six 100px blocks in the list at path [2], so a focus path outside it is expressible.
-const LIST_PATH = [2];
+// Six 100px blocks in one list. Focus names the focused block's id and its holders' ids, innermost
+// first, so a focus outside the list is expressible.
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f'];
 const tableOf = (ids: string[], heightOf: (id: string) => number = () => 100): HeightTable => ({
 	model: new HeightModel(ids.map(heightOf)),
@@ -27,7 +27,7 @@ const viewAt = (top: number, height = VIEW) => ({ top, bottom: top + height });
 interface Row {
 	name: string;
 	localTop: number;
-	focus: number[] | null;
+	focus: readonly string[] | null;
 	held: string | null;
 	height?: number;
 }
@@ -35,7 +35,7 @@ interface Row {
 const caseOf = (
 	name: string,
 	localTop: number,
-	focus: number[] | null,
+	focus: readonly string[] | null,
 	held: string | null,
 	height?: number
 ): Row => ({
@@ -48,37 +48,43 @@ const caseOf = (
 
 // Nothing in the list sits above a viewport top at 0, and nothing below one past the end.
 const ROWS: Row[] = [
-	caseOf('top inside, focused below the top', INSIDE, [2, 4], 'e'),
-	caseOf('top inside, focused at the top', INSIDE, [2, 2], 'c'),
-	caseOf('top inside, focused above the top', INSIDE, [2, 0], 'c'),
-	caseOf('top inside, focus outside this list', INSIDE, [3, 4], 'c'),
+	caseOf('top inside, focused below the top', INSIDE, ['e', 'list'], 'e'),
+	caseOf('top inside, focused at the top', INSIDE, ['c', 'list'], 'c'),
+	caseOf('top inside, focused above the top', INSIDE, ['a', 'list'], 'c'),
+	caseOf('top inside, focus outside this list', INSIDE, ['y', 'other'], 'c'),
 	caseOf('top inside, no focus', INSIDE, null, 'c'),
-	caseOf('top inside, focus path past the table', INSIDE, [2, 9], 'c'),
-	caseOf('lst 0, focused below the top', 0, [2, 4], 'e'),
-	caseOf('lst 0, focused at the top', 0, [2, 0], 'a'),
-	caseOf('lst 0, focus outside this list', 0, [3, 4], null),
+	caseOf('top inside, focused on a block not in the table', INSIDE, ['gone', 'list'], 'c'),
+	caseOf('lst 0, focused below the top', 0, ['e', 'list'], 'e'),
+	caseOf('lst 0, focused at the top', 0, ['a', 'list'], 'a'),
+	caseOf('lst 0, focus outside this list', 0, ['y', 'other'], null),
 	caseOf('lst 0, no focus', 0, null, null),
-	caseOf('past the end, focused on its last block', PAST_END, [2, 5], null),
-	caseOf('past the end, focused above the top', PAST_END, [2, 1], null),
-	caseOf('past the end, focus outside this list', PAST_END, [3, 4], null),
+	caseOf('past the end, focused on its last block', PAST_END, ['f', 'list'], null),
+	caseOf('past the end, focused above the top', PAST_END, ['b', 'list'], null),
+	caseOf('past the end, focus outside this list', PAST_END, ['y', 'other'], null),
 	caseOf('past the end, no focus', PAST_END, null, null),
 	// Miss-analysis: every focused row had a view tall enough to show the caret's block, so none
 	// saw a caret off screen below hold the page while the lines in view moved.
-	caseOf('top inside, focused past the bottom', INSIDE, [2, 5], 'c', 200),
-	caseOf('top inside, focused across the bottom', INSIDE, [2, 4], 'e', 200),
-	caseOf('top inside, focused just past the bottom', INSIDE, [2, 4], 'c', 150),
-	caseOf('lst 0, focused past the bottom', 0, [2, 4], null, 300),
+	caseOf('top inside, focused past the bottom', INSIDE, ['f', 'list'], 'c', 200),
+	caseOf('top inside, focused across the bottom', INSIDE, ['e', 'list'], 'e', 200),
+	caseOf('top inside, focused just past the bottom', INSIDE, ['e', 'list'], 'c', 150),
+	caseOf('lst 0, focused past the bottom', 0, ['e', 'list'], null, 300),
 	// A nested list starting below the fold reads a view whose bottom sits above it.
-	caseOf('lst 0, the list below the bottom, focused on its first block', 0, [2, 0], null, -50),
+	caseOf(
+		'lst 0, the list below the bottom, focused on its first block',
+		0,
+		['a', 'list'],
+		null,
+		-50
+	),
 	// Miss-analysis: every top sat well inside a block, so none saw a sliver of the block above
 	// taken for the top line.
 	caseOf('top half a pixel above c', 199.5, null, 'c'),
 	caseOf('top two pixels above c', 198, null, 'b'),
-	caseOf('top half a pixel above c, focused on b', 199.5, [2, 1], 'c')
+	caseOf('top half a pixel above c, focused on b', 199.5, ['b', 'list'], 'c')
 ];
 
 function pickFor(row: Row, table: HeightTable) {
-	return heldBlock(table, viewAt(row.localTop, row.height), focusedIndexIn(row.focus, LIST_PATH));
+	return heldBlock(table, viewAt(row.localTop, row.height), focusedIndexIn(row.focus, table));
 }
 
 describe('heldBlock', () => {
@@ -135,12 +141,16 @@ describe('heldIndexIn', () => {
 });
 
 describe('focusedIndexIn', () => {
-	it('names the index at this list’s depth only when the path runs through the list', () => {
-		expect(focusedIndexIn([2, 4, 1], [2])).toBe(4);
-		expect(focusedIndexIn([4], [])).toBe(4);
-		expect(focusedIndexIn([3, 4], [2])).toBeNull();
-		expect(focusedIndexIn([2], [2])).toBeNull();
-		expect(focusedIndexIn(null, [])).toBeNull();
+	it('finds the focused block by id, at whichever level holds it in this list', () => {
+		const table = tableOf(IDS);
+		expect(focusedIndexIn(['e'], table)).toBe(4);
+		expect(focusedIndexIn(['n1', 'c', 'list'], table)).toBe(2);
+		expect(focusedIndexIn(['y', 'other'], table)).toBeNull();
+		expect(focusedIndexIn(null, table)).toBeNull();
+	});
+
+	it('follows the block, not its old index, once a change renumbers it', () => {
+		expect(focusedIndexIn(['e'], tableOf(['n', ...IDS]))).toBe(5);
 	});
 });
 
