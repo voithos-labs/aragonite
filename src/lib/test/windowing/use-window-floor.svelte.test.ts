@@ -103,7 +103,7 @@ describe('useWindowFloor', () => {
 		floor.stop();
 	});
 
-	it('away from the list’s end, lets go at the render’s end as before', () => {
+	it('away from the list’s end, lets go at the render’s end', () => {
 		const waiting: (() => void)[] = [];
 		// Mounted: 200px; below it, more than a window's worth of the list.
 		const far = { ...WINDOWED, topSpacerPx: 300, bottomSpacerPx: 700 };

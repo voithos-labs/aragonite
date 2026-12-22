@@ -20,13 +20,11 @@ Fixtures: `/test/editor` (the editor scrolls itself) and `/test/page-scroll` (th
   - Skipped in host mode below the windowing budget: there the browser's own scroll anchoring holds the page, and it anchors on that sliver.
 - A caret off screen below the viewport, and a paragraph put in between the top line and the caret: the top line holds. Miss-analysis: the rule for the caret's block only asked whether it sat below the viewport's top, and no row put the caret past the bottom.
 - The page above the editor in view, a caret just below the view, and a paragraph put in between the editor's top and the caret: the top line holds. Host mode only, since the editor's own scroll has nothing above its first block. Miss-analysis: every caret row scrolled the editor's top out of view, so none saw the view's bottom measured from the editor's top instead of the page's.
-
 - Scrolled to the document's end, the block at the top line removed: the last paragraph holds. Miss-analysis: no row removed a block at the end, where the list's box let go of its height before the block that came into view was measured, so the page shrank under the scroll and the correction counted the shrink twice.
 
 ## User interactions
 
 - Control: scrolled to the middle, a paragraph put in below the view: the top line holds.
-
 - Control: a caret on screen, a paragraph put in above the view: the top line holds.
 - Control: a caret on screen, a paragraph put in between the top line and the caret: the caret's block holds and the top line moves down by the paragraph.
   - Skipped in Firefox and WebKit in host mode below the windowing budget: there the browser's own scroll anchoring holds the page, and those two anchor on the top line, so the caret's line moves (#904).

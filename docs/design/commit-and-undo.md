@@ -171,7 +171,7 @@ A host can call it from inside the editor's own events, and then the change can'
 
 A socket message can meet one hold on its own: an IME composing a word. The browser owns that word's text until the composition ends, and a write that redraws its block drops it. So a change that reaches the top-level block being composed waits, and every change after it waits too (a change elsewhere lands at once). The composition's own write lands what waits first and is written past it as a byte change (`writeOverWaiting`), so the host hears the peer's echo, then the word in bytes that already hold it; at a shared point the peer's text goes first. A composition that wrote nothing lets the waiting changes land once it has ended and rendered.
 
-The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.
+The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends. The one key that meets the queue is the composition's own write above.
 
 ### Undo beside a peer
 

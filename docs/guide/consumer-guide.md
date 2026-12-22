@@ -624,7 +624,7 @@ a.on('edit', ({ changes, origin }) => {
 - A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
 - Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
 - Called from an `edit` listener, or while an undo lands, the change waits for that write's caret and lands right after.
-- While someone is composing a word with an IME (Japanese, Chinese, a phone keyboard), a change that reaches the block being composed waits until the word is done, then lands ahead of it.
+- While someone is composing a word with an IME (Japanese, Chinese, a phone keyboard), a change that reaches the block being composed waits until the word is done, and so does every change after it. You hear them land, then the word.
 - Undo and redo take back only what the person wrote in this editor. A peer's text stays, even text written in the middle of theirs, so you don't need an undo of your own beside a peer.
 
 So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
