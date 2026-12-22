@@ -179,8 +179,8 @@ export interface ImportPlace {
 export interface ImportTicket {
 	/** The pictures handed over, in order. */
 	readonly files: readonly File[];
-	/** The slot the files will land at, as the place stands now. Null once the box is gone, and once
-	 *  the call settled: what landed is children by then, with no place left to follow. */
+	/** The slot the files will land at as the place stands now, or of the child a paste over a
+	 *  selection lands in; null once that place is gone or the import settled. */
 	slot(): number | null;
 	readonly settled: Promise<ImportOutcome>;
 }
