@@ -45,6 +45,14 @@ export interface HeardWrite extends WrittenChanges {
 	/** The record as it stood before the write, where it was measured: read it in `heard`, since
 	 *  the record moves on from it. */
 	readonly before: BlockBytes | null;
+	/** The text around the blocks before the write. */
+	readonly was: DocumentEnds;
+}
+
+/** A document's text around its blocks. */
+export interface DocumentEnds {
+	prefix: string;
+	suffix: string;
 }
 
 /** What a write knows of its own bytes, asked only while a follower reads changes. */
@@ -139,12 +147,12 @@ export function createKeptStarts(
 		report(new Error(`aragonite: ${message}`));
 	};
 	/** Moves the record past a write's runs, or forgets it when the write can't say. */
-	const place = (runsOf: ChangedRuns, { exact, typedEnd }: WrittenChanges) => {
+	const place = (runsOf: ChangedRuns, { exact, typedEnd }: WrittenChanges, was: DocumentEnds) => {
 		threw = false;
 		view = joined = null;
 		if (!kept && !tops && followers.length === 0) return;
 		const runs = runsOf?.() ?? null;
-		for (const follower of followers) follower.heard({ runs, before: kept, exact, typedEnd });
+		for (const follower of followers) follower.heard({ runs, before: kept, was, exact, typedEnd });
 		if (tops) keepTops(tops, runs);
 		if (!kept) return;
 		if (!runs || runs.some((run) => run.inserted > WIDEST_RUN)) {
@@ -260,11 +268,12 @@ export function createKeptStarts(
 			if (!kept && followers.some((f) => f.readsBefore())) {
 				untrack(() => measure(current()));
 			}
+			const was = untrack(() => ({ prefix: doc().prefix, suffix: doc().suffix }));
 			open = true;
 			try {
 				const written = write();
 				if (written.touched !== 'unchanged') {
-					place(written.touched, written);
+					place(written.touched, written, was);
 					announce();
 				} else {
 					// The bytes stand, but the write may have left copies in the tree's slots, so
