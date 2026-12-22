@@ -166,7 +166,7 @@ export function splitNode(
 		secondHalfIndex: blockIndex + first.nodes.length,
 		landingOffset: reopened
 			? CURSOR_EXACT_START
-			: (movedHeadingLanding(node, offset, reading) ?? CURSOR_START)
+			: (movedHeadingLanding(node, offset) ?? CURSOR_START)
 	};
 }
 

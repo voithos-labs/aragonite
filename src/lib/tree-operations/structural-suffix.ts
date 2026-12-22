@@ -49,14 +49,9 @@ function headingTextStart(node: NodeView): number {
 
 /** Where a caret cut at `offset` lands in the heading the cut moves down whole: its text start when
  *  it stood there, past the `#` a letter would re-kind; null where it stood elsewhere. */
-export function movedHeadingLanding(
-	node: NodeView,
-	offset: number,
-	reading: Reading
-): number | null {
+export function movedHeadingLanding(node: NodeView, offset: number): number | null {
 	const start = headingTextStart(node);
-	const cut = cutPastHiddenOpeners(node, offset, reading);
-	return start > 0 && cut === start && headingHeadCut(node, cut) === 0 ? start : null;
+	return start > 0 && offset === start && headingHeadCut(node, offset) === 0 ? start : null;
 }
 
 function headingHeadCut(node: NodeView, cut: number): number {

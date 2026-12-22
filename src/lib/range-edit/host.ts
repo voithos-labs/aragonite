@@ -488,17 +488,17 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 	): { raw: string; caret: number } {
 		const { owner, lineEnding } = slotAt(doc, path);
 		const ending = ownTrailingLineEnding(node.raw);
+		const written = trimTrailingLineEnding(node.raw).slice(at);
 		// Both lines stay one block's, so each is read where that block lands.
 		const halves = splitHalves(node, at, owner, lineEnding, {
 			first: store,
 			second: store,
 			behind: ''
 		});
-		const written = trimTrailingLineEnding(node.raw).slice(halves.at);
 		const line = trimTrailingLineEnding(halves.firstRaw);
 		// What the split moved in front of the break is a closer; a line break it dropped is not.
-		const own = node.raw.slice(0, halves.at);
-		const closer = line.startsWith(own) ? line.slice(halves.at) : '';
+		const own = node.raw.slice(0, at);
+		const closer = line.startsWith(own) ? line.slice(at) : '';
 		const closes = closer !== '' && written.startsWith(closer);
 		const head = closes ? line : own;
 		const after = written.slice(closes ? closer.length : 0);
