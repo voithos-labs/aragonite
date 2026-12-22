@@ -9,6 +9,8 @@ import { writeContainerRaw } from '../../schema/container-writer';
 import type { GrammarView } from '../../schema/block-openers';
 import { writeUnsharedChild } from '../unshare';
 import { nextRun, previousRun } from './list-runs';
+import { readItemShape } from '../../core/parsers/list';
+import { firstDisplayLine } from '../../core/lines';
 import type { NodeParent } from '../node-primitives';
 
 // ── Marker reads ─────────────────────────────────────────────────────────────
@@ -173,23 +175,20 @@ const keepNumbering = (): void => {};
 
 // ── Style templating ─────────────────────────────────────────────────────────
 
-/**
- * Rewrite `item`'s marker glyph and suffix to match `parentList`'s first item; the number is left
- * to the caller's renumber pass.
- */
-export function normalizeItemMarkerToList(
+/** `item`, joining `list` between items `at - 1` and `at`, in the list's style (`writeJoined`);
+ *  the number is left to the caller's renumber pass. */
+export function joinItemToList(
 	item: CstNode,
-	parentList: CstNode,
+	list: NodeView,
+	at: number,
 	grammar: GrammarView
 ): void {
 	const meta = metadataOf(item, 'listItem');
-	const target = styledAs(parentList, meta.marker);
-	if (meta.marker === target) return;
-	meta.marker = target;
-	writeContainerRaw(item, grammar);
+	const indent = joinedIndent(list.children?.[at - 1], list.children?.[at]);
+	writeJoined(item, styledAs(list, meta.marker), indent, grammar);
 }
 
-/** Items `from` on, which a move appended to `list`: each takes the list's marker style and, in an
+/** Items `from` on, which a move appended to `list`: each takes the list's style and, in an
  *  ordered list, its number by `numbering` (read before the move), written before the tree holds it. */
 export function joinItemsToList(
 	list: CstNode,
@@ -198,18 +197,95 @@ export function joinItemsToList(
 	sharing: SharingState,
 	grammar: GrammarView
 ): void {
+	joinRun(list, from, numbering, sharing, grammar, true);
+}
+
+/** Tab's exception to the join (`joinItemToList`): the nested item takes the list's marker and keeps
+ *  its own indent. */
+export function nestItemKeepingIndent(item: CstNode, list: NodeView, grammar: GrammarView): void {
+	writeJoined(item, styledAs(list, metadataOf(item, 'listItem').marker), null, grammar);
+}
+
+/** Tab's exception to `joinItemsToList`: the items keep their own indent. */
+export function nestItemsKeepingIndent(
+	list: CstNode,
+	from: number,
+	numbering: OrderedNumbering,
+	sharing: SharingState,
+	grammar: GrammarView
+): void {
+	joinRun(list, from, numbering, sharing, grammar, false);
+}
+
+function joinRun(
+	list: CstNode,
+	from: number,
+	numbering: OrderedNumbering,
+	sharing: SharingState,
+	grammar: GrammarView,
+	takesIndent: boolean
+): void {
 	const ordered = metadataIfKind(list, 'list')?.ordered ?? false;
 	let number = numberAt(list, from, numbering);
 	for (let j = from; j < list.children!.length; j++, number += numbering.step) {
-		const marker = metadataOf(list.children![j], 'listItem').marker;
+		const item = list.children![j];
+		const marker = metadataOf(item, 'listItem').marker;
 		const styled = styledAs(list, marker);
 		const target = ordered ? String(number) + (styled.replace(/^\d+/, '') || '. ') : styled;
-		if (target === marker) continue;
-		writeUnsharedChild(list, j, sharing, (item) => {
-			metadataOf(item, 'listItem').marker = target;
-			writeContainerRaw(item, grammar);
-		});
+		// The items after `from` joined too, so only the one above the run sets the indent.
+		const indent = takesIndent && j > 0 ? joinedIndent(list.children![j - 1], undefined) : null;
+		if (target === marker && (indent === null || indent === indentOf(item))) continue;
+		writeUnsharedChild(list, j, sharing, (owned) => writeJoined(owned, target, indent, grammar));
 	}
+}
+
+/** Item `at` of `list`, which a reorder put there, at the indent of the item above it, else below
+ *  it; a block list that is no list is left alone. */
+export function standMovedItem(
+	list: CstNode,
+	at: number,
+	sharing: SharingState,
+	grammar: GrammarView
+): void {
+	if (list.kind !== 'list' || !list.children?.[at]) return;
+	const indent = joinedIndent(list.children[at - 1], list.children[at + 1]);
+	if (indent === null || indent === indentOf(list.children[at])) return;
+	writeUnsharedChild(list, at, sharing, (owned) =>
+		writeJoined(owned, metadataOf(owned, 'listItem').marker, indent, grammar)
+	);
+}
+
+/** An item joining a list stands at the indent of the item above it, else the one below it, so a
+ *  reload reads it as the list's; null with neither, where it keeps its own. */
+function joinedIndent(above: NodeView | undefined, below: NodeView | undefined): string | null {
+	const beside = above ?? below;
+	return beside ? indentOf(beside) : null;
+}
+
+const indentOf = (item: NodeView): string =>
+	readItemShape(firstDisplayLine(item.raw).text)?.indent ?? '';
+
+/** `item` written with `marker` at `indent`, every line it holds moving by as many columns. */
+function writeJoined(
+	item: CstNode,
+	marker: string,
+	indent: string | null,
+	grammar: GrammarView
+): void {
+	const meta = metadataOf(item, 'listItem');
+	const moves = indent !== null && indent !== indentOf(item);
+	if (meta.marker === marker && !moves) return;
+	meta.marker = marker;
+	if (moves) rewriteItemAt(item, indent, grammar);
+	else writeContainerRaw(item, grammar);
+}
+
+/** Rebuilds `item` at `indent` from its opener line alone, so no line below keeps a column it was
+ *  written at. */
+export function rewriteItemAt(item: CstNode, indent: string, grammar: GrammarView): void {
+	const { marker, taskMarker } = metadataOf(item, 'listItem');
+	item.raw = indent + marker + (taskMarker ?? '');
+	writeContainerRaw(item, grammar);
 }
 
 /** `marker` in `parentList`'s style: its first item's glyph and suffix, an ordered number kept. */

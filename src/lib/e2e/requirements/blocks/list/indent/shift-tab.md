@@ -55,5 +55,10 @@ What the lifted item carries, and the marker and number it ends with, are pinned
   `src/lib/test/blocks/list/empty-item-moves.test.ts`
   - Miss-analysis: no lift fixture had an empty parent, and the one generator that draws empty items
     left out any that held a sublist, so the blank lines the lift put under it went unseen.
+- An item indented four spaces or a tab lifts to the indent of the items it joins, and what it holds
+  moves with it: `- a` / `    - x` / `- b`, Shift+Tab on `x`, gives `- a` / `- x` / `- b`, and typing
+  goes on in `x`. Every route and shape is pinned in `src/lib/test/blocks/list/join-indent.test.ts`
+  - Miss-analysis: every Shift+Tab fixture indented its sublist to the parent's text column, so no
+    lifted item ever kept spaces of its own, and a reload nested it again.
 - When the nested and parent lists are different types (ordered ↔ unordered), the promoted item's marker is rewritten to match the parent list's style before renumbering. The destination marker suffix (`. ` / `) ` for ordered, `- ` / `*` / `+` for unordered) is copied from an existing sibling in the parent list
 - Regression: ArrowUp immediately after Shift+Tab must move the caret into the previous outer item (out-of-date references to the outer list after a promote could leave ArrowUp doing nothing)

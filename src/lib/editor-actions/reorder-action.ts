@@ -16,7 +16,11 @@ import {
 	type ReorderUnit
 } from '../tree-operations/reorder-unit';
 import { blockNodeAt, documentBody } from '../tree-operations/node-primitives';
-import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
+import {
+	numberingOfList,
+	renumberOrderedList,
+	standMovedItem
+} from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
 import { containerScopeState } from '../tree-operations/parent-scope';
 import { readCurrentSelection } from '../selection/native-bridge';
@@ -131,6 +135,7 @@ export function createReorderAction(
 					deps.reading.grammar
 				);
 				landedAt = moved.landing;
+				standMovedItem(scope.node, landedAt, scope.sharing, deps.reading.grammar);
 				settled = scope.describeEdit({ moved: { to: landedAt, uncovered: moved.uncovered } });
 				// Only an ordered list renumbers, from the first place the move touched.
 				const from = Math.min(unit.index, landedAt);
@@ -231,6 +236,8 @@ export function createReorderAction(
 				const [moving] = own.children.splice(item.index, 1, other.children[facing.index]);
 				other.children.splice(facing.index, 1, moving);
 				const { grammar } = deps.reading;
+				standMovedItem(own.node, item.index, own.sharing, grammar);
+				standMovedItem(other.node, facing.index, other.sharing, grammar);
 				if (ownNumbering)
 					renumberOrderedList(own.node, item.index, ownNumbering, own.sharing, grammar);
 				if (otherNumbering)

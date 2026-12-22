@@ -92,12 +92,12 @@ const PINNED: Record<string, Pin> = {
 		why: 'a reparse that backfilled an empty container, a new node below the scope'
 	},
 	'src/lib/tree-operations/list/list-builders.ts': {
-		calls: { writeContainerRaw: 3, rebuildListRaw: 1 },
-		why: 'builds new items and list halves, nodes no commit has seen, and rewrites a new item whose first line widens its marker or opens below an empty one'
+		calls: { writeContainerRaw: 2, rebuildListRaw: 1 },
+		why: 'builds new items and list halves, nodes no commit has seen, and rewrites a new item whose first line widens its marker'
 	},
 	'src/lib/tree-operations/list/ordered-markers.ts': {
 		calls: { writeContainerRaw: 4 },
-		why: 'a renumber, or the restyle of items a move appended, rewrites items below the scope, keeping each line its new marker still reads; the later runs of a loose list stand beside the scope, which no chain rebuilds'
+		why: 'a renumber, or the restyle of an item a move joined to a list, rewrites items below the scope, keeping each line its new marker still reads or rebuilding the item from its opener at its new indent; the later runs of a loose list stand beside the scope, which no chain rebuilds'
 	},
 	'src/lib/tree-operations/list/task-paragraph.ts': {
 		calls: { writeContainerRaw: 1 },
