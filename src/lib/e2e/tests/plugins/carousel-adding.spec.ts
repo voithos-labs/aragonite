@@ -13,6 +13,7 @@ import {
 	setResponses,
 	type ImagePasteResponse
 } from '../clipboard/image-paste-harness';
+import { waitForImagesDecoded } from '../blocks/image/helpers';
 import { arrowShows, carouselState, expectShown, PICTURES } from './carousel-helpers';
 import { PluginsPage } from './helpers';
 
@@ -665,12 +666,11 @@ test.describe('a picture pasted in a carousel', () => {
 			const base64 = readFileSync(resolve('static', file)).toString('base64');
 			await pasteFiles(page, [{ name: 'n.png', type: 'image/png', base64 }]);
 			await called(page, 1);
-			const drawn = (img: Locator) =>
-				img.evaluate(async (img: HTMLImageElement) => {
-					await img.decode();
-					const { x, y, width, height } = img.getBoundingClientRect();
-					return [x, y, width, height].map(Math.round);
-				});
+			const drawn = async (img: Locator) => {
+				await waitForImagesDecoded(img);
+				const { x, y, width, height } = (await img.boundingBox())!;
+				return [x, y, width, height].map(Math.round);
+			};
 			const waited = await drawn(page.locator('img.carousel-waiting'));
 			await releaseImport(page);
 			await expect.poll(() => source(editor)).toBe(carousel(A, landing, B, C));
