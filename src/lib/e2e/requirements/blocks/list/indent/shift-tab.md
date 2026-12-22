@@ -47,8 +47,16 @@ What the lifted item carries, and the marker and number it ends with, are pinned
   `- b` / `- c`, Tab on `b`, then Shift+Tab, gives `- a` / blank / `- b` / `- c` again. Every
   shape is pinned in `src/lib/test/blocks/list/tab-across-runs.test.ts`. An empty item is the
   exception: the blank line above it only kept it a list under the text above, so it goes, and
-  Enter, Tab, Shift+Tab on `- alpha` gives `- alpha` / `- ` back
+  Enter, Tab, Shift+Tab on `- alpha` gives `- alpha` / `- ` back. So is an item with a blank line
+  between it and the empty item above: Tab has to drop that line, so `- ` / blank / `- x`, Tab, then
+  Shift+Tab on `x`, gives `- ` / `- x`. Undo brings the line back. Its shapes are pinned in
+  `src/lib/test/blocks/list/empty-item-moves.test.ts`
   - Miss-analysis: every lift fixture had its sublist flush under the parent's text, so none saw
     the blank line above it dropped and the loose list turned tight.
+- An empty parent's own line is no blank line above its sublist: `- ` / `  - x` / `- b`, Shift+Tab
+  on `x`, gives `- ` / `- x` / `- b`, and typing goes on in `x`. Every shape is pinned in
+  `src/lib/test/blocks/list/empty-item-moves.test.ts`
+  - Miss-analysis: no lift fixture had an empty parent, and the one generator that draws empty items
+    left out any that held a sublist, so the blank lines the lift put under it went unseen.
 - When the nested and parent lists are different types (ordered ↔ unordered), the promoted item's marker is rewritten to match the parent list's style before renumbering. The destination marker suffix (`. ` / `) ` for ordered, `- ` / `*` / `+` for unordered) is copied from an existing sibling in the parent list
 - Regression: ArrowUp immediately after Shift+Tab must move the caret into the previous outer item (out-of-date references to the outer list after a promote could leave ArrowUp doing nothing)

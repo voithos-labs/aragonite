@@ -9,6 +9,7 @@ import {
 	mountEditor,
 	pressKeyAt
 } from '#lib/test/harness/mount-editor.svelte.js';
+import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 
 beforeAll(installLayoutStubs);
 
@@ -96,6 +97,15 @@ describe('lifting a nested item keeps the document in order', () => {
 		await pressKeyAt(mounted, [0, 0, 1, 0, 0], 0, { key: 'Tab', shiftKey: true });
 
 		expect(mounted.source()).toBe('- alpha\n- beta\n  - one\n  - gamma\n');
+	});
+
+	// Miss-analysis: every lifted item opened with a paragraph, so none took in the items after it.
+	it('an item opening with an unclosed comment takes the later siblings into the comment', async () => {
+		mounted = mountEditor({ source: '- alpha\n  - <!-- beta\n  - gamma\n- omega\n' });
+		await pressKeyAt(mounted, [0, 0, 1, 0, 0], 0, { key: 'Tab', shiftKey: true });
+
+		expect(mounted.source()).toBe('- alpha\n- <!-- beta\n  - gamma\n- omega\n');
+		expectParseConverged(mounted.instance.__test.getDocument());
 	});
 
 	it('ordered siblings renumber from one under the lifted item', async () => {

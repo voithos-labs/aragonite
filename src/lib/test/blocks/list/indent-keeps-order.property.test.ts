@@ -2,7 +2,9 @@
 // The keys that move list items (Tab, Shift+Tab, Backspace at an item's start, Enter in an empty
 // item, nested or not) never change the order the text reads in.
 // Miss-analysis: the property drew one tight bullet list, so no loose list, ordered list,
-// paragraph after a sublist, second list or quoted list ever met a move.
+// paragraph after a sublist, second list or quoted list ever met a move. Then it left out the empty
+// items that hold a sublist or stand at the top level, so no lift ever ran past one, and drew no
+// block that takes in the lines under it, so no move's list needed the commit's fix-up.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
@@ -28,9 +30,11 @@ afterEach(async () => {
 
 // ── The documents ───────────────────────────────────────────────────────────
 
-/** An item's text is `i<n>`, or empty; `more` puts a paragraph `p<n>` after its sublist. */
+/** An item's text is `i<n>`, or empty; `open` puts it in a comment nothing closes, which takes in
+ *  whatever lands under it; `more` puts a paragraph `p<n>` after its sublist. */
 interface ItemShape {
 	empty: boolean;
+	open: boolean;
 	sublist: ListShape | null;
 	more: boolean;
 }
@@ -41,58 +45,60 @@ interface ListShape {
 	items: ItemShape[];
 }
 
-const arbList = (depth: number): fc.Arbitrary<ListShape> =>
+const arbList = (depth: number, open: fc.Arbitrary<boolean>): fc.Arbitrary<ListShape> =>
 	fc.record({
 		ordered: fc.boolean(),
 		loose: fc.boolean(),
 		items: fc.array(
 			fc.record({
 				empty: fc.boolean(),
-				sublist: depth < 2 ? fc.option(arbList(depth + 1), { freq: 2 }) : fc.constant(null),
+				open,
+				sublist: depth < 2 ? fc.option(arbList(depth + 1, open), { freq: 2 }) : fc.constant(null),
 				more: fc.boolean()
 			}),
 			{ minLength: 1, maxLength: 3 }
 		)
 	});
 
-const arbDoc = fc.record({
-	lists: fc.oneof(
-		arbList(0).map((list) => [list]),
-		fc.tuple(arbList(0), arbList(0)).map(([a, b]) => [a, { ...b, ordered: !a.ordered }])
-	),
-	quoted: fc.boolean()
-});
+const arbDocOf = (open: fc.Arbitrary<boolean>) => {
+	const list = arbList(0, open);
+	return fc.record({
+		lists: fc.oneof(
+			list.map((only) => [only]),
+			fc.tuple(list, list).map(([a, b]) => [a, { ...b, ordered: !a.ordered }])
+		),
+		quoted: fc.boolean()
+	});
+};
+const arbDoc = arbDocOf(fc.constant(false));
+const arbDocWithComments = arbDocOf(fc.nat({ max: 3 }).map((n) => n === 0));
 
-/** Markdown for the drawn shape, with at most one empty item, and that one nested, where Enter
- *  lifts it rather than leaving the list. The order comes from the parse, not from here. */
+/** Markdown for the drawn shape, with at most one empty item, so its `E` names one place. The order
+ *  comes from the parse, not from here. */
 function render({ lists, quoted }: { lists: ListShape[]; quoted: boolean }): string {
 	let next = 0;
 	let emptyDrawn = false;
 	const lines: string[] = [];
-	const writeList = (list: ListShape, indent: string) => {
+	const writeList = (list: ListShape, indent: string, underText: boolean) => {
 		list.items.forEach((item, i) => {
 			if (i > 0 && list.loose) lines.push('');
 			const marker = list.ordered ? `${i + 1}. ` : '- ';
-			// Never first in its list: the line above reads it as its own text, and lifting the
-			// sublist under it leaves the list's bytes stale (a known bug).
-			const opensList = i === 0;
-			// Never holding a sublist: it parses as one item with that sublist's first, and moving it
-			// leaves the list's bytes stale (a known bug).
-			const holds = item.sublist !== null;
-			const empty = item.empty && indent !== '' && !opensList && !holds && !emptyDrawn;
+			// Right under a line of text, a bare marker reads as that text's underline.
+			const empty = item.empty && !(i === 0 && underText) && !emptyDrawn;
 			emptyDrawn ||= empty;
-			lines.push(`${indent}${marker}${empty ? '' : `i${next++}`}`);
+			lines.push(`${indent}${marker}${empty ? '' : `${item.open ? '<!-- ' : ''}i${next++}`}`);
 			const inner = indent + ' '.repeat(marker.length);
 			if (item.sublist) {
 				if (list.loose) lines.push('');
-				writeList(item.sublist, inner);
+				writeList(item.sublist, inner, !empty && !list.loose);
 			}
-			if (item.more && !empty) lines.push('', `${inner}p${next++}`);
+			// An empty item ends at a blank line unless it holds a sublist.
+			if (item.more && (!empty || item.sublist)) lines.push('', `${inner}p${next++}`);
 		});
 	};
 	lists.forEach((list, i) => {
 		if (i > 0) lines.push('');
-		writeList(list, '');
+		writeList(list, '', false);
 	});
 	const body = quoted ? lines.map((line) => (line ? `> ${line}` : '>')) : lines;
 	return body.join('\n') + '\n';
@@ -230,45 +236,65 @@ async function exitTopLevelItem(
 		});
 	const found = token && find(doc, token);
 	if (!found) return;
+	const [item, leaf] = found.path
+		.reduce<(Document | CstNode)[]>((chain, i) => [...chain, chain.at(-1)!.children![i]], [doc])
+		.slice(-2) as CstNode[];
+	// Enter in a comment gives it a line of its own rather than opening an item.
+	if (leaf.kind !== 'paragraph') return;
 	// A caret ends the range the last press kept, which Enter would otherwise replace.
 	const caret = { path: found.path, offset: found.offset };
 	await editor.instance.__test.setPathSelection({ anchor: caret, focus: caret });
 	await editor.settle();
 	// The text's end, not the token's: a Backspace join may have carried another item's text after it.
-	const leaf = found.path.reduce<Document | CstNode>(
-		(node, i) => node.children![i],
-		doc
-	) as CstNode;
+	const leavesAtOnce = isEmptyItem(item);
 	await pressKeyAt(editor, found.path, leaf.raw.replace(/\r?\n$/, '').length, { key: 'Enter' });
-	await pressKeyAt(editor, found.path.with(-2, found.path.at(-2)! + 1), 0, { key: 'Enter' });
+	if (leavesAtOnce) return;
+	// Its new item opens with the empty line, whichever block of the item above Enter split.
+	const opened = [...found.path.slice(0, -2), found.path.at(-2)! + 1, 0];
+	await pressKeyAt(editor, opened, 0, { key: 'Enter' });
 }
+
+/** Presses each of `presses` in turn on `shape`'s document, each leaving the text in its first order
+ *  and a tree that reads back as it stands. */
+async function keepsOrder(
+	shape: { lists: ListShape[]; quoted: boolean },
+	presses: Press[]
+): Promise<void> {
+	await mounted?.destroy();
+	// What the last run's teardown warned about is not this run's.
+	drainDevWarns();
+	const editor = mountEditor<Seam>({ source: render(shape) });
+	mounted = editor;
+	const first = readOrder(editor.instance.__test.getDocument());
+	for (const step of presses) {
+		await press(editor, step, readOrder(editor.instance.__test.getDocument()));
+		const now = readOrder(editor.instance.__test.getDocument());
+		// Backspace in an empty item may delete it, which takes its `E` with it.
+		const expected = now.includes('E') ? first : first.filter((t) => t !== 'E');
+		expect(now).toEqual(expected);
+		// A move that reads back as another tree is a broken move too.
+		expect(takeDevWarns().map((w) => `${w.tag}: ${w.message}`)).toEqual([]);
+	}
+}
+
+const inTurn = (press: fc.Arbitrary<Press>) => fc.array(press, { minLength: 1, maxLength: 5 });
 
 describe('the keys that move list items keep the order the text reads in', () => {
 	it('any sequence, over any lists, reads the text in its first order', async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				arbDoc,
-				fc.array(arbPress, { minLength: 1, maxLength: 5 }),
-				async (shape, presses) => {
-					await mounted?.destroy();
-					// What the last run's teardown warned about is not this run's.
-					drainDevWarns();
-					const editor = mountEditor<Seam>({ source: render(shape) });
-					mounted = editor;
-					const first = readOrder(editor.instance.__test.getDocument());
-					for (const step of presses) {
-						await press(editor, step, readOrder(editor.instance.__test.getDocument()));
-						const now = readOrder(editor.instance.__test.getDocument());
-						// Backspace in an empty item may delete it, which takes its `E` with it.
-						const expected = now.includes('E') ? first : first.filter((t) => t !== 'E');
-						expect(now).toEqual(expected);
-						// A move that reads back as another tree is a broken move too.
-						expect(takeDevWarns().map((w) => `${w.tag}: ${w.message}`)).toEqual([]);
-					}
-				}
-			),
-			{ numRuns: 40, seed: freshOrFixedSeed(693) }
-		);
+		await fc.assert(fc.asyncProperty(arbDoc, inTurn(arbPress), keepsOrder), {
+			numRuns: 40,
+			seed: freshOrFixedSeed(693)
+		});
+	}, 180_000);
+
+	// At a caret only: a range's own text check (G1.58) counts blocks, and a comment that takes one
+	// in leaves fewer.
+	it('any sequence at a caret, beside comments nothing closes, does too', async () => {
+		const atCaret = arbPress.map((step) => (step.kind === 'tab' ? { ...step, span: 0 } : step));
+		await fc.assert(fc.asyncProperty(arbDocWithComments, inTurn(atCaret), keepsOrder), {
+			numRuns: 40,
+			seed: freshOrFixedSeed(694)
+		});
 	}, 180_000);
 });
 

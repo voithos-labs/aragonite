@@ -237,8 +237,8 @@ export interface ContainerScope {
 	/** Tells the commit's fix-up what the mutation did beyond its splice (a move, a removal); the
 	 *  reader returns the fix-up's result for this list once the commit has run. */
 	describeEdit(edit: EditKind): () => FixedUpEdit | null;
-	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first; the commit
-	 *  rebuilds every container on it once the mutation returns. */
+	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first. Once the
+	 *  mutation returns, the commit fixes up the last one's list and rebuilds every container on it. */
 	own(rel: readonly number[]): CstNode[];
 	/** Writes the leaf at `rel` below `node` and fixes up the list holding it; owns its path. */
 	writeLeaf(rel: readonly number[], write: string | LegalWrite): FixedUpWrite;
