@@ -4,7 +4,7 @@ What happens once an edit has decided what to write: the undo stack it lands in,
 
 ## Undo / redo
 
-One unified undo stack; browser contenteditable undo is off. Each entry is a snapshot:
+One unified undo stack; browser contenteditable undo is off. Each entry is a snapshot (and, once a peer has written, a trail too: § Undo beside a peer):
 
 ```ts
 // undo/types.ts
@@ -170,6 +170,18 @@ A host can call it from inside the editor's own events, and then the change can'
 - `load` or a `source` swap drops what waits, since it was made for the old text.
 
 The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends.
+
+### Undo beside a peer
+
+Ctrl+Z takes back your own writes and nothing of a peer's. A snapshot can't do that: it's the whole document from before your step, peer text missing, so installing it would delete theirs.
+
+So the first peer write that finds something on either stack gives every entry a **trail**: its step as byte changes, the ones that take the document back to the entry's snapshot (worked out from the snapshots, which share every block a step left alone). From then on:
+
+- each peer write moves every trail past its own changes (`mapChanges`, newest entry first, carried down the stack), so a delete of your text splits around the peer's and your deleted text comes back after theirs,
+- each of your writes puts its own undo on the front of the top entry's trail, so a typing burst a peer wrote into is still one step,
+- an undo or redo of an entry a peer's write moved composes its trail and reads the result in, the way a grammar change reads an entry's bytes again, and pushes the exact inverse onto the other stack. It's heard as one `edit` with those changes.
+
+An entry no peer write has moved since its push still installs its snapshot, which is the same text. An editor nobody writes to never builds a trail. `load` and a `source` swap empty both stacks, and the next step is plain again. The code is `src/lib/editor-actions/commit/trails.ts`, and G1.358 checks each install of an entry with a trail in dev.
 
 ## Drafts
 

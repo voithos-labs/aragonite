@@ -22,7 +22,9 @@ const TEXT_READERS: Record<string, string> = {
 	'src/lib/editor-actions/commit/byte-splice.ts':
 		'the byte splice vouches the blocks its reading took before it installs them',
 	'src/lib/editor-actions/commit/history.ts':
-		'an undo read again under another grammar vouches its reading, and reads once more',
+		'an undo read again under another grammar, or through its trail, vouches its reading, and reads once more',
+	'src/lib/editor-actions/commit/trails.ts':
+		'the text after a write that couldn’t say what it changed, read only to work out that write’s changes for the trails; it writes none',
 	'src/lib/testing/check-context.ts':
 		'the editor a check hands a plugin, whose drafts vouch the blocks they name and land through the byte splice',
 	'src/lib/editor-actions/reorder-action.ts':
@@ -53,6 +55,8 @@ const POSITION_READERS: Record<string, string> = {
 		'the splice vouches what its reading took; its other reads place a caret',
 	'src/lib/editor-actions/commit/history.ts':
 		'the reading is vouched and made again; its other read places a caret',
+	'src/lib/editor-actions/commit/trails.ts':
+		'the top-level list a seal compares with the snapshots by identity, reading bytes off the nodes; it writes none',
 	'src/lib/editor-actions/commit/undo-controller.ts':
 		'takes the version’s list for an undo snapshot, and no position',
 	'src/lib/selection/cross-block/range-removal.ts':

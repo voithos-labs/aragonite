@@ -10,16 +10,22 @@ import type { HistoryActions } from '../../action-contracts';
 import type { UndoEntry } from '../../undo/types';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { checkSnapshotIntegrity } from '../../invariants/snapshot-integrity';
-import { checkInstalledEntry } from '../../invariants/history-install';
+import { checkInstalledEntry, checkTrailInstalled } from '../../invariants/history-install';
+import { composedRevert } from '../../undo/trail';
 import { admitsHistoryRequest, startsAlone } from './reading-write-gate';
 import { installReading, tookTreeBytes } from './byte-splice';
-import { selectionAtBytes, selectionBytes } from '../../selection/range-bytes';
+import { selectionAtBytes, selectionBytes, type SelectionBytes } from '../../selection/range-bytes';
 import { emitEdit, NOTHING_REPLACED, type ReplacedBlocks } from './emit-edit';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import { grammarStamp, sameGrammar } from './grammar-stamp';
 import { captureChange, changeAfter } from './change-record';
 import { serialize } from '../../core/serializer';
-import { changesBetween } from '../../tree-operations/byte-changes';
+import {
+	changedBytes,
+	changesBetween,
+	invertChanges,
+	type ByteChange
+} from '../../tree-operations/byte-changes';
 import { runsOf, spliceReading, type SpliceReading } from '../../tree-operations/byte-splice';
 import {
 	changedRun,
@@ -49,29 +55,48 @@ export function createHistoryActions(
 		const release = deps.holds.hold(true);
 		try {
 			// The caret move below blurs blocks, and a block that repairs itself on blur would write.
-			await deps.stamps.duringHistorySwap(() => install(entry, op, from));
+			const expected = await deps.stamps.duringHistorySwap(() => install(entry, op, from));
 			// Unless a later undo, redo or `source` swap has replaced the document since.
 			if (deps.caretLanding.generation() !== generation) return;
-			assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
+			if (expected !== null)
+				assertInvariant('trail-install', () => checkTrailInstalled(op, expected, deps.doc));
+			if (!entry.trail?.moved)
+				assertInvariant('history-install', () => checkInstalledEntry(op, entry.snapshot, deps.doc));
 		} finally {
 			release();
 		}
 	}
 
-	async function install(entry: UndoEntry, op: 'undo' | 'redo', from: UndoEntry): Promise<void> {
+	/** Resolves, in a dev build, to the text an entry with a trail must leave. */
+	async function install(
+		entry: UndoEntry,
+		op: 'undo' | 'redo',
+		from: UndoEntry
+	): Promise<string | null> {
 		deps.sharing.markSnapshotTaken();
 		// The standing range addresses the outgoing tree; read during the render below, its path
 		// could name another block in the incoming one.
 		deps.selectionState.dropForDocumentSwap();
 		const capture = deps.drafts.watching() ? captureChange(deps.doc, null) : null;
-		const kept = sameGrammar(entry.grammar, grammarStamp(deps.reading.grammar));
+		const { trail } = entry;
+		const before = trail ? deps.bytes.source() : '';
+		const revert = trail ? composedRevert(trail) : null;
+		const kept = !trail?.moved && sameGrammar(entry.grammar, grammarStamp(deps.reading.grammar));
 		// Read before the write's window opens, where a read would measure again.
-		const reading = kept ? null : readingFor(entry);
+		const reading = kept ? null : readingFor((text) => revert ?? snapshotChanges(entry, text));
 		const { caret, replaced } = deps.starts.duringWrite(() => {
-			const installed = kept ? putBack(entry, from) : readAgain(entry, reading);
+			const installed = kept
+				? putBack(entry, from)
+				: readAgain(reading, trail?.moved ? trail.selection : snapshotCaret(entry));
+			if (!kept && !trail?.moved)
+				assertRestoredUnderGrammar(deps.doc.children, deps.reading.grammar, entry.grammar);
 			if (capture) deps.drafts.record(changeAfter(deps.doc, capture, null, null));
-			return installed;
+			return revert ? { ...installed, exact: revert } : installed;
 		});
+		// A peer's write may land once the install ends, so the entry for the other stack is in bytes
+		// before its `edit` is heard.
+		if (revert)
+			from.trail = { revert: [invertChanges(revert, before)], selection: null, moved: false };
 		const selection = caret();
 		// Before the awaits below, so a host that loads another document meanwhile never hears
 		// this undo after its own swap.
@@ -92,6 +117,7 @@ export function createHistoryActions(
 				deps.selectionState.announceSelection();
 			});
 		}
+		return revert && devChecksOn ? changedBytes(before, 0, before.length, revert) : null;
 	}
 
 	/** The entry's snapshot, installed as it stands: the editor still reads the grammar it was read under. */
@@ -113,14 +139,12 @@ export function createHistoryActions(
 		};
 	}
 
-	/** The live document read again to the entry's bytes, since its snapshot was read under another
-	 *  grammar; null when they are the same bytes. */
-	function readingFor(entry: UndoEntry): Reread | null {
+	/** The live document read again with `changesOf` its text made; null when they change nothing. */
+	function readingFor(changesOf: (text: string) => ByteChange[]): Reread | null {
 		const read = (): Reread | null => {
 			const before = deps.bytes.source();
 			const was = deps.bytes.measured();
-			const changes = changesBetween(before, serialize(entry.snapshot));
-			const reading = spliceReading(was, before, changes, deps.reading.grammar);
+			const reading = spliceReading(was, before, changesOf(before), deps.reading.grammar);
 			return reading && { reading, was };
 		};
 		const first = read();
@@ -128,13 +152,10 @@ export function createHistoryActions(
 		return first && !tookTreeBytes(deps, first.reading) ? read() : first;
 	}
 
-	/** `reading` installed: the blocks the undo leaves alone keep their nodes, and the caret keeps
-	 *  its byte. */
-	function readAgain(entry: UndoEntry, read: Reread | null): Installed {
-		// A snapshot, which nobody keeps starts for.
-		const caret = selectionBytes(measured(entry.snapshot), entry.selection);
+	/** `read` installed: the blocks the undo leaves alone keep their nodes, and the caret goes to the
+	 *  bytes it held. */
+	function readAgain(read: Reread | null, caret: SelectionBytes | null): Installed {
 		const replaced = read ? installReading(deps, read.reading, topsOf(read.was)) : NOTHING_REPLACED;
-		assertRestoredUnderGrammar(deps.doc.children, deps.reading.grammar, entry.grammar);
 		return {
 			caret: () => caret && selectionAtBytes(deps.bytes.measured(), caret),
 			replaced,
@@ -177,6 +198,16 @@ export function createHistoryActions(
 		}
 	};
 }
+
+/** The changes that turn `text` into the bytes of `entry`'s snapshot, which was read under another
+ *  grammar. */
+function snapshotChanges(entry: UndoEntry, text: string): ByteChange[] {
+	return changesBetween(text, serialize(entry.snapshot));
+}
+
+/** The bytes `entry`'s selection names in its snapshot, which nobody keeps starts for. */
+const snapshotCaret = (entry: UndoEntry) =>
+	selectionBytes(measured(entry.snapshot), entry.selection);
 
 /** A reading of the live document, and the document it was read from. */
 interface Reread {

@@ -209,8 +209,12 @@ export function composeChanges(
 	return out;
 }
 
-/** The write that undoes `changes`, which were made to `before`. */
-export function invertChanges(changes: readonly ByteChange[], before: string): ByteChange[] {
+/** The write that undoes `changes`, which were made to `before`: only the bytes they replaced are
+ *  read. */
+export function invertChanges(
+	changes: readonly ByteChange[],
+	before: Pick<string, 'slice'>
+): ByteChange[] {
 	let grown = 0;
 	return changes.map(({ from, to, insert }) => {
 		const at = from + grown;

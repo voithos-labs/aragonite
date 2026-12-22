@@ -33,6 +33,7 @@ import {
 	landingAt,
 	selectionAtBytes,
 	selectionBytes,
+	selectionThrough,
 	type SelectionBytes
 } from '../../selection/range-bytes';
 import { replaceRefs } from '../../block-lists/child-refs';
@@ -267,8 +268,7 @@ function keptSelection(
 	return selectionBytes(deps.bytes.measured(), live);
 }
 
-/** `at` past `changes`, then `past`: a caret and a range's start stay after text written at them,
- *  and a range's end before it, so text typed at either edge lands outside. */
+/** `at` past `changes`, then `past`. */
 function moved(
 	at: SpliceLanding,
 	changes: readonly ByteChange[],
@@ -276,14 +276,10 @@ function moved(
 ): SpliceLanding {
 	const to = (byte: number, assoc: 1 | -1) => past(mapPos(byte, changes, assoc));
 	if ('holds' in at) return { ...at, at: to(at.at, 1) };
-	if ('gap' in at) return { gap: to(at.gap, 1) };
-	const backward = at.focus < at.anchor;
-	const [start, end] = backward ? [at.focus, at.anchor] : [at.anchor, at.focus];
-	const from = to(start, 1);
-	const until = start === end ? from : Math.max(from, to(end, -1));
+	const next = selectionThrough(at, to);
 	// A caret lands at its byte as a named one does, which knows a block's own rule for it.
-	if (until === from) return { at: from, holds: 'text' };
-	return backward ? { anchor: until, focus: from } : { anchor: from, focus: until };
+	if ('anchor' in next && next.anchor === next.focus) return { at: next.anchor, holds: 'text' };
+	return next;
 }
 
 /** Whether a window reads the block holding the author's caret again. */

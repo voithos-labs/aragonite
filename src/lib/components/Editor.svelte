@@ -481,7 +481,11 @@
 	let findBarEl: HTMLDivElement | undefined = $state();
 	let typeScaleProbeEl: HTMLDivElement | undefined = $state();
 	let widthProbeEl: HTMLDivElement | undefined = $state();
-	const undoManager = createUndoManager({ doc: () => doc, version: contentVersion.read });
+	const undoManager = createUndoManager({
+		doc: () => doc,
+		version: contentVersion.read,
+		text: starts.source
+	});
 	const sharing = createSharingState();
 	// Each change to what the memory answers repaints the drawn caret's look; it's built below.
 	const caretMemory = createCaretMemory({ onChange: () => drawnCaret.request() });

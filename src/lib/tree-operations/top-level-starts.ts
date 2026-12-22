@@ -222,6 +222,31 @@ export function changedRun<T>(
 	return { at: head, removed: before.length - head - tail, inserted: after.length - head - tail };
 }
 
+/** Every run of `before` that `after` doesn't hold as the same objects in the same order, in
+ *  document order, each `at` counted in `before`: a block moved counts as taken and put in. */
+export function changedRuns<T>(before: readonly T[], after: readonly T[]): TopLevelChange[] {
+	const index = new Map<T, number>();
+	for (let j = 0; j < after.length; j++) index.set(after[j], j);
+	const runs: TopLevelChange[] = [];
+	let [i, j] = [0, 0];
+	for (;;) {
+		while (i < before.length && j < after.length && before[i] === after[j]) [i, j] = [i + 1, j + 1];
+		if (i >= before.length && j >= after.length) return runs;
+		const run = { at: i, removed: 0, inserted: 0 };
+		for (;;) {
+			const k = i < before.length ? index.get(before[i]) : after.length;
+			if (k !== undefined && k >= j) {
+				run.inserted += k - j;
+				j = k;
+				break;
+			}
+			i++;
+			run.removed++;
+		}
+		runs.push(run);
+	}
+}
+
 /** `run` widened over a later write to its list, where `count` blocks at `at` (as the list then
  *  stood) gave way to `added`: the blocks between the two are counted as they stood. */
 export function widenRun(run: TopLevelChange, at: number, count: number, added: number): void {

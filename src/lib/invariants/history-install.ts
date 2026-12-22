@@ -3,6 +3,8 @@
  * entry is being installed (a block repairing itself as the caret leaves it, say) would be a new
  * edit inside the undo, and would clear the redo stack.
  *
+ * G1.358: once a peer has written, an entry's trail is its step, and the text it leaves is checked.
+ *
  * G1.246: a drawing's save lands before the undo reads its step, so that undo takes it back.
  */
 import type { Document } from '../core/nodes';
@@ -14,16 +16,35 @@ export function checkInstalledEntry(
 	snapshot: Document,
 	doc: Document
 ): InvariantViolation | null {
-	const expected = serialize(snapshot);
+	return offBytes(
+		'history-install',
+		`${op} left the document off its entry's bytes`,
+		serialize(snapshot),
+		doc
+	);
+}
+
+/** G1.358: an entry with a trail leaves the text before it with the trail's step undone. */
+export function checkTrailInstalled(
+	op: 'undo' | 'redo',
+	expected: string,
+	doc: Document
+): InvariantViolation | null {
+	return offBytes('trail-install', `${op} left the document off its trail's bytes`, expected, doc);
+}
+
+function offBytes(
+	code: string,
+	what: string,
+	expected: string,
+	doc: Document
+): InvariantViolation | null {
 	const installed = serialize(doc);
 	if (installed === expected) return null;
 	let at = 0;
 	while (installed[at] === expected[at]) at++;
 	const excerpt = (text: string) => JSON.stringify(text.slice(at, at + 40));
-	return {
-		code: 'history-install',
-		message: `${op} left the document off its entry's bytes at ${at}: ${excerpt(installed)}, not ${excerpt(expected)}`
-	};
+	return { code, message: `${what} at ${at}: ${excerpt(installed)}, not ${excerpt(expected)}` };
 }
 
 /** `waiting` drafts a save opened and left uncommitted when it returned. */
