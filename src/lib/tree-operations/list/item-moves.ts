@@ -520,7 +520,8 @@ export interface LiftWrites extends Pick<ContainerScope, 'sharing' | 'rebuild' |
 	outerPlace: ListPlace;
 	nested: CstNode;
 	parent: CstNode;
-	/** Puts `blocks` right after `outer` in its parent; given only where the lift starts a run. */
+	/** Puts `blocks` right after `outer` in its parent, the last a run the caller rebuilds; given only
+	 *  where the lift starts one. */
 	besideOuter?: (blocks: CstNode[]) => void;
 }
 
@@ -574,7 +575,6 @@ export function liftItemOut(
 	const run = buildListShell(metadataOf(outer, 'list').ordered, tail);
 	run.leadingTrivia = trivia;
 	sharing.stamp(run);
-	rebuild(run);
 	writes.besideOuter!([...gap, run]);
 	return [outerPlace.index + gap.length + 1, 0];
 }

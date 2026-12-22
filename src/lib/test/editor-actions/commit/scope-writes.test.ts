@@ -164,14 +164,14 @@ describe('a list a mutation owned and wrote', () => {
 	});
 
 	it('gets it once, however often the mutation owned it, and none where it wrote nothing', () => {
-		const doc = parse('- a\n- b\n');
+		const doc = parse('- \n- b\n');
 		enablePerfInstruments();
 		resetPerfInstruments();
 		try {
 			writtenBelow(doc, (scope) => {
-				for (const source of ['- x\n', '1. y\n']) {
+				for (const block of [sublist('- x\n'), parse('1. y\n').children[0]]) {
 					const item = scope.own([0, 0]).at(-1)!;
-					spliceChildren(item, item.children!.length, 0, [parse(source).children[0]]);
+					spliceChildren(item, item.children!.length, 0, [block]);
 				}
 				scope.own([0, 1]);
 			});
@@ -179,7 +179,38 @@ describe('a list a mutation owned and wrote', () => {
 		} finally {
 			disablePerfInstruments();
 		}
-		expect(serialize(doc)).toBe('- a\n  - x\n  1. y\n- b\n');
+		// Both writes got it: the first one's blank line is gone too.
+		expect(serialize(doc)).toBe('- \n  - x\n  1. y\n- b\n');
+	});
+
+	it('keeps one id per block where it took a block out and merged the ones it put in', () => {
+		const doc = parse('- a\n  1. x\n- b\n');
+		let kept = '';
+		writtenBelow(doc, (scope) => {
+			const item = scope.own([0, 0]).at(-1)!;
+			kept = item.childIds![0];
+			spliceChildren(item, 1, 1, []);
+			spliceChildren(item, 1, 0, parse('<!-- c\n').children);
+			spliceChildren(item, 2, 0, parse('- y\n').children);
+		});
+
+		const item = doc.children[0].children![0];
+		expect(item.children!.map((block) => block.raw)).toEqual(['a\n', '<!-- c\n- y\n']);
+		expect(item.childIds).toEqual([kept, expect.any(String)]);
+		expectParseConverged(doc);
+	});
+
+	it('is fixed up after the lists it holds, whichever was owned first', () => {
+		const doc = parse('- a\n  > # h\n');
+		writtenBelow(doc, (scope) => {
+			spliceChildren(scope.own([0, 0]).at(-1)!, 2, 0, parse('r\n').children);
+			// The quote now ends in a paragraph, which takes `r` in.
+			spliceChildren(scope.own([0, 0, 1]).at(-1)!, 0, 1, parse('q\n').children);
+		});
+
+		const item = doc.children[0].children![0];
+		expect(item.children!.map((block) => block.raw)).toEqual(['a\n', '> q\nr\n']);
+		expectParseConverged(doc);
 	});
 
 	it('is rebuilt where it stands, once a later write carried it into another list', () => {

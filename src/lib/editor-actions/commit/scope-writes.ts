@@ -8,7 +8,11 @@ import type { CstNode, Document } from '../../core/nodes';
 import type { LineEnding } from '../../core/lines';
 import type { GrammarView } from '../../schema/block-openers';
 import type { ContainerScope } from '../../action-contracts';
-import { bodyUnder, type BodyParent } from '../../tree-operations/node-primitives';
+import {
+	attachedChainPrefix,
+	bodyUnder,
+	type BodyParent
+} from '../../tree-operations/node-primitives';
 import { assignIds } from '../../block-id';
 import type { SharingState } from '../../tree-operations/sharing';
 import { ensureUnsharedPath } from '../../tree-operations/unshare';
@@ -24,7 +28,6 @@ import {
 	sharedChainLevels,
 	type ContainerReclassification
 } from '../../tree-operations/chain-rebuild';
-import { attachedChainPrefix } from '../../tree-operations/node-primitives';
 
 export interface ScopeWriter extends Pick<ContainerScope, 'own' | 'writeLeaf' | 'splice'> {
 	/** The scope's list, which every path below it starts from. */
@@ -127,7 +130,7 @@ export function rebuildOwnedChains(
 	grammar: GrammarView
 ): ContainerReclassification[] {
 	const chains = writers.flatMap((writer) =>
-		standingChains(writer, sharing)
+		standingChains(writer)
 			.map((chain) => ({ writer, chain }))
 			.sort((a, b) => b.chain.length - a.chain.length)
 	);
@@ -141,7 +144,7 @@ export function rebuildOwnedChains(
 
 /** The chain down to each node the writer owned, as the tree now stands: a move can write a list and
  *  then carry it along in an item, so one its own chain lost is looked for below what it owned. */
-function standingChains(writer: ScopeWriter, sharing: SharingState): CstNode[][] {
+function standingChains(writer: ScopeWriter): CstNode[][] {
 	const chains = writer.owned.map(({ chain }) => attachedChainPrefix(writer.body, chain));
 	const standing = new Set(chains.flat());
 	// An emptied container left the tree for good, so only one that still holds blocks was carried.
@@ -150,11 +153,9 @@ function standingChains(writer: ScopeWriter, sharing: SharingState): CstNode[][]
 	);
 	if (carried.size === 0) return chains;
 	const look = (node: CstNode, above: CstNode[]): void => {
-		// Whatever holds a carried node was written to take it, so nothing shared does.
-		if (!node.children || sharing.isShared(node)) return;
 		const chain = [...above, node];
 		if (carried.has(node)) chains.push(chain);
-		for (const child of node.children) look(child, chain);
+		for (const child of node.children ?? []) look(child, chain);
 	};
 	for (const top of new Set(chains.flatMap((chain) => chain.slice(0, 1)))) look(top, []);
 	return chains;
