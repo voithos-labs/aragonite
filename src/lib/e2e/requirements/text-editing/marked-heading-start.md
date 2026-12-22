@@ -4,7 +4,7 @@ In live mode the markers that open a heading's text are hidden, so Home on `# **
 
 ## Happy paths
 
-- `# **Bold** title`, ``## `code` title``, `## [link](u) title`, `# *it* title`, live, End then Home then Enter: a blank line above, the heading below with its markers, and `x` typed next lands at the heading's text start, outside the run (`\n# x**Bold** title`)
+- `# **Bold** title`, ``## `code` title``, `## [link](u) title`, `# *it* title`, `# \*esc title` (the escape's `\` hides too), live, End then Home then Enter: a blank line above, the heading below with its markers, and `x` typed next lands at the heading's text start, outside the run (`\n# x**Bold** title`)
 - The same with Shift+Enter, which a heading takes as Enter
 - A setext title, `**Bold** title` over `---`: Home then Enter moves the title and its underline down whole
 
@@ -21,3 +21,4 @@ In live mode the markers that open a heading's text are hidden, so Home on `# **
 ## Miss-analysis
 
 - Every heading-start row used a plain heading, whose text start is a caret stop, so none put a hidden marker between the `#` and the caret Home leaves; the cut kept `# ` above, which a blur then cleared in a second undo step.
+- The marked rows all used runs that wrap their text; an escape hides its `\` without wrapping anything, so no row put Home's caret past one, and Enter there still lost the `#`.

@@ -2,8 +2,8 @@
 // Live mode: a cut with only hidden opening markers between a block's text start and the caret is a
 // cut at the text start, so Enter or a line-led paste at `# **‸Bold**` moves the whole heading down,
 // `#` and all, in one undo step, on every route that cuts a block at a caret.
-// Miss-analysis: every heading-head row used a plain heading, whose text start is a caret stop, so
-// no row put a hidden opener between the `#` and the caret, where live mode's Home lands.
+// Miss-analysis: every heading-head row used a plain heading, whose text start is a caret stop, and
+// the block pastes kept their own byte test for text before the caret, which no marked row reached.
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { definePlugin, mark } from '#lib/plugin.js';
@@ -118,7 +118,8 @@ const MARKS: [string, string][] = [
 	['strikethrough', '~~‸st~~'],
 	['bold italics', '***‸bi***'],
 	['italics in bold', '**_‸be_**'],
-	['a plugin mark', '==‸hi==']
+	['a plugin mark', '==‸hi=='],
+	['an escape', '\\‸*esc']
 ];
 
 const ATX = (run: string) => `# ${run} title\n\nbody\n`;
@@ -218,10 +219,34 @@ const ROWS: [string, string, Gesture, string][] = [
 		'\n# para one`de` title\n\nbody\n'
 	],
 	[
+		'blocks ending in a paragraph',
+		'# **‸Bold** title\n\nbody\n',
+		paste('## h\n\nmore'),
+		'## h\n\nmore\n# **Bold** title\n\nbody\n'
+	],
+	[
+		'blocks ending in a paragraph, in an item',
+		'- # `‸code` title\n- after\n',
+		paste('> q\n\nmore'),
+		'- > q\n\n  more\n  # `code` title\n- after\n'
+	],
+	[
+		'a container its quote takes in',
+		'> **‸Bold** text\n>\n> body\n',
+		paste('> - a\n> - b'),
+		'> - a\n> - b**Bold** text\n>\n> body\n'
+	],
+	[
 		'a pasted line ending in a paragraph',
 		'**‸Bold** text\n\nbody\n',
 		paste('\n'),
 		'\n**Bold** text\n\nbody\n'
+	],
+	[
+		'a pasted line ending in a paragraph past an escape',
+		'\\‸*esc text\n\nbody\n',
+		paste('\n'),
+		'\n\\*esc text\n\nbody\n'
 	],
 	[
 		'a paste opening with a line ending in a paragraph',

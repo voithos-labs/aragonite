@@ -114,7 +114,9 @@ export function cutPastHiddenOpeners(node: NodeView, offset: number, reading: Re
 	const inlines = readInline(node.raw, start, end, reading.resolver, reading.grammar);
 	// Markers standing over nothing are on screen, so a cut between them is where it looks.
 	if (paintsOnlyChrome(inlines, node.raw, { grammar: reading.grammar })) return offset;
-	return halfEdges([...inlineDescendants(inlines)], offset).before <= start ? start : offset;
+	// A cut inside a construct split whole (past an escape's hidden `\`) moves as the split's does.
+	const cut = wholeConstructEdge(inlines, offset, node.raw, reading.grammar) ?? offset;
+	return halfEdges([...inlineDescendants(inlines)], cut).before <= start ? start : offset;
 }
 
 // ── What the caller already decided ──────────────────────────────────────────

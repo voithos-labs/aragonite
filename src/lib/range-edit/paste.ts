@@ -1263,7 +1263,7 @@ function landedInTaker(
 	const { follows } = lineAfterCut(doc, leaf, to);
 	const { taker, levels } = taking;
 	const keep = (c: LaidBlock) => c !== taker;
-	const before = displayLines(doc.source.slice(leaf.text!.from, from));
+	const before = displayLines(doc.source.slice(leaf.text!.from, textCutByte(doc, leaf, from)));
 	const textBefore = before.some((line) => !markersOnly(doc, line.text, 0));
 	const inner = takenIn(pasted, first, levels, textBefore);
 	const behind = inner.after === '' ? lead : '';
@@ -1391,7 +1391,7 @@ function landedSplitting(
 	const { leaf } = target;
 	const { clip, first, pasted, lastRaw, lastTakes, lead } = asBlocks;
 	const { onLine } = lineAfterCut(doc, leaf, to);
-	const under = doc.source.slice(leaf.text!.from, from) !== '';
+	const under = textCutByte(doc, leaf, from) > leaf.text!.from;
 	// A box stands in front of text alone (GFM task lists): a block of lines that is no text, pasted
 	// at a to-do's text start, takes the text's place in the bullet, and the box goes.
 	const box = under

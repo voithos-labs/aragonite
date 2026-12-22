@@ -31,7 +31,13 @@ test.describe('text editing: a cut at a marked heading’s start', () => {
 		expect(asLf(await editor.bridge.getSource())).toBe(source);
 	}
 
-	const HEADINGS = ['# **Bold** title', '## `code` title', '## [link](u) title', '# *it* title'];
+	const HEADINGS = [
+		'# **Bold** title',
+		'## `code` title',
+		'## [link](u) title',
+		'# *it* title',
+		'# \\*esc title'
+	];
 	for (const heading of HEADINGS)
 		for (const key of ['Enter', 'Shift+Enter'])
 			test(`${key} on ${heading} moves the heading down whole, in one undo step`, async () => {
