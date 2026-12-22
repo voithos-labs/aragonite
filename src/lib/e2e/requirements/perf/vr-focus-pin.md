@@ -18,7 +18,7 @@ scroll and in a page-scrolled host.
 These run at the top level, inside a long list and in a long table's cell, in both scrolls, with the write from the host (`edit().commit()`) and from another editor (`applyChanges`).
 
 - Click into a block 60 down, scroll back to the top, and a write puts a block in above block 10: the far block stays mounted and keeps focus. Miss-analysis: the pin rows moved focus or scrolled, and none renumbered the focused block while it was out of view, where the pin read its old index off the page and let it unmount.
-- In a long table, the caret's row stays mounted while the view scrolls back to the top, as a block's does. Miss-analysis: the pin read the focused block's path, and a cell has none of its own, so no row of a table was ever pinned and no row clicked into a cell.
+- In a long table, the caret's row stays mounted while the view scrolls back to the top, as a block's does. The caret sits in the second column. Miss-analysis: the pin read the focused block's path, and a cell has none of its own, so no row of a table was ever pinned and no row clicked into a cell. The first version clicked the first column, the cell a row measures, which names the row without the row's own element.
 - An undo lands the caret in a block 200 down that mounts for it, the view scrolls up a little, and a host's write goes in above block 10: the block keeps focus.
 
 ## Miss-analysis

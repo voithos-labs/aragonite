@@ -86,7 +86,7 @@ for (const scroll of ['self', 'host'] as const) {
 // keeps focus, whether the host made the write or relayed another editor's.
 const longTable =
 	'| a | b |\n| - | - |\n' +
-	Array.from({ length: 200 }, (_, i) => `| Row ${i} | ${words(i)} |`).join('\n') +
+	Array.from({ length: 200 }, (_, i) => `| Row ${i} | Cell ${i} ${words(i)} |`).join('\n') +
 	'\n';
 const RENUMBERED = {
 	'the top level': {
@@ -103,11 +103,12 @@ const RENUMBERED = {
 		above: '- Item 10 ',
 		put: '- Put in\n'
 	},
-	// A cell has no block path of its own: the table's host holds it, and its row is what windows.
+	// A cell has no block path of its own: its row is what windows. The second column, since the
+	// row measures its first cell.
 	'a table cell': {
 		doc: `Lead paragraph.\n\n${longTable}`,
 		reveal: null,
-		label: (i: number) => `Row ${i}`,
+		label: (i: number) => `Cell ${i} `,
 		above: '| Row 10 ',
 		put: '| Put | in |\n'
 	}
