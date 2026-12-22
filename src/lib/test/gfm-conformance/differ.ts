@@ -1,7 +1,8 @@
 /**
- * Compares parseInline against the commonmark reference over a corpus. No
- * try/catch anywhere: a normalizer throw means an unmapped node type — a
- * harness bug that must surface, never be counted as a divergence or a skip.
+ * Compares the editor's readings with a reference: `parseInline` against commonmark.js over a
+ * corpus, and the GFM block outline against GitHub's or cmark-gfm's HTML. No try/catch anywhere:
+ * a normalizer throw means an unmapped node type, a harness bug that must surface, never be
+ * counted as a divergence or a skip.
  */
 import { parseInline } from '../../core/inline';
 import { gfmEditorOutline, gfmHtmlOutline, type OutlineLine } from './block-outline';
@@ -93,7 +94,7 @@ export function diffOutlines(
 	read: (line: string) => string = (line) => line
 ): OutlineReading {
 	const ours = gfmEditorOutline(input).map((entry) => ({ ...entry, line: read(entry.line) }));
-	const { declared, outlines, at } = explainOutlines({ ours, theirs, input });
+	const { declared, outlines, at } = explainOutlines({ ours, theirs });
 	const reading = { declared, theirs, explained: outlines };
 	if (at === -1) return { ...reading, divergence: null };
 	return {
