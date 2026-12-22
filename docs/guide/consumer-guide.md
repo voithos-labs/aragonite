@@ -349,7 +349,7 @@ The `block` it gets is a `PlaceholderBlock`:
 
 ## The instance surface
 
-You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. Here's what you can read:
+You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. It counts the way a JavaScript string does (UTF-16 units), so an emoji is usually 2, and a server in another language has to convert. Here's what you can read:
 
 | Member | What it answers |
 | --- | --- |
