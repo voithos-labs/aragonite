@@ -4,6 +4,7 @@
  * an excused construct is not excused along with it.
  */
 import { metadataOf } from '#lib/core/nodes.js';
+import { parseFixture } from '#lib/test/harness/fixture-grammar.js';
 import type { OutlineLine } from './block-outline';
 import type { Divergence } from './differ';
 import { mergeAdjacentText, normalEqual, type NormalNode } from './normalize';
@@ -166,6 +167,8 @@ export interface OutlineDeclaration {
 export interface Outlines {
 	ours: OutlineLine[];
 	theirs: OutlineLine[];
+	/** The document both read, for a declaration that needs a node no outline line draws. */
+	input?: string;
 }
 
 const PINNED = 'docs/design/syntax-tree.md § Pinned divergences from cmark-gfm';
@@ -220,6 +223,57 @@ export const OUTLINE_DECLARATIONS: OutlineDeclaration[] = [
 		}
 	},
 	{
+		name: 'header-opening-its-own-block',
+		allowedBy: `${PINNED}: "\`text\`, then a header line that opens a block on its own"`,
+		neutralize(outlines, at) {
+			const p = paragraphAt(outlines, at);
+			if (p === null) return null;
+			const lines = sourceLines(outlines.ours[p].node!.raw);
+			const opens = lines.some(
+				(line, i) => i > 0 && OWN_BLOCK_HEADER.test(line) && isDelimiterRow(lines[i + 1] ?? '')
+			);
+			return opens ? tableReadAsText(outlines, p) : null;
+		}
+	},
+	{
+		name: 'pipeless-header',
+		allowedBy: `${PINNED}: "A header with no pipe over a one-column delimiter row"`,
+		neutralize(outlines, at) {
+			const p = paragraphAt(outlines, at);
+			if (p === null) return null;
+			const lines = sourceLines(outlines.ours[p].node!.raw);
+			const pipeless = lines.some(
+				(line, i) =>
+					!line.replace(/\\\|/g, '').includes('|') &&
+					isDelimiterRow(lines[i + 1] ?? '') &&
+					/^[ \t]*\|?[ \t]*:?-+:?[ \t]*\|?[ \t]*$/.test(lines[i + 1])
+			);
+			return pipeless ? tableReadAsText(outlines, p) : null;
+		}
+	},
+	{
+		name: 'definition-above-table',
+		allowedBy: `${PINNED}: "A link definition right above a table, or a definition's title running over one"`,
+		neutralize({ ours, theirs, input }, at) {
+			const isParagraph = (i: number) => /^ *paragraph\b/.test(theirs[i]?.line ?? '');
+			// Their definition text may match a paragraph of ours, which moves the difference down.
+			const p =
+				isParagraph(at) && isTable(theirs[at + 1])
+					? at
+					: isTable(theirs[at]) && isParagraph(at - 1)
+						? at - 1
+						: -1;
+			if (p === -1) return null;
+			const above =
+				p === at &&
+				ours[at]?.previous?.kind === 'linkReferenceDefinition' &&
+				ours[at].node?.kind === 'table';
+			if (!above && !definitionTitleOverTable(input ?? '')) return null;
+			const kept = above ? theirs : withoutSubtree(theirs, p + 1).filter((_, i) => i !== p + 1);
+			return { ours, theirs: kept.filter((_, i) => i !== p), input };
+		}
+	},
+	{
 		name: 'blank-split-list',
 		allowedBy: `${PINNED}: "\`- a\`, blank line, \`- b\`"`,
 		neutralize({ ours, theirs }, at) {
@@ -254,7 +308,7 @@ export function explainOutlines(outlines: Outlines): {
 		);
 		if (!step?.rewritten) return { declared, outlines: current, at };
 		declared.push(step.declaration.name);
-		current = step.rewritten;
+		current = { ...step.rewritten, input: current.input };
 	}
 }
 
@@ -265,12 +319,12 @@ export function firstDifference({ ours, theirs }: Outlines): number {
 	return -1;
 }
 
-function depthOf(entry: OutlineLine): number {
+export function depthOf(entry: OutlineLine): number {
 	return entry.line.length - entry.line.trimStart().length;
 }
 
 /** The nearest of `at`'s line and its ancestors that satisfies `test`. */
-function enclosing(
+export function enclosing(
 	lines: OutlineLine[],
 	at: number,
 	test: (line: OutlineLine) => boolean
@@ -293,6 +347,54 @@ function previousSibling(lines: OutlineLine[], at: number): number | null {
 		if (lineDepth < depth) return null;
 	}
 	return null;
+}
+
+/** A header line that opens a block read alone: indented code, an ordered item, a definition. */
+const OWN_BLOCK_HEADER = /^(?: {4}|\t|[ ]{0,3}(?:\d{1,9}[.)][ \t]|\[[^\]]+\]:))[^\r\n]*\|/;
+
+function sourceLines(raw: string): string[] {
+	return raw.split(/\r\n|\n|\r/);
+}
+
+function isDelimiterRow(line: string): boolean {
+	return DELIMITER_ROW.test(line) && /[|:]/.test(line);
+}
+
+function isTable(entry: OutlineLine | undefined): boolean {
+	return /^ *table$/.test(entry?.line ?? '');
+}
+
+/** Their paragraph-then-table, or table, at `at` becomes one bare paragraph, as ours is. */
+/** The paragraph a table may have been read into: at the difference, or just above it when ours
+ *  ends there and theirs goes on into the table. */
+function paragraphAt({ ours, theirs }: Outlines, at: number): number | null {
+	if (ours[at]?.node?.kind === 'paragraph') return at;
+	if (ours[at - 1]?.node?.kind === 'paragraph' && isTable(theirs[at])) return at - 1;
+	return null;
+}
+
+/** Whether a definition's title runs over a delimiter row, which no outline line shows. */
+function definitionTitleOverTable(input: string): boolean {
+	const pending = [...parseFixture(input).children];
+	for (let node = pending.pop(); node; node = pending.pop()) {
+		if (node.kind === 'linkReferenceDefinition' && sourceLines(node.raw).some(isDelimiterRow)) {
+			return true;
+		}
+		pending.push(...(node.children ?? []));
+	}
+	return false;
+}
+
+function tableReadAsText({ ours, theirs, input }: Outlines, at: number): Outlines | null {
+	const bare = (entry: OutlineLine) => ({ line: entry.line.replace(/:.*$/, '') });
+	const start = isTable(theirs[at]) ? at : isTable(theirs[at + 1]) ? at + 1 : -1;
+	if (start === -1 || !/^ *paragraph\b/.test(ours[at].line)) return null;
+	const kept = withoutSubtree(theirs, start).filter((_, i) => i !== start && i !== at);
+	return {
+		ours: ours.map((entry, i) => (i === at ? bare(entry) : entry)),
+		theirs: [...kept.slice(0, at), { line: ours[at].line.replace(/:.*$/, '') }, ...kept.slice(at)],
+		input
+	};
 }
 
 const DELIMITER_ROW = /^( *)\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *(?:\r\n|\n|\r|$)/;
@@ -327,7 +429,7 @@ function markerFamily(list: OutlineLine['node']): string | undefined {
 
 /** An item whose marker is followed by five or more columns and then content (GFM §5.2 reads
  *  the content as indented code). */
-function isWideGapItem({ node }: OutlineLine): boolean {
+export function isWideGapItem({ node }: OutlineLine): boolean {
 	if (node?.kind !== 'listItem') return false;
 	const match = /^([ ]{0,3}(?:[-*+]|\d{1,9}[.)]))([ \t]+)[^ \t\r\n]/.exec(node.raw);
 	if (!match) return false;

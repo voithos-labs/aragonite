@@ -81,6 +81,8 @@ export interface OutlineLine {
 	node?: CstNode;
 	/** Whether a blank line separates the node from the sibling before it. */
 	blankBefore?: boolean;
+	/** The node's sibling before it, drawn or not. */
+	previous?: CstNode;
 }
 
 /** The editor's GFM outline of `markdown`, links resolved through its own definitions. */
@@ -90,7 +92,7 @@ export function gfmEditorOutline(markdown: string): OutlineLine[] {
 	const outline: OutlineLine[] = [];
 	const visit = (nodes: CstNode[], depth: number): void => {
 		let blankBefore = false;
-		for (const node of nodes) {
+		for (const [i, node] of nodes.entries()) {
 			const line = editorLine(node, resolver);
 			// A run of blank lines past the first reads as an empty paragraph, which draws no line.
 			if (line === null) {
@@ -98,7 +100,7 @@ export function gfmEditorOutline(markdown: string): OutlineLine[] {
 				continue;
 			}
 			blankBefore ||= node.leadingTrivia !== '';
-			outline.push({ line: '  '.repeat(depth) + line, node, blankBefore });
+			outline.push({ line: '  '.repeat(depth) + line, node, blankBefore, previous: nodes[i - 1] });
 			blankBefore = false;
 			if (node.kind === 'table') outline.push(...editorRows(node, resolver, depth + 1));
 			else if (node.children) visit(node.children, depth + 1);

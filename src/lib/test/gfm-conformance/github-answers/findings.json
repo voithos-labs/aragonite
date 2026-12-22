@@ -1,1791 +1,496 @@
 [
 	{
-		"line": "paragraph: html  ≠  paragraph",
+		"cause": "lone carriage return",
 		"documents": [
-			7,
-			488,
-			152,
-			431,
-			51,
-			671,
-			460,
-			641,
-			338,
-			414,
-			381,
-			653
-		]
-	},
-	{
-		"line": "code_block  ≠  code_block",
-		"documents": [
-			236,
-			741,
-			510,
-			648,
-			663,
-			96,
-			424,
-			129,
-			139,
-			635,
-			76
-		]
-	},
-	{
-		"line": "code_block  ≠  item",
-		"documents": [
-			712,
-			260,
-			558,
-			539,
-			782,
-			205,
-			242,
-			369,
-			144,
-			776,
-			180
-		]
-	},
-	{
-		"line": "paragraph  ≠  code_block",
-		"documents": [
-			747,
-			615,
-			778,
-			423,
-			109,
-			287,
-			251,
-			429,
-			45
-		]
-	},
-	{
-		"line": "block_quote  ≠  code_block",
-		"documents": [
-			472,
-			373,
-			160,
-			571,
-			227,
-			462,
-			267
-		]
-	},
-	{
-		"line": "code_block  ≠  (none)",
-		"documents": [
-			418,
-			512,
-			619,
-			585,
-			284,
-			347,
-			737
-		]
-	},
-	{
-		"line": "item [x]  ≠  item",
-		"documents": [
-			118,
-			376,
-			480,
-			475,
-			547,
-			603
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph",
-		"documents": [
-			375,
-			621,
-			306,
-			445,
-			746,
-			41
-		]
-	},
-	{
-		"line": "(none)  ≠  paragraph",
-		"documents": [
-			95,
-			166,
+			298,
+			249,
+			99,
+			438,
+			189,
+			579,
+			696,
 			751,
-			158,
-			493
-		]
-	},
-	{
-		"line": "block_quote  ≠  block_quote",
-		"documents": [
-			632,
-			293,
-			322,
-			495,
-			415
-		]
-	},
-	{
-		"line": "code_block  ≠  block_quote",
-		"documents": [
-			94,
-			398,
-			127,
-			85,
-			60
-		]
-	},
-	{
-		"line": "paragraph  ≠  (none)",
-		"documents": [
-			185,
-			692,
-			309,
-			140,
-			727
-		]
-	},
-	{
-		"line": "(none)  ≠  list ordered",
-		"documents": [
-			394,
-			447,
-			137,
-			105
-		]
-	},
-	{
-		"line": "code_block  ≠  list bullet",
-		"documents": [
-			554,
+			267,
 			596,
+			669,
+			424,
+			493,
+			510,
+			22,
+			462,
+			236,
+			125,
+			73,
+			252,
+			127,
+			12,
+			619,
+			154,
 			170,
-			667
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph",
-		"documents": [
-			659,
-			470,
-			702,
-			343
-		]
-	},
-	{
-		"line": "item  ≠  list bullet",
-		"documents": [
-			187,
-			744,
-			61,
-			183
-		]
-	},
-	{
-		"line": "item  ≠  paragraph",
-		"documents": [
-			513,
-			793,
-			13,
-			204
-		]
-	},
-	{
-		"line": "item [x]  ≠  list bullet",
-		"documents": [
-			126,
-			530,
-			419,
-			638
-		]
-	},
-	{
-		"line": "list bullet  ≠  thematic_break",
-		"documents": [
-			263,
-			18,
-			388,
-			516
-		]
-	},
-	{
-		"line": "list ordered  ≠  code_block",
-		"documents": [
-			607,
-			101,
-			523,
-			790
-		]
-	},
-	{
-		"line": "(none)  ≠  code_block",
-		"documents": [
-			420,
-			150,
-			396
-		]
-	},
-	{
-		"line": "block_quote  ≠  item",
-		"documents": [
-			694,
-			212,
-			636
-		]
-	},
-	{
-		"line": "item  ≠  code_block",
-		"documents": [
-			328,
-			201,
-			487
-		]
-	},
-	{
-		"line": "paragraph  ≠  heading 2",
-		"documents": [
-			506,
-			308,
-			650
-		]
-	},
-	{
-		"line": "paragraph: code  ≠  paragraph",
-		"documents": [
-			244,
-			582,
-			48
-		]
-	},
-	{
-		"line": "paragraph: del  ≠  paragraph",
-		"documents": [
-			769,
-			623,
-			99
-		]
-	},
-	{
-		"line": "paragraph: link  ≠  paragraph",
-		"documents": [
-			551,
-			538,
-			642
-		]
-	},
-	{
-		"line": "(none)  ≠  item",
-		"documents": [
-			477,
-			583
-		]
-	},
-	{
-		"line": "(none)  ≠  list bullet",
-		"documents": [
-			232,
-			461
-		]
-	},
-	{
-		"line": "(none)  ≠  paragraph: em",
-		"documents": [
-			575,
-			235
-		]
-	},
-	{
-		"line": "block_quote  ≠  paragraph",
-		"documents": [
-			92,
-			682
-		]
-	},
-	{
-		"line": "code_block  ≠  list ordered",
-		"documents": [
-			637,
-			649
-		]
-	},
-	{
-		"line": "code_block  ≠  row: _ | _",
-		"documents": [
-			192,
-			696
-		]
-	},
-	{
-		"line": "list bullet  ≠  code_block",
-		"documents": [
-			217,
-			441
-		]
-	},
-	{
-		"line": "list bullet  ≠  item",
-		"documents": [
-			20,
-			240
-		]
-	},
-	{
-		"line": "list ordered  ≠  paragraph",
-		"documents": [
-			361,
-			661
-		]
-	},
-	{
-		"line": "paragraph  ≠  block_quote",
-		"documents": [
-			202,
-			131
-		]
-	},
-	{
-		"line": "paragraph  ≠  item",
-		"documents": [
-			703,
-			626
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: autolink",
-		"documents": [
-			775,
-			176
-		]
-	},
-	{
-		"line": "paragraph  ≠  thematic_break",
-		"documents": [
-			121,
-			412
-		]
-	},
-	{
-		"line": "paragraph: code  ≠  code_block",
-		"documents": [
+			725,
+			773,
+			213,
+			555,
+			648,
+			312,
+			798,
+			784,
+			376,
+			357,
+			743,
+			771,
 			248,
-			784
-		]
-	},
-	{
-		"line": "paragraph: code html  ≠  paragraph: code",
-		"documents": [
-			75,
-			463
-		]
-	},
-	{
-		"line": "paragraph: em  ≠  code_block",
-		"documents": [
-			794,
-			409
-		]
-	},
-	{
-		"line": "paragraph: link  ≠  table",
-		"documents": [
-			697,
-			522
-		]
-	},
-	{
-		"line": "paragraph: link html  ≠  paragraph: link",
-		"documents": [
-			630,
-			115
-		]
-	},
-	{
-		"line": "(none)  ≠  block_quote",
-		"documents": [
-			69
-		]
-	},
-	{
-		"line": "(none)  ≠  heading 1",
-		"documents": [
-			305
-		]
-	},
-	{
-		"line": "(none)  ≠  heading 2",
-		"documents": [
-			372
-		]
-	},
-	{
-		"line": "(none)  ≠  heading 6: link em(strong) em",
-		"documents": [
-			643
-		]
-	},
-	{
-		"line": "(none)  ≠  paragraph: html",
-		"documents": [
-			756
-		]
-	},
-	{
-		"line": "(none)  ≠  paragraph: img",
-		"documents": [
-			489
-		]
-	},
-	{
-		"line": "(none)  ≠  thematic_break",
-		"documents": [
-			226
-		]
-	},
-	{
-		"line": "block_quote  ≠  item [x]",
-		"documents": [
-			28
-		]
-	},
-	{
-		"line": "block_quote  ≠  list bullet",
-		"documents": [
-			280
-		]
-	},
-	{
-		"line": "code_block  ≠  heading 2",
-		"documents": [
-			457
-		]
-	},
-	{
-		"line": "code_block  ≠  heading 2: html",
-		"documents": [
-			78
-		]
-	},
-	{
-		"line": "code_block  ≠  heading 3",
-		"documents": [
-			507
-		]
-	},
-	{
-		"line": "code_block  ≠  item [ ]",
-		"documents": [
-			254
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: autolink",
-		"documents": [
-			690
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: link",
-		"documents": [
-			348
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: strong",
-		"documents": [
-			514
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: strong code",
-		"documents": [
-			142
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: strong code img em em(em) autolink em(em) autolink em(em(em))",
-		"documents": [
-			684
-		]
-	},
-	{
-		"line": "code_block  ≠  paragraph: strong link code strong",
-		"documents": [
-			432
-		]
-	},
-	{
-		"line": "code_block  ≠  row: link | _",
-		"documents": [
-			310
-		]
-	},
-	{
-		"line": "heading 1  ≠  heading 1",
-		"documents": [
-			252
-		]
-	},
-	{
-		"line": "heading 1  ≠  paragraph",
-		"documents": [
-			316
-		]
-	},
-	{
-		"line": "heading 1: autolink link code code em(strong) em img html  ≠  heading 1",
-		"documents": [
-			357
-		]
-	},
-	{
-		"line": "heading 1: code  ≠  paragraph: code",
-		"documents": [
-			800
-		]
-	},
-	{
-		"line": "heading 1: code em  ≠  paragraph: code em",
-		"documents": [
-			138
-		]
-	},
-	{
-		"line": "heading 1: code link  ≠  paragraph: code link",
-		"documents": [
-			525
-		]
-	},
-	{
-		"line": "heading 1: code strong(strong) link  ≠  heading 1: code strong link",
-		"documents": [
-			574
-		]
-	},
-	{
-		"line": "heading 1: del  ≠  paragraph: del",
-		"documents": [
-			70
-		]
-	},
-	{
-		"line": "heading 1: del html  ≠  paragraph: del html",
-		"documents": [
-			465
-		]
-	},
-	{
-		"line": "heading 1: em em(em(em)) em(em(em)) link em link(strong) code code  ≠  heading 1: em em(em(em)) em(em(em)) link em link(strong)",
-		"documents": [
-			473
-		]
-	},
-	{
-		"line": "heading 1: em link(strong)  ≠  heading 1: autolink em link(strong)",
-		"documents": [
-			368
-		]
-	},
-	{
-		"line": "heading 1: em(autolink) em em link autolink code  ≠  heading 1: em(autolink) em em link autolink",
-		"documents": [
-			568
-		]
-	},
-	{
-		"line": "heading 1: em(del em) link(strong) em  ≠  paragraph: em(del em) link(strong) em",
-		"documents": [
-			12
-		]
-	},
-	{
-		"line": "heading 1: em(em autolink) link  ≠  code_block",
-		"documents": [
-			332
-		]
-	},
-	{
-		"line": "heading 1: em(em(em))  ≠  heading 1: em(em(em)) autolink",
-		"documents": [
-			25
-		]
-	},
-	{
-		"line": "heading 1: em(em(em)) code em(strong) link del  ≠  heading 1: em(em(em))",
-		"documents": [
-			739
-		]
-	},
-	{
-		"line": "heading 1: html  ≠  paragraph: html",
-		"documents": [
-			93
-		]
-	},
-	{
-		"line": "heading 1: html  ≠  paragraph: html link link",
-		"documents": [
-			27
-		]
-	},
-	{
-		"line": "heading 1: link code em(autolink)  ≠  heading 1: link code autolink",
-		"documents": [
-			23
-		]
-	},
-	{
-		"line": "heading 2  ≠  code_block",
-		"documents": [
-			657
-		]
-	},
-	{
-		"line": "heading 2  ≠  heading 2: autolink",
-		"documents": [
-			766
-		]
-	},
-	{
-		"line": "heading 2  ≠  list bullet",
-		"documents": [
-			262
-		]
-	},
-	{
-		"line": "heading 2  ≠  paragraph",
-		"documents": [
-			302
-		]
-	},
-	{
-		"line": "heading 2  ≠  thematic_break",
-		"documents": [
-			389
-		]
-	},
-	{
-		"line": "heading 2: code link em strong del em html img link code code code code code code strong  ≠  heading 2: link",
-		"documents": [
-			647
-		]
-	},
-	{
-		"line": "heading 2: del  ≠  paragraph: del",
-		"documents": [
-			796
-		]
-	},
-	{
-		"line": "heading 2: em link(strong) link code  ≠  heading 2: em link(strong) link code autolink",
-		"documents": [
-			517
-		]
-	},
-	{
-		"line": "heading 2: em(strong) em  ≠  heading 2: em(strong) em autolink",
-		"documents": [
-			524
-		]
-	},
-	{
-		"line": "heading 2: html code strong  ≠  heading 2: html code autolink strong",
-		"documents": [
-			417
-		]
-	},
-	{
-		"line": "heading 2: img link del(del) em  ≠  paragraph: img link del(del) em",
-		"documents": [
-			801
-		]
-	},
-	{
-		"line": "heading 2: link code em(strong) em(em)  ≠  heading 2: link code autolink em(strong) em(em)",
-		"documents": [
-			333
-		]
-	},
-	{
-		"line": "heading 2: link em(em) em(em) del em img  ≠  heading 2: link em(em) em del em img",
-		"documents": [
-			759
-		]
-	},
-	{
-		"line": "heading 3: html  ≠  heading 3: link",
-		"documents": [
-			549
-		]
-	},
-	{
-		"line": "heading 3: strong(strong) em(em) html  ≠  heading 3",
-		"documents": [
-			161
-		]
-	},
-	{
-		"line": "heading 6: code autolink  ≠  heading 6: code",
-		"documents": [
-			631
-		]
-	},
-	{
-		"line": "item  ≠  list ordered",
-		"documents": [
-			53
-		]
-	},
-	{
-		"line": "item  ≠  paragraph: link strong strong code",
-		"documents": [
-			618
-		]
-	},
-	{
-		"line": "item  ≠  thematic_break",
-		"documents": [
-			456
-		]
-	},
-	{
-		"line": "item [ ]  ≠  list bullet",
-		"documents": [
-			559
-		]
-	},
-	{
-		"line": "list bullet  ≠  block_quote",
-		"documents": [
-			624
-		]
-	},
-	{
-		"line": "list bullet  ≠  list bullet",
-		"documents": [
-			303
-		]
-	},
-	{
-		"line": "list bullet  ≠  table",
-		"documents": [
-			440
-		]
-	},
-	{
-		"line": "list ordered  ≠  block_quote",
-		"documents": [
-			278
-		]
-	},
-	{
-		"line": "list ordered  ≠  heading 2",
-		"documents": [
-			406
-		]
-	},
-	{
-		"line": "list ordered  ≠  paragraph: html img",
-		"documents": [
-			453
-		]
-	},
-	{
-		"line": "paragraph  ≠  heading 1",
-		"documents": [
-			592
-		]
-	},
-	{
-		"line": "paragraph  ≠  heading 6",
-		"documents": [
-			665
-		]
-	},
-	{
-		"line": "paragraph  ≠  list bullet",
-		"documents": [
-			555
-		]
-	},
-	{
-		"line": "paragraph  ≠  list ordered",
-		"documents": [
-			298
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: autolink autolink",
-		"documents": [
-			591
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: autolink code",
-		"documents": [
-			581
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: autolink link link em em(em)",
-		"documents": [
-			184
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: code link",
-		"documents": [
-			330
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: del link del autolink html img",
-		"documents": [
-			762
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: em",
-		"documents": [
+			92,
+			181,
+			309,
+			336,
+			631,
+			119,
+			392,
+			393,
+			150,
+			757,
+			204,
+			477,
+			60,
+			140,
+			586,
+			498,
+			644,
+			768,
+			103,
+			281,
+			637,
+			559,
+			481,
+			93,
+			284,
+			174,
+			285,
+			25,
+			185,
+			545,
+			620,
+			746,
+			699,
+			615,
+			447,
+			400,
+			680,
+			789,
+			199,
 			282
 		]
 	},
 	{
-		"line": "paragraph  ≠  paragraph: em(autolink)",
-		"documents": [
-			107
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: link",
-		"documents": [
-			550
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: strong strong code strong",
-		"documents": [
-			773
-		]
-	},
-	{
-		"line": "paragraph  ≠  paragraph: strong strong link link",
-		"documents": [
-			19
-		]
-	},
-	{
-		"line": "paragraph: autolink em(em) em em(em) link link em(strong) em  ≠  heading 2",
-		"documents": [
-			56
-		]
-	},
-	{
-		"line": "paragraph: autolink link code  ≠  paragraph",
-		"documents": [
-			273
-		]
-	},
-	{
-		"line": "paragraph: autolink link(strong) del(del) img  ≠  paragraph: autolink del(del) img",
-		"documents": [
-			680
-		]
-	},
-	{
-		"line": "paragraph: code  ≠  item",
-		"documents": [
-			370
-		]
-	},
-	{
-		"line": "paragraph: code autolink  ≠  paragraph: code",
-		"documents": [
-			277
-		]
-	},
-	{
-		"line": "paragraph: code code  ≠  code_block",
-		"documents": [
-			458
-		]
-	},
-	{
-		"line": "paragraph: code code code code code code html em html  ≠  paragraph: code link em(strong) del",
-		"documents": [
-			195
-		]
-	},
-	{
-		"line": "paragraph: code code html html link strong code code code code strong strong code link link  ≠  paragraph: code code html",
-		"documents": [
-			181
-		]
-	},
-	{
-		"line": "paragraph: code code strong strong link link autolink  ≠  thematic_break",
-		"documents": [
-			742
-		]
-	},
-	{
-		"line": "paragraph: code del autolink em  ≠  paragraph: link code del autolink em",
-		"documents": [
-			191
-		]
-	},
-	{
-		"line": "paragraph: code del link em(em) link html  ≠  paragraph",
-		"documents": [
-			436
-		]
-	},
-	{
-		"line": "paragraph: code em code link code strong del  ≠  paragraph: code em code autolink link code strong del",
-		"documents": [
-			163
-		]
-	},
-	{
-		"line": "paragraph: code em code link link strong code code strong del code img html  ≠  paragraph: code em code link link strong code autolink code strong del code img html",
-		"documents": [
-			446
-		]
-	},
-	{
-		"line": "paragraph: code em link  ≠  paragraph: autolink code em link",
-		"documents": [
-			178
-		]
-	},
-	{
-		"line": "paragraph: code em(autolink) link code code html html link html  ≠  paragraph",
-		"documents": [
-			676
-		]
-	},
-	{
-		"line": "paragraph: code em(autolink) strong  ≠  paragraph: code autolink em(autolink)",
-		"documents": [
-			576
-		]
-	},
-	{
-		"line": "paragraph: code em(em(em)) em html  ≠  heading 1: code em(em(em)) em html",
-		"documents": [
-			344
-		]
-	},
-	{
-		"line": "paragraph: code em(em) del em(strong) em(em) html html img  ≠  row: _ | _",
-		"documents": [
-			628
-		]
-	},
-	{
-		"line": "paragraph: code html code code link code code strong link  ≠  paragraph: code",
-		"documents": [
-			733
-		]
-	},
-	{
-		"line": "paragraph: code link code  ≠  paragraph",
-		"documents": [
-			611
-		]
-	},
-	{
-		"line": "paragraph: code link code code code img code  ≠  thematic_break",
-		"documents": [
-			629
-		]
-	},
-	{
-		"line": "paragraph: code link code strong link del(del) strong del(del) autolink code  ≠  paragraph: code link code strong link del(del) strong del(del) autolink",
-		"documents": [
-			758
-		]
-	},
-	{
-		"line": "paragraph: code link html  ≠  paragraph: code link",
-		"documents": [
-			104
-		]
-	},
-	{
-		"line": "paragraph: code link link  ≠  list bullet",
-		"documents": [
-			726
-		]
-	},
-	{
-		"line": "paragraph: code link(strong) em(strong) em  ≠  paragraph: autolink code autolink link(strong) em(strong) em",
-		"documents": [
-			416
-		]
-	},
-	{
-		"line": "paragraph: code strong em autolink  ≠  paragraph",
-		"documents": [
-			765
-		]
-	},
-	{
-		"line": "paragraph: code strong em(autolink) del em(strong) em del em(autolink) strong strong link strong strong del em(em(em))  ≠  paragraph",
-		"documents": [
-			616
-		]
-	},
-	{
-		"line": "paragraph: del code  ≠  paragraph",
-		"documents": [
-			401
-		]
-	},
-	{
-		"line": "paragraph: del code link(strong) strong strong(strong) code link link em(strong)  ≠  paragraph: del code link(strong) strong strong code link link em(strong)",
-		"documents": [
-			421
-		]
-	},
-	{
-		"line": "paragraph: del del(del)  ≠  paragraph: del del(del) autolink",
-		"documents": [
-			604
-		]
-	},
-	{
-		"line": "paragraph: del em em  ≠  paragraph: autolink del em(autolink) em",
-		"documents": [
-			563
-		]
-	},
-	{
-		"line": "paragraph: del em(em) img  ≠  paragraph",
-		"documents": [
-			313
-		]
-	},
-	{
-		"line": "paragraph: del html  ≠  paragraph: del",
-		"documents": [
-			633
-		]
-	},
-	{
-		"line": "paragraph: del html code html strong  ≠  heading 2: del",
-		"documents": [
-			128
-		]
-	},
-	{
-		"line": "paragraph: del html del  ≠  paragraph: del",
-		"documents": [
-			753
-		]
-	},
-	{
-		"line": "paragraph: del strong link link code  ≠  list bullet",
-		"documents": [
-			764
-		]
-	},
-	{
-		"line": "paragraph: del strong link(strong) del link link  ≠  paragraph: del link(strong) del link link",
-		"documents": [
-			529
-		]
-	},
-	{
-		"line": "paragraph: del(del) em(autolink) del em em(em)  ≠  paragraph: del(del) em(autolink) del em(em)",
-		"documents": [
-			496
-		]
-	},
-	{
-		"line": "paragraph: del(em(autolink) code link)  ≠  paragraph: em(autolink) code",
-		"documents": [
-			209
-		]
-	},
-	{
-		"line": "paragraph: em  ≠  paragraph: em",
-		"documents": [
-			730
-		]
-	},
-	{
-		"line": "paragraph: em em(strong) em del em(autolink) strong(strong)  ≠  paragraph: em em(strong) em autolink del em(autolink) strong",
-		"documents": [
-			464
-		]
-	},
-	{
-		"line": "paragraph: em(autolink code em(strong)) link em(autolink) link  ≠  paragraph",
-		"documents": [
-			686
-		]
-	},
-	{
-		"line": "paragraph: em(autolink strong) em(strong) code link strong link link strong em(autolink) em strong html link img code code  ≠  paragraph",
-		"documents": [
-			386
-		]
-	},
-	{
-		"line": "paragraph: em(autolink)  ≠  paragraph",
-		"documents": [
-			780
-		]
-	},
-	{
-		"line": "paragraph: em(autolink) code code link img em em(strong) code em(em(em)) strong(strong) em strong(strong) link link  ≠  heading 1: em(autolink) code code",
-		"documents": [
-			281
-		]
-	},
-	{
-		"line": "paragraph: em(autolink) em(autolink) em(em(em)) code del img  ≠  thematic_break",
-		"documents": [
-			767
-		]
-	},
-	{
-		"line": "paragraph: em(autolink) em(em) link del em  ≠  paragraph: autolink em link autolink del",
-		"documents": [
-			345
-		]
-	},
-	{
-		"line": "paragraph: em(autolink) link strong code del strong  ≠  paragraph: autolink del strong",
-		"documents": [
-			274
-		]
-	},
-	{
-		"line": "paragraph: em(autolink) strong(strong) em(em(em)) autolink autolink  ≠  paragraph",
-		"documents": [
-			283
-		]
-	},
-	{
-		"line": "paragraph: em(em(em) em(em(autolink) em(strong))) em(em)  ≠  code_block",
-		"documents": [
-			785
-		]
-	},
-	{
-		"line": "paragraph: em(em(em) em(em(em)) em(strong) em del code) strong strong(strong) strong em(del) html code html html  ≠  paragraph: em(em)",
-		"documents": [
-			590
-		]
-	},
-	{
-		"line": "paragraph: em(em(em) em(em(strong))) em del em(autolink) del em img del  ≠  paragraph: em(em) em(em(strong)) em autolink del em(autolink) del em img del",
-		"documents": [
-			371
-		]
-	},
-	{
-		"line": "paragraph: em(em)  ≠  paragraph",
-		"documents": [
-			190
-		]
-	},
-	{
-		"line": "paragraph: em(em) code link code em(em(em) del html strong strong del img em(em(em))) autolink html img em(autolink) em(em) strong(strong) link link(strong) link code strong  ≠  paragraph",
-		"documents": [
-			754
-		]
-	},
-	{
-		"line": "paragraph: em(strong) del  ≠  paragraph: autolink",
-		"documents": [
-			258
-		]
-	},
-	{
-		"line": "paragraph: em(strong) del(del) em(em(strong em)) link  ≠  heading 2: em(strong) autolink del(del) em(strong em) link",
-		"documents": [
-			207
-		]
-	},
-	{
-		"line": "paragraph: em(strong) em(em(em)) autolink link link code strong(strong) em(autolink em)  ≠  paragraph: em(strong) em(em(em)) autolink link code strong em(autolink em)",
-		"documents": [
-			82
-		]
-	},
-	{
-		"line": "paragraph: em(strong) img  ≠  paragraph: em(strong) autolink img",
-		"documents": [
-			479
-		]
-	},
-	{
-		"line": "paragraph: em(strong) link strong del em(em(em)) strong del  ≠  paragraph: em(strong) link strong del em(em) strong del",
-		"documents": [
-			153
-		]
-	},
-	{
-		"line": "paragraph: em(strong) link(strong) code link del(del) em  ≠  paragraph: em(strong) link(strong) code link em(del(del))",
-		"documents": [
-			111
-		]
-	},
-	{
-		"line": "paragraph: html  ≠  (none)",
-		"documents": [
-			245
-		]
-	},
-	{
-		"line": "paragraph: html  ≠  code_block",
-		"documents": [
-			8
-		]
-	},
-	{
-		"line": "paragraph: html  ≠  list bullet",
-		"documents": [
-			52
-		]
-	},
-	{
-		"line": "paragraph: html  ≠  paragraph: html",
-		"documents": [
-			295
-		]
-	},
-	{
-		"line": "paragraph: html code strong  ≠  heading 2: html",
-		"documents": [
+		"cause": "unclassified",
+		"documents": [
+			334,
+			59,
+			398,
+			165,
+			627,
+			379,
+			769,
+			558,
+			427,
+			155,
+			777,
+			542,
+			684,
+			86,
+			474,
+			625,
+			278,
+			162,
+			469,
+			762,
+			760,
+			553,
+			661,
+			23,
+			287,
+			734,
+			686,
+			451,
+			572,
+			348,
+			444,
+			347,
+			695,
+			633,
+			641,
+			74,
+			135,
+			730,
+			307,
+			465,
+			628,
+			520,
+			108,
+			446,
+			618,
+			47,
+			317,
+			594,
+			239,
+			485,
+			203,
+			410,
+			286,
+			518,
+			682,
+			517,
+			797,
+			326,
+			329,
+			405,
+			457,
+			177,
+			750,
+			129,
+			630
+		]
+	},
+	{
+		"cause": "indented code as a quote lazy line",
+		"documents": [
+			352,
+			782,
+			113,
+			514,
+			98,
+			402,
+			254,
+			291,
+			221,
+			131,
+			706,
+			600,
+			436,
+			351,
+			652,
+			377,
+			246,
+			164,
+			575,
+			100,
+			807,
+			788,
+			205,
+			271,
+			105,
+			255,
+			527,
+			258,
+			148,
+			133,
+			143,
+			433,
+			564,
+			461,
+			694,
+			671,
+			639,
+			780,
+			49,
+			184,
+			511,
+			80,
+			445,
+			491
+		]
+	},
+	{
+		"cause": "bare link after an open bracket",
+		"documents": [
+			779,
+			567,
+			776,
+			180,
+			399,
+			319,
+			29,
+			372,
+			595,
+			188,
+			167,
+			468,
+			182,
+			383,
+			349,
+			472,
+			375,
+			420,
+			556,
+			770,
+			528,
+			337,
+			685,
+			277,
+			361,
+			552,
+			521,
+			704,
+			721,
+			688,
+			483,
+			635,
+			683,
+			450,
+			729,
+			580,
+			766,
+			608,
+			758,
+			421,
+			585,
+			40
+		]
+	},
+	{
+		"cause": "task marker",
+		"documents": [
+			122,
+			380,
+			223,
+			554,
+			484,
+			589,
+			479,
+			458,
+			26,
+			195,
+			646,
+			690,
+			156,
+			435,
+			55,
+			297,
+			111,
+			460,
+			30,
+			390,
+			416,
+			499,
+			359,
+			17,
+			52,
+			194,
+			419
+		]
+	},
+	{
+		"cause": "content column under a wide gap",
+		"documents": [
+			422,
+			516,
+			716,
+			413,
+			622,
+			264,
+			332,
+			230,
+			562,
+			288,
+			698,
+			786,
+			209,
+			216,
+			365,
+			640,
+			611,
+			373,
+			497,
+			32,
+			141,
+			109,
+			587,
+			741,
+			647,
+			45
+		]
+	},
+	{
+		"cause": "block tag inline (outline reader limit)",
+		"documents": [
+			634,
+			11,
+			440,
+			79,
+			492,
+			603,
+			247,
+			737,
+			66,
+			463,
+			56,
+			464,
+			645,
+			740,
+			10,
+			370,
+			467,
+			342,
+			243,
+			418,
+			385,
+			657,
+			651
+		]
+	},
+	{
+		"cause": "comment-like HTML in a container (outline reader limit)",
+		"documents": [
+			313,
+			206,
+			302,
+			96,
+			144,
+			731,
+			310,
+			159,
+			794,
+			234,
+			95,
+			570,
+			804,
+			320,
+			262,
+			306,
+			722,
+			299
+		]
+	},
+	{
+		"cause": "emphasis pairing",
+		"documents": [
+			578,
+			763,
+			126,
+			115,
+			179,
+			425,
+			676,
+			500,
+			350,
+			403,
+			533,
+			157,
+			42,
+			172,
+			27,
+			81,
+			201
+		]
+	},
+	{
+		"cause": "open fence continuing an item",
+		"documents": [
+			240,
+			745,
+			58,
+			543,
+			290,
+			374,
+			537,
+			466,
+			675,
+			551,
+			707,
+			665,
+			449,
+			607,
+			208,
+			64
+		]
+	},
+	{
+		"cause": "setext underline as a lazy line",
+		"documents": [
+			16,
+			529,
+			132,
+			211,
+			266,
+			142,
+			720,
+			97,
+			31,
+			222,
+			805,
+			800,
+			654
+		]
+	},
+	{
+		"cause": "bullet character change",
+		"documents": [
+			191,
+			748,
+			130,
+			563,
+			24,
+			244,
+			534,
+			57,
+			65,
+			187,
+			423,
+			642
+		]
+	},
+	{
+		"cause": "lone carriage return and a tab",
+		"documents": [
+			314,
+			147,
+			636,
+			34,
+			89,
+			137
+		]
+	},
+	{
+		"cause": "tab after a list marker",
+		"documents": [
+			623,
+			256,
+			667,
+			653,
+			428,
 			146
 		]
 	},
 	{
-		"line": "paragraph: html del html  ≠  code_block",
+		"cause": "lone pipe line",
 		"documents": [
-			250
+			581,
+			432,
+			526,
+			632
 		]
 	},
 	{
-		"line": "paragraph: html em  ≠  (none)",
+		"cause": "tab after a quote marker",
 		"documents": [
-			434
-		]
-	},
-	{
-		"line": "paragraph: html em  ≠  list ordered",
-		"documents": [
-			243
-		]
-	},
-	{
-		"line": "paragraph: html em(autolink) link strong(strong) strong strong  ≠  table",
-		"documents": [
-			691
-		]
-	},
-	{
-		"line": "paragraph: html em(autolink) strong code link strong  ≠  paragraph: html em(autolink) strong code link strong link link strong",
-		"documents": [
-			239
-		]
-	},
-	{
-		"line": "paragraph: html em(em(em)) em(strong) em(strong) em html html  ≠  item",
-		"documents": [
-			6
-		]
-	},
-	{
-		"line": "paragraph: html em(strong) em(autolink) code  ≠  paragraph: html em(strong) autolink",
-		"documents": [
-			454
-		]
-	},
-	{
-		"line": "paragraph: html html  ≠  paragraph: link html img",
-		"documents": [
-			123
-		]
-	},
-	{
-		"line": "paragraph: html html em(autolink) autolink  ≠  thematic_break",
-		"documents": [
-			695
-		]
-	},
-	{
-		"line": "paragraph: html html html  ≠  paragraph: html autolink",
-		"documents": [
-			548
-		]
-	},
-	{
-		"line": "paragraph: html html strong code code link html  ≠  code_block",
-		"documents": [
-			443
-		]
-	},
-	{
-		"line": "paragraph: html img  ≠  thematic_break",
-		"documents": [
-			54
-		]
-	},
-	{
-		"line": "paragraph: html img del strong em(autolink) code link(strong)  ≠  paragraph: html img del strong autolink",
-		"documents": [
-			173
-		]
-	},
-	{
-		"line": "paragraph: html img link del  ≠  block_quote",
-		"documents": [
-			736
-		]
-	},
-	{
-		"line": "paragraph: html link code em(em(em)) strong(strong) del strong(strong) em code autolink del em(strong) em(em) strong em code html  ≠  paragraph: html link code em(em(em)) strong del strong",
-		"documents": [
-			442
-		]
-	},
-	{
-		"line": "paragraph: html link html  ≠  paragraph",
-		"documents": [
-			62
-		]
-	},
-	{
-		"line": "paragraph: img del link(strong) del strong strong strong link link link code strong code  ≠  heading 1: img",
-		"documents": [
-			218
-		]
-	},
-	{
-		"line": "paragraph: img em autolink link link code del  ≠  paragraph: img em autolink link(strong) del",
-		"documents": [
-			718
-		]
-	},
-	{
-		"line": "paragraph: img em em code  ≠  paragraph: img em autolink em code",
-		"documents": [
-			725
-		]
-	},
-	{
-		"line": "paragraph: img em(autolink) em(autolink) link  ≠  paragraph: img em(autolink) em(autolink) link img",
-		"documents": [
-			230
-		]
-	},
-	{
-		"line": "paragraph: img html em em(em(em)) link em strong(strong) code link(strong)  ≠  paragraph: img html em em(em(em)) link em strong code link(strong)",
-		"documents": [
-			168
-		]
-	},
-	{
-		"line": "paragraph: img html html strong html  ≠  paragraph: img",
-		"documents": [
-			644
-		]
-	},
-	{
-		"line": "paragraph: img html strong autolink code em(strong) em strong code  ≠  heading 1: img",
-		"documents": [
-			599
-		]
-	},
-	{
-		"line": "paragraph: link  ≠  paragraph: autolink link",
-		"documents": [
-			681
-		]
-	},
-	{
-		"line": "paragraph: link  ≠  paragraph: link code code link",
-		"documents": [
-			155
-		]
-	},
-	{
-		"line": "paragraph: link  ≠  paragraph: link link strong strong",
-		"documents": [
-			26
-		]
-	},
-	{
-		"line": "paragraph: link code code link strong html  ≠  paragraph",
-		"documents": [
-			136
-		]
-	},
-	{
-		"line": "paragraph: link code strong strong em(autolink) link em(em(em)) link link strong link code  ≠  paragraph: link code strong strong",
-		"documents": [
-			30
-		]
-	},
-	{
-		"line": "paragraph: link del  ≠  paragraph: link",
-		"documents": [
-			541
-		]
-	},
-	{
-		"line": "paragraph: link del(del)  ≠  paragraph: link autolink del(del)",
-		"documents": [
-			395
-		]
-	},
-	{
-		"line": "paragraph: link em(autolink) code code link del strong code del em html html em(autolink) link code  ≠  paragraph: link autolink code link del strong code del em",
-		"documents": [
-			36
-		]
-	},
-	{
-		"line": "paragraph: link em(em(em)) autolink  ≠  paragraph: link autolink em(em(em)) autolink",
-		"documents": [
-			55
-		]
-	},
-	{
-		"line": "paragraph: link em(strong) em  ≠  paragraph: autolink link em(strong) em",
-		"documents": [
+			755,
+			196,
+			82,
 			700
 		]
 	},
 	{
-		"line": "paragraph: link html del link link code link  ≠  paragraph: link html del",
+		"cause": "line after a definition read as its own block",
 		"documents": [
-			501
+			663,
+			231
 		]
 	},
 	{
-		"line": "paragraph: link img  ≠  paragraph: link img strong link strong",
+		"cause": "lazy line under a quote that holds no paragraph",
 		"documents": [
-			43
-		]
-	},
-	{
-		"line": "paragraph: link link del html  ≠  heading 2: link",
-		"documents": [
-			353
-		]
-	},
-	{
-		"line": "paragraph: link link link  ≠  paragraph",
-		"documents": [
-			177
-		]
-	},
-	{
-		"line": "paragraph: link link link link code link(strong) strong link autolink link html link del html em  ≠  table",
-		"documents": [
-			717
-		]
-	},
-	{
-		"line": "paragraph: link link strong code  ≠  paragraph: link link strong code",
-		"documents": [
-			325
-		]
-	},
-	{
-		"line": "paragraph: link link strong strong em(em(em))  ≠  paragraph: autolink",
-		"documents": [
-			315
-		]
-	},
-	{
-		"line": "paragraph: link link strong(strong) em(autolink)  ≠  paragraph: link link strong em(autolink)",
-		"documents": [
-			175
-		]
-	},
-	{
-		"line": "paragraph: link link strong(strong) img em(strong) code link strong code code code link del em(strong) link  ≠  paragraph: link link strong",
-		"documents": [
-			678
-		]
-	},
-	{
-		"line": "paragraph: link strong del(del)  ≠  paragraph: link del(del)",
-		"documents": [
-			672
-		]
-	},
-	{
-		"line": "paragraph: link strong html  ≠  paragraph: link strong",
-		"documents": [
-			366
-		]
-	},
-	{
-		"line": "paragraph: link strong link code em(autolink) strong del  ≠  paragraph: link strong link code autolink strong del autolink",
-		"documents": [
-			468
-		]
-	},
-	{
-		"line": "paragraph: link strong link strong code code strong strong html html link link link  ≠  paragraph: link strong link",
-		"documents": [
-			459
-		]
-	},
-	{
-		"line": "paragraph: link strong link(strong) del(del) code del code strong(strong)  ≠  paragraph: link strong link(strong) del(del) code autolink del code strong",
-		"documents": [
-			552
-		]
-	},
-	{
-		"line": "paragraph: link strong strong del(del) strong em html code  ≠  heading 2: link strong",
-		"documents": [
-			716
-		]
-	},
-	{
-		"line": "paragraph: link strong(strong) em(strong) del(del) em(strong) em code del em  ≠  paragraph: link strong em(strong) del(del) em(strong) em code del",
-		"documents": [
-			38
-		]
-	},
-	{
-		"line": "paragraph: link(strong)  ≠  paragraph: link(strong) autolink",
-		"documents": [
-			772
-		]
-	},
-	{
-		"line": "paragraph: link(strong) code code em em(autolink) link em(em) em(strong)  ≠  paragraph: link(strong) code code em em(autolink) autolink link em(em) em(strong)",
-		"documents": [
-			379
-		]
-	},
-	{
-		"line": "paragraph: link(strong) em(autolink) code code  ≠  paragraph: link(strong) em(autolink) code",
-		"documents": [
-			200
-		]
-	},
-	{
-		"line": "paragraph: link(strong) em(strong) strong(strong) link  ≠  paragraph: link(strong) em(strong) strong link",
-		"documents": [
-			77
-		]
-	},
-	{
-		"line": "paragraph: strong  ≠  heading 2: strong",
-		"documents": [
-			294
-		]
-	},
-	{
-		"line": "paragraph: strong  ≠  item",
-		"documents": [
-			89
-		]
-	},
-	{
-		"line": "paragraph: strong  ≠  paragraph",
-		"documents": [
-			566
-		]
-	},
-	{
-		"line": "paragraph: strong  ≠  paragraph: strong",
-		"documents": [
-			219
-		]
-	},
-	{
-		"line": "paragraph: strong autolink  ≠  paragraph: autolink code em(autolink)",
-		"documents": [
-			533
-		]
-	},
-	{
-		"line": "paragraph: strong code  ≠  list bullet",
-		"documents": [
-			614
-		]
-	},
-	{
-		"line": "paragraph: strong code  ≠  paragraph",
-		"documents": [
-			21
-		]
-	},
-	{
-		"line": "paragraph: strong code  ≠  table",
-		"documents": [
-			169
-		]
-	},
-	{
-		"line": "paragraph: strong code link  ≠  paragraph",
-		"documents": [
-			88
-		]
-	},
-	{
-		"line": "paragraph: strong code link strong autolink del(del)  ≠  table",
-		"documents": [
-			627
-		]
-	},
-	{
-		"line": "paragraph: strong code strong strong strong strong link link strong em  ≠  paragraph: strong code strong strong strong strong link",
-		"documents": [
-			640
-		]
-	},
-	{
-		"line": "paragraph: strong em strong(strong) em(autolink)  ≠  paragraph: strong em strong autolink",
-		"documents": [
-			399
-		]
-	},
-	{
-		"line": "paragraph: strong em(autolink) strong(strong) code em(code)  ≠  paragraph",
-		"documents": [
-			286
-		]
-	},
-	{
-		"line": "paragraph: strong link  ≠  code_block",
-		"documents": [
-			803
-		]
-	},
-	{
-		"line": "paragraph: strong link  ≠  table",
-		"documents": [
-			352
-		]
-	},
-	{
-		"line": "paragraph: strong link code strong code  ≠  paragraph",
-		"documents": [
-			481
-		]
-	},
-	{
-		"line": "paragraph: strong link img strong(strong) link em em(strong) em(autolink) img  ≠  code_block",
-		"documents": [
-			125
-		]
-	},
-	{
-		"line": "paragraph: strong link strong(strong) code code link  ≠  paragraph: strong link strong code code autolink link",
-		"documents": [
-			22
-		]
-	},
-	{
-		"line": "paragraph: strong strong em(em(em)) em(autolink) code del  ≠  thematic_break",
-		"documents": [
-			721
-		]
-	},
-	{
-		"line": "paragraph: strong strong link  ≠  table",
-		"documents": [
-			787
-		]
-	},
-	{
-		"line": "paragraph: strong strong strong  ≠  paragraph",
-		"documents": [
-			355
-		]
-	},
-	{
-		"line": "paragraph: strong strong strong  ≠  paragraph: strong strong strong code code code",
-		"documents": [
-			199
-		]
-	},
-	{
-		"line": "paragraph: strong strong strong link code  ≠  paragraph: strong",
-		"documents": [
-			143
-		]
-	},
-	{
-		"line": "paragraph: strong strong(strong) em(em(em)) em code  ≠  paragraph: strong strong em(em(em)) em code",
-		"documents": [
-			122
-		]
-	},
-	{
-		"line": "paragraph: strong(strong) autolink del(del)  ≠  paragraph: strong autolink del",
-		"documents": [
-			197
-		]
-	},
-	{
-		"line": "paragraph: strong(strong) em(em(em)) del em(autolink) autolink autolink code  ≠  paragraph: strong em(em(em) del em(autolink)) autolink",
-		"documents": [
-			679
-		]
-	},
-	{
-		"line": "paragraph: strong(strong) em(em(em)) html  ≠  paragraph: strong em(em(em)) html",
-		"documents": [
-			346
-		]
-	},
-	{
-		"line": "paragraph: strong(strong) strong strong  ≠  block_quote",
-		"documents": [
-			133
-		]
-	},
-	{
-		"line": "row: _ | _  ≠  paragraph",
-		"documents": [
-			151
-		]
-	},
-	{
-		"line": "row: _ | _  ≠  paragraph: code",
-		"documents": [
-			577
-		]
-	},
-	{
-		"line": "row: _ | _ | _  ≠  paragraph: code code img",
-		"documents": [
-			428
-		]
-	},
-	{
-		"line": "thematic_break  ≠  code_block",
-		"documents": [
-			560
-		]
-	},
-	{
-		"line": "thematic_break  ≠  item",
-		"documents": [
-			494
-		]
-	},
-	{
-		"line": "thematic_break  ≠  paragraph: html",
-		"documents": [
-			91
+			476
 		]
 	}
 ]

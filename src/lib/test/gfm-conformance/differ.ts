@@ -4,8 +4,8 @@
  * harness bug that must surface, never be counted as a divergence or a skip.
  */
 import { parseInline } from '../../core/inline';
-import { gfmEditorOutline, gfmHtmlOutline } from './block-outline';
-import { explainOutlines } from './excuses';
+import { gfmEditorOutline, gfmHtmlOutline, type OutlineLine } from './block-outline';
+import { explainOutlines, type Outlines } from './excuses';
 import { referenceInlineReading, type ReferenceSkip } from './reference';
 import { normalizeAragonite, normalizeReference, normalEqual, type NormalNode } from './normalize';
 
@@ -63,19 +63,41 @@ export interface OutlineDivergence {
 	at: number;
 }
 
+export interface OutlineReading {
+	declared: string[];
+	divergence: OutlineDivergence | null;
+	/** The renderer's outline as read, before any declaration rewrote it. */
+	theirs: OutlineLine[];
+	/** Both outlines once every declared difference met was rewritten, the editor's nodes kept. */
+	explained: Outlines;
+}
+
 /** The editor's reading of `input` against the HTML a GFM renderer gave for it: the declared
  *  differences it met, and the divergence none of them explains, if any. */
 export function diffGfmOutline(
 	input: string,
 	html: string,
 	read: (line: string) => string = (line) => line
-): { declared: string[]; divergence: OutlineDivergence | null } {
+): OutlineReading {
+	return diffOutlines(
+		input,
+		gfmHtmlOutline(html).map((entry) => ({ line: read(entry.line) })),
+		read
+	);
+}
+
+/** As {@link diffGfmOutline}, against an outline already read. */
+export function diffOutlines(
+	input: string,
+	theirs: OutlineLine[],
+	read: (line: string) => string = (line) => line
+): OutlineReading {
 	const ours = gfmEditorOutline(input).map((entry) => ({ ...entry, line: read(entry.line) }));
-	const theirs = gfmHtmlOutline(html).map((entry) => ({ ...entry, line: read(entry.line) }));
-	const { declared, outlines, at } = explainOutlines({ ours, theirs });
-	if (at === -1) return { declared, divergence: null };
+	const { declared, outlines, at } = explainOutlines({ ours, theirs, input });
+	const reading = { declared, theirs, explained: outlines };
+	if (at === -1) return { ...reading, divergence: null };
 	return {
-		declared,
+		...reading,
 		divergence: {
 			input,
 			ours: outlines.ours.map(({ line }) => line),
