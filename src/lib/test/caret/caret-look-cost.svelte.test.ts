@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // What a plain letter typed mid-word costs the drawn caret's look, in live and source mode: one
 // answer per key however often it paints, no trial insertion, parse or screen read, and the same
-// inline nodes visited in a block of one construct as in one of two hundred.
+// inline nodes visited in a block of one construct as in one of two hundred. A key also repaints no
+// more beside a picture, whose element each key rebuilds and the browser loads again.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
 	destroyMountedEditors,
@@ -56,6 +57,8 @@ async function oneKey(source: string, word: string, mode: PresentationMode): Pro
 	resetPerfInstruments();
 
 	await insertBy('hardware key', el, 'x');
+	for (const img of el.querySelectorAll('img')) img.dispatchEvent(new Event('load'));
+	await editor.settle();
 	runCaretFrames();
 	await editor.settle();
 
@@ -95,6 +98,11 @@ describe.each<PresentationMode>(['live', 'source'])(
 			for (const { name, source, word } of BLOCKS) {
 				expect((await oneKey(source, word, mode)).caretPaints, name).toBe(2);
 			}
+		});
+
+		it('paints twice beside a picture that loads again on the key', async () => {
+			const cost = await oneKey('See ![img](x.png) the heron\n', 'heron', mode);
+			expect(cost.caretPaints).toBe(2);
 		});
 	}
 );

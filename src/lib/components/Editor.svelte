@@ -1649,6 +1649,8 @@
 	});
 	rootEffect((root) => focusAttribution.install(root));
 	rootEffect((root) => textMoves.install(root));
+	// At the frame, since every key beside a picture reloads the picture and reports here.
+	rootEffect((root) => textMoves.watch(root, drawnCaret.repaintAtFrame));
 
 	/* -------------------------- Top-level windowing --------------------------- */
 

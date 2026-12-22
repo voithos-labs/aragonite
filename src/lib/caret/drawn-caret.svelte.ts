@@ -75,6 +75,8 @@ export interface EditorDrawnCaret extends DrawnCaret {
 	/** Shows the bar for each even span of `spans` and hides it for each odd one, in ms, then
 	 *  goes back to its usual look; nothing under reduced motion. */
 	pulse(spans: readonly number[]): void;
+	/** Repaints at the next frame, sharing the paint a key already gets there. */
+	repaintAtFrame(): void;
 }
 
 export interface DrawnCaretDeps {
@@ -373,7 +375,7 @@ export function createDrawnCaret(deps: DrawnCaretDeps): EditorDrawnCaret {
 		drawnFor = el;
 	}
 
-	// A reflow under a caret that did not move (a font load, a width change) repaints it.
+	// A resize under a caret that did not move (a taller font, a width change) repaints it.
 	function watchSurface(el: HTMLElement): void {
 		if (watched?.el === el) return;
 		watched?.stop();
@@ -500,6 +502,7 @@ export function createDrawnCaret(deps: DrawnCaretDeps): EditorDrawnCaret {
 		},
 		armWidgetEdge: widgetEdge.arm,
 		widgetEdgeFor: widgetEdge.heldFor,
+		repaintAtFrame: armFrame,
 		pulse(spans) {
 			const total = spans.reduce((sum, span) => sum + span, 0);
 			if (!bar || bar.hidden || total <= 0 || typeof bar.animate !== 'function') return;

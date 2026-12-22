@@ -92,7 +92,8 @@ function bareDrawnCaret(): EditorDrawnCaret {
 		register: () => () => {},
 		armWidgetEdge: widgetEdge.arm,
 		widgetEdgeFor: widgetEdge.heldFor,
-		pulse: () => {}
+		pulse: () => {},
+		repaintAtFrame: () => {}
 	};
 }
 

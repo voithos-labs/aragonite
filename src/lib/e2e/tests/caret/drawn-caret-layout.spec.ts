@@ -1,9 +1,11 @@
+import { createRequire } from 'node:module';
 import { test, expect } from '../../fixtures';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import {
 	caretsShowing,
 	drawnBar,
+	nativeCaretBox,
 	oneCaretOnTheBrowsersLine,
 	setCaretProp
 } from '../../carets-showing';
@@ -13,8 +15,8 @@ import { edgeKey } from '../../platform-keys';
 import { clickInPlace } from '../../click-in-place';
 
 // The drawn caret against the layout around its editable (requirements/caret/drawn-caret-layout.md):
-// a scroller that clips the caret, a size watch it shares with the block it sits in, and a code
-// chip's edge, where the bar draws against the chip's own box.
+// a scroller that clips the caret, a size watch it shares with the block it sits in, text a late
+// font or picture moves, and a code chip's edge, where the bar draws against the chip's own box.
 
 /** Two frames, so a paint armed by the last event has run. */
 function nextFrames(page: Page): Promise<unknown> {
@@ -216,6 +218,79 @@ test.describe('the drawn caret and a table row’s size watch', () => {
 				)
 			)
 			.toBeGreaterThan(0);
+	});
+});
+
+test.describe('the drawn caret over text that moves late', () => {
+	const FACE = createRequire(import.meta.url).resolve(
+		'@fontsource/inter/files/inter-latin-400-normal.woff2'
+	);
+
+	/** Holds the answer to every request for `url` until the returned call. */
+	async function hold(
+		page: Page,
+		url: string,
+		answer: Parameters<Route['fulfill']>[0]
+	): Promise<() => void> {
+		let land = () => {};
+		const held = new Promise<void>((done) => (land = done));
+		await page.route(url, async (route) => {
+			await held;
+			await route.fulfill(answer);
+		});
+		return land;
+	}
+
+	/** A plain rectangle of a picture. */
+	function picture(width: number, height: number) {
+		const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`;
+		return { body, contentType: 'image/svg+xml' };
+	}
+
+	/** Types at the first block's end, then lands what is held: the text moves, the block keeps its
+	 *  height, and the bar goes with the text. */
+	async function barFollows(editor: EditorPage, land: () => void): Promise<void> {
+		const { page } = editor;
+		const caretX = async () => (await nativeCaretBox(page))!.left;
+		const gap = async () => Math.abs((await drawnBar(page))!.box.left - (await caretX()));
+		const height = () =>
+			page.evaluate(
+				() =>
+					document.querySelector('.editor [data-block-path="[0]"]')!.getBoundingClientRect().height
+			);
+		await editor.focusBlockEnd(0);
+		await page.keyboard.type(' Then');
+		await expect.poll(gap).toBeLessThanOrEqual(1);
+		// The typing's own paints are done, so only what lands can ask for the next one.
+		await nextFrames(page);
+		const before = { x: await caretX(), height: await height() };
+
+		land();
+
+		await expect.poll(caretX, 'the text moves').not.toBe(before.x);
+		expect(await height(), 'the block keeps its height').toBe(before.height);
+		await expect.poll(gap).toBeLessThanOrEqual(1);
+	}
+
+	test('a web font that lands after the typing takes the bar along', async ({ page }) => {
+		const land = await hold(page, '**/late-face.woff2', { path: FACE, contentType: 'font/woff2' });
+		const editor = new EditorPage(page);
+		await editor.goto();
+		await editor.loadContent('The heron waited by the reeds.\n');
+		await page.addStyleTag({
+			content: `@font-face { font-family: Late; font-display: swap; src: url(/late-face.woff2); }
+				.test-harness { --font-editor: Late, monospace !important; }`
+		});
+		await barFollows(editor, land);
+	});
+
+	test('a shorter second picture that lands last takes the bar along', async ({ page }) => {
+		await page.route('**/tall.svg', (route) => route.fulfill(picture(60, 60)));
+		const land = await hold(page, '**/late.svg', picture(80, 40));
+		const editor = new EditorPage(page);
+		await editor.goto();
+		await editor.loadContent('See ![](/tall.svg) and ![](/late.svg) the heron.\n');
+		await barFollows(editor, land);
 	});
 });
 
