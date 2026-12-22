@@ -349,7 +349,7 @@ The `block` it gets is a `PlaceholderBlock`:
 
 ## The instance surface
 
-You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. Here's what you can read:
+You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. It counts the way a JavaScript string does (UTF-16 units), so an emoji is usually 2, and a server in another language has to convert. Here's what you can read:
 
 | Member | What it answers |
 | --- | --- |
@@ -624,6 +624,7 @@ a.on('edit', ({ changes, origin }) => {
 - A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
 - Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
 - Called from an `edit` listener, or while an undo lands, the change waits for that write's caret and lands right after.
+- Undo and redo take back only what the person wrote in this editor. A peer's text stays, even text written in the middle of theirs, so you don't need an undo of your own beside a peer.
 
 So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
 

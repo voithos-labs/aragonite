@@ -163,6 +163,7 @@ These checks run in three kinds of place:
 | G1.329 | A table left under a paragraph lands as a heading or a fence does there | harness |
 | G1.337 | A container's height table keeps a child past a write only where its bytes stand | A·N |
 | G1.351 | No local `edit` is heard while a peer's change waits | A·N |
+| G1.358 | An undo or redo of an entry with a trail leaves the text before it with the trail's step undone | A·N |
 | G1.377 | A block the tree no longer holds at its path writes nothing to its old place | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
@@ -459,6 +460,8 @@ These checks run in three kinds of place:
 **G1.337 · A container's table keeps only unchanged children** (`kept-children-current`). A list, quote or table finds the children a write changed from its bytes and child spans, reads again any an edit or a measure reached since its last build, and keeps the rest with their heights. A span left stale would keep a child whose bytes moved, with its old text's height. Dev compares each kept child's bytes with the tree's after each rebuild. `checkKeptChildren` · `windowing/list-windowing.svelte.ts` · `list-windowing-container-reads.svelte.test.ts`.
 
 **G1.351 · No local `edit` while a peer's change waits** (`edit-while-peer-waits`). A host hands `applyChanges` each change in the bytes every `edit` it heard leaves, so a local write announced before a waiting change lands reaches it in bytes without that change. Dev names any `edit` but the peer's own announced while one waits. Two routes are known: an undo started from inside another's `edit`, which installs past the firm hold, and the expand of a collapsed body that `view.reveal` writes after an await. `checkNoEditWhileWaiting` · `commit/emit-edit.ts` · `remote-write-queue.svelte.test.ts`.
+
+**G1.358 · A trail is its entry's step** (`trail-install`). Once a peer has written, each entry keeps its step as byte changes, recorded from every write the editor made into it. An undo or redo of such an entry leaves the text it found with that step undone. An entry no peer's write has moved yet installs its snapshot, so there the check also catches a write the recorder missed. `checkTrailInstalled` · `history.ts :: restore` · `undo-beside-a-peer.svelte.test.ts`.
 
 **G1.377 · A torn-down block writes nothing** (`stale-block-write`). Typing can fold a block into its neighbour, and the removed block still blurs with its old index, so an empty heading's demote would land on whatever stands there now. A repair or a command from a block whose node isn't the tree's at its path writes nothing, and a shown source's Enter splits nothing; a typed write skips the read, since a key reaches only a live block. Dev fails a refused command, which only a live block sends. `standsInTree` · `surface-write.ts` · `stale-block-write.test.ts`, `torn-down-block-write.spec.ts`.
 
