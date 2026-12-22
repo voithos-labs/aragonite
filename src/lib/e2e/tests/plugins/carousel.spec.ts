@@ -90,6 +90,7 @@ test.describe('the carousel at rest and stepping', () => {
 
 	for (const motion of ['no-preference', 'reduce'] as const)
 		test(`the step takes 180 ms, or none with motion ${motion}`, async ({ page }) => {
+			if (motion === 'reduce') skipUnlessSupported(page, 'mediaEmulation');
 			await page.emulateMedia({ reducedMotion: motion });
 			await openCarousel(page);
 			// Read as the click finishes, in its own task: a strip that moves over frames hasn't moved yet.
@@ -195,8 +196,6 @@ test.describe('the carousel follows the caret', () => {
 	});
 
 	test('a picture clicked keeps the arrows hidden under the pointer', async ({ page }) => {
-		// No fades, so what the arrows show is read the moment the pointer arrives.
-		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await openCarousel(page);
 		const frame = page.locator('.carousel');
 		await hoverInPlace(frame, { position: { x: 20, y: 200 } });
@@ -317,6 +316,7 @@ test.describe('the carousel empty, ungrouped, in source mode and on paper', () =
 	});
 
 	test('on paper every picture is stacked, with no dots, arrows or caption', async ({ page }) => {
+		skipUnlessSupported(page, 'mediaEmulation');
 		await openCarousel(page);
 		await page.emulateMedia({ media: 'print' });
 		const printed = await page.evaluate(() => {

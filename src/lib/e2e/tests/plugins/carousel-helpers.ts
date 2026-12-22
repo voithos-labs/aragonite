@@ -69,11 +69,13 @@ export const topOf = (page: Page, at: number) =>
 		return el ? Math.round(el.getBoundingClientRect().top) : null;
 	}, at);
 
-/** Whether the arrow is drawn where a pointer could press it. */
+/** Whether the arrow is drawn where a pointer could press it, read once its fade is over: mid-fade,
+ *  an arrow on its way in reads as hidden. */
 export const arrowShows = (page: Page, which: 'previous' | 'next') =>
-	page.evaluate((which) => {
+	page.evaluate(async (which) => {
 		const arrow = document.querySelector(`.carousel-arrow.${which}`);
 		if (!arrow) return false;
+		await Promise.allSettled(arrow.getAnimations().map((fade) => fade.finished));
 		const style = getComputedStyle(arrow);
 		return style.display !== 'none' && style.opacity === '1' && style.pointerEvents !== 'none';
 	}, which);

@@ -20,7 +20,7 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 
 - The last picture shown: the next arrow is disabled and a step past it lands nowhere new
 - The next arrow pressed twice inside one step's 180 ms: the strip steps two pictures
-- The step slides over 180 ms: right after the press the strip hasn't moved yet; with reduced motion it is there at once
+- The step slides over 180 ms: right after the press the strip hasn't moved yet; with reduced motion it is there at once (not run on Firefox, whose driver emulates no media)
 - The caret on the picture with no alt: the caption says "Add alt text"; that picture shown with the caret elsewhere: the caption is blank
 - An edit in the third picture's line, the strip stepped back to the first, then Ctrl+Z: the strip shows the third again
 - Find of a word in a text slide off to the side: the strip shows that slide
@@ -44,12 +44,12 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 ## Each mode
 
 - Source mode: the box as an unclaimed `:::` box draws it, every picture stacked under the opening line, a rule down the left, no dots, arrows or caption
-- Print: every picture stacked, no dots, arrows or caption
+- Print: every picture stacked, no dots, arrows or caption (not run on Firefox, for the same reason)
 
 ## Miss-analysis
 
 - The caption kept a minimum height, not a height, so an empty caption drew 4px shorter than one with an alt and the page under it moved on a step; the row comparing the note's top before and after a step caught it before it shipped
-- The rule hiding the arrows over a selected picture was outweighed by the hover rule's selector, so they showed over Finn's resize pill; the first row read the arrows mid-fade and passed for the wrong reason, and only reading them with fades off, beside a control that shows them, went red
+- The rule hiding the arrows over a selected picture was outweighed by the hover rule's selector, so they showed over Finn's resize pill; the first row read the arrows mid-fade and passed for the wrong reason, and only reading them once their fade is over, beside a control that shows them, went red
 - The print rule was outweighed by the strip's own, so paper got one picture; the row reading every slide's box under print media caught it
 - With no image import the empty hint still said "Drop or paste some.", though a dropped or pasted file does nothing then; the row pinned the copy without asking whether it was true
 - The empty hint was laid over the blank slide from the box's foot, so on a phone its second line ran up over the title; every empty row ran at the 900 px column

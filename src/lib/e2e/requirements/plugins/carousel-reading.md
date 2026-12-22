@@ -7,7 +7,9 @@ pictures, a `:::note`, then `After`.
 ## Happy paths
 
 - The next arrow and the dots step the strip, as in live mode
-- A plain ArrowDown from `Before` moves focus onto each picture in turn, and the strip follows
+- A plain ArrowDown from `Before` moves focus onto each picture in turn, and the strip follows, on a
+  page the carousel fits (in a block running past the page's foot an arrow scrolls it first,
+  `requirements/presentation/reading-caretless.md`)
 
 ## Edge cases
 

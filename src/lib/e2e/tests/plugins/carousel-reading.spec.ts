@@ -17,6 +17,8 @@ test.describe('the carousel in reading mode', () => {
 	});
 
 	test('ArrowDown moves focus onto each picture, and the strip follows', async ({ page }) => {
+		// Every slide shows whole, or an arrow would first scroll the rest of it into view.
+		await page.setViewportSize({ width: 900, height: 900 });
 		await openCarousel(page, undefined, 'reading');
 		await clickInPlace(page.getByText('Before'));
 		const walked: unknown[] = [];
