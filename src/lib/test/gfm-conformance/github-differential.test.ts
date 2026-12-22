@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The editor's reading of each pinned document against GitHub's own rendering of it: block kinds,
 // nesting and inline formats. A divergence is a declared difference (`excuses.ts`) or a known
-// finding filed under its cause (`findings.json`, rewritten by `GITHUB_FINDINGS_BLESS=1`); the
-// list shrinks both ways.
+// finding filed under its cause with the editor's whole outline (`findings.json`, rewritten by
+// `GITHUB_FINDINGS_BLESS=1`), so a change past the first difference reds too.
 import { describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { diffGfmOutline, firstDifferingLine, type OutlineDivergence } from './differ';
@@ -14,8 +14,13 @@ const FINDINGS = ANSWERS_DIR + 'findings.json';
 
 interface Finding {
 	cause: string;
-	/** The smallest pinned document filed under this cause, then the others. */
-	documents: number[];
+	/** The pinned documents filed under this cause, smallest first, each with the editor's outline. */
+	documents: Filed[];
+}
+
+interface Filed {
+	id: number;
+	ours: string;
 }
 
 describe('the editor reads every pinned document as GitHub renders it', () => {
@@ -32,12 +37,17 @@ describe('the editor reads every pinned document as GitHub renders it', () => {
 			if (divergence && cause) found.set(id, { divergence, cause });
 		}
 		if (process.env.GITHUB_FINDINGS_BLESS) return bless(found);
-		const known = new Map<number, string>();
+		const known = new Map<number, { cause: string; ours: string }>();
 		for (const { cause, documents } of JSON.parse(readFileSync(FINDINGS, 'utf8')) as Finding[]) {
-			for (const id of documents) known.set(id, cause);
+			for (const { id, ours } of documents) known.set(id, { cause, ours });
 		}
-		const unexplained = [...found].filter(([id, { cause }]) => known.get(id) !== cause);
-		expect(unexplained.map(([id, finding]) => describeFinding(id, finding))).toEqual([]);
+		const unexplained = [...found].filter(([id, { divergence, cause }]) => {
+			const filed = known.get(id);
+			return filed?.cause !== cause || filed.ours !== outlineText(divergence);
+		});
+		expect(unexplained.map(([id, finding]) => describeFinding(id, finding, known.get(id)))).toEqual(
+			[]
+		);
 		const stopped = [...known.keys()].filter((id) => !found.has(id));
 		expect(stopped, 'known findings that no longer diverge: bless them away').toEqual([]);
 	});
@@ -53,27 +63,37 @@ describe('the editor reads every pinned document as GitHub renders it', () => {
 
 function describeFinding(
 	id: number,
-	{ divergence, cause }: { divergence: OutlineDivergence; cause: string }
+	{ divergence, cause }: { divergence: OutlineDivergence; cause: string },
+	filed: { cause: string; ours: string } | undefined
 ): string {
-	const { input, ours, theirs, at } = divergence;
+	const { input, theirs, at } = divergence;
+	const covered = filed
+		? `but its finding was filed as ${filed.cause}, reading ${filed.ours}`
+		: 'and no known finding or declared difference covers it';
 	return (
-		`document ${id} reads unlike GitHub at outline line ${at + 1} (${cause}), and no known ` +
-		`finding or declared difference covers it:\n  document: ${JSON.stringify(input)}\n` +
-		`  ours:   ${ours.join(' / ')}\n  github: ${theirs.join(' / ')}\n` +
-		`  first:  ${firstDifferingLine(divergence)}`
+		`document ${id} reads unlike GitHub at outline line ${at + 1} (${cause}), ${covered}:\n` +
+		`  document: ${JSON.stringify(input)}\n  ours:   ${outlineText(divergence)}\n` +
+		`  github: ${theirs.join(' / ')}\n  first:  ${firstDifferingLine(divergence)}`
 	);
 }
 
+function outlineText({ ours }: OutlineDivergence): string {
+	return ours.join(' / ');
+}
+
 function bless(found: Map<number, { divergence: OutlineDivergence; cause: string }>): void {
-	const causes = new Map<string, { id: number; size: number }[]>();
+	const causes = new Map<string, { id: number; divergence: OutlineDivergence }[]>();
 	for (const [id, { divergence, cause }] of found) {
-		causes.set(cause, [...(causes.get(cause) ?? []), { id, size: divergence.input.length }]);
+		causes.set(cause, [...(causes.get(cause) ?? []), { id, divergence }]);
 	}
+	const size = ({ divergence }: { divergence: OutlineDivergence }) => divergence.input.length;
 	const findings: Finding[] = [...causes]
 		.sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b))
 		.map(([cause, documents]) => ({
 			cause,
-			documents: documents.sort((a, b) => a.size - b.size || a.id - b.id).map(({ id }) => id)
+			documents: documents
+				.sort((a, b) => size(a) - size(b) || a.id - b.id)
+				.map(({ id, divergence }) => ({ id, ours: outlineText(divergence) }))
 		}));
 	writeFileSync(FINDINGS, JSON.stringify(findings, null, '\t') + '\n');
 }
