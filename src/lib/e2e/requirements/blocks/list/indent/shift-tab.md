@@ -47,7 +47,10 @@ What the lifted item carries, and the marker and number it ends with, are pinned
   `- b` / `- c`, Tab on `b`, then Shift+Tab, gives `- a` / blank / `- b` / `- c` again. Every
   shape is pinned in `src/lib/test/blocks/list/tab-across-runs.test.ts`. An empty item is the
   exception: the blank line above it only kept it a list under the text above, so it goes, and
-  Enter, Tab, Shift+Tab on `- alpha` gives `- alpha` / `- ` back
+  Enter, Tab, Shift+Tab on `- alpha` gives `- alpha` / `- ` back. So is an item with a blank line
+  between it and the empty item above: Tab has to drop that line, so `- ` / blank / `- x`, Tab, then
+  Shift+Tab on `x`, gives `- ` / `- x`. Undo brings the line back. Its shapes are pinned in
+  `src/lib/test/blocks/list/empty-item-moves.test.ts`
   - Miss-analysis: every lift fixture had its sublist flush under the parent's text, so none saw
     the blank line above it dropped and the loose list turned tight.
 - An empty parent's own line is no blank line above its sublist: `- ` / `  - x` / `- b`, Shift+Tab

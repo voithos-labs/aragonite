@@ -13,7 +13,7 @@ import {
 } from '#lib/test/harness/mount-editor.svelte.js';
 import { expectParseConverged } from '#lib/test/harness/parse-converged.js';
 import { pressKey } from '#lib/test/harness/settle.js';
-import { mountCase, placeRange, type Editor } from '../../range-laws/gestures';
+import { mountCase, placeRange, runHistory, type Editor } from '../../range-laws/gestures';
 
 beforeAll(installLayoutStubs);
 afterEach(destroyMountedEditors);
@@ -115,6 +115,34 @@ describe('Tab, then Shift+Tab, under an empty item', () => {
 	])('gives $shape back the bytes it had', async ({ source }) => {
 		const { bytes } = await press(source, TAB);
 		expect((await press(bytes, SHIFT_TAB)).bytes).toBe(source);
+	});
+
+	// Tab writes the bytes the tight pair gives, so nothing is left to say the blank line was there.
+	it.each([
+		{ shape: 'two items', source: '- \n\n- x\n', after: '- \n- x\n' },
+		{
+			shape: 'a loose list',
+			source: '- a\n\n- \n\n- x\n\n- b\n',
+			after: '- a\n\n- \n- x\n\n- b\n'
+		},
+		{
+			shape: 'a loose ordered list',
+			source: '1. a\n\n2. \n\n3. x\n\n4. b\n',
+			after: '1. a\n\n2. \n3. x\n\n4. b\n'
+		}
+	])('drops the blank line between the pair in $shape, and undo restores it', async (row) => {
+		const editor = mountCase(row.source, 'source');
+		await editor.settle();
+		for (const key of [TAB, SHIFT_TAB]) {
+			const caret = { path: pathOf(editor, 'x'), offset: 0 };
+			expect(await placeRange(editor, { anchor: caret, focus: caret })).toBe(true);
+			await pressKey(surfaceAt(editor, caret.path), key);
+			await editor.settle();
+		}
+		expect(editor.source()).toBe(row.after);
+		await runHistory(editor, 'undo');
+		await runHistory(editor, 'undo');
+		expect(editor.source()).toBe(row.source);
 	});
 });
 
