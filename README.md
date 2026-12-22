@@ -206,7 +206,7 @@ Also, the makers force the boring questions up front: a block type answers for h
 
 This is the bet. Aragonite can't top Obsidian on plugin count (not in the short term, anyway), so it's trading count for quality. Against my three criteria: reach is the own-a-block-type story above, and safety is the lossless promise pulling double duty. Ergonomics is the one I haven't argued yet: typescript end to end, one import path for the whole authoring surface (@voithos-labs/aragonite/plugin, plus /svelte if you draw your views in svelte, or the react and vue packages' helpers if you draw them in those), and a public testing seam so your plugin's tests aren't an afterthought.
 
-Does the design actually work in practice? Well, the twelve first party plugins (admonitions, details, footnotes, emoji, math, diagrams, code highlighting, table of contents, occurrence highlighting, slash commands, spell check, and a party parrot) are built on the exact surface third parties get (and they work pretty well), so I would describe it as "so far, so good".
+Does the design actually work in practice? Well, the thirteen first party plugins (admonitions, details, footnotes, emoji, math, diagrams, code highlighting, table of contents, occurrence highlighting, slash commands, spell check, image carousels, and a party parrot) are built on the exact surface third parties get (and they work pretty well), so I would describe it as "so far, so good".
 
 (There's a [plugin guide](./docs/guide/plugin-guide.md) if you want to try writing one)
 
