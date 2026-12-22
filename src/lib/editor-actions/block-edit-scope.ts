@@ -110,6 +110,8 @@ export interface CommitScope {
 	): Promise<T>;
 	/** The keystroke's in-place write, for a write the trial reparse keeps in its block. */
 	typeLeaf(i: number, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
+	/** Whether peer changes wait on the next write: one length check. */
+	peersWaiting(): boolean;
 	/** Child `i`'s write past peer changes waiting on it; null when none wait. */
 	overWaiting(
 		i: number,
@@ -183,6 +185,7 @@ export function createTopLevelScope(
 		typeIn: (i, preEditOffset, history, work) =>
 			controller.typingKeystroke(docPathFrom([i]), preEditOffset, deps.blockIds[i], history, work),
 		typeLeaf: (i, write, caret, op) => controller.typeLeaf(docPathFrom([i]), write, caret, op),
+		peersWaiting: () => deps.holds.waiting().length > 0,
 		overWaiting: (i, write, op) =>
 			writeOverWaiting(
 				{ holds: deps.holds, bytes: deps.bytes, controller },
@@ -309,6 +312,7 @@ function containerScope(parts: ContainerParts): CommitScope {
 			),
 		typeLeaf: (i, write, caret, op) =>
 			parts.containerEdit.typeLeaf(extendDocPath(parts.path(), i), write, caret, op),
+		peersWaiting: () => parts.containerEdit.peersWaiting(),
 		overWaiting: (i, write, op) =>
 			parts.containerEdit.overWaiting({ ...write, path: extendDocPath(parts.path(), i) }, op),
 		at: (i, subPath, offset) => ({ path: docPathFrom([...parts.path(), i, ...subPath]), offset }),

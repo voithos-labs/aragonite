@@ -132,3 +132,9 @@ step. A row fails if the caret missed, a press never ran, or the page never hear
   end of `the **bold** word here`. It also fails unless the line ends empty (or gone, if the hold
   ran on into the lead line) with no `*` left. The log shows each repeat's input type and any
   write that left an empty `****`.
+
+## Probes
+
+A probe in `android-rows.mjs`'s `probes` reports what it saw and passes or fails nothing, so it has no bullet here.
+
+"A peer's write waits for a word Gboard is composing" measures how long another editor's writes wait while Gboard composes in the same paragraph. A page loop writes a marked peer change into the first paragraph every 700 ms through `applyChanges`, while the row taps a six-word sentence on Gboard; then the caret is tapped inside a word and rests there for five seconds. It prints each write's wait and when its mark showed in the document, and the longest wait in each phase (a write that never landed reads as unbounded). What it decides: whether the composition hold ends at each word on its own, or an idle composing region needs a release of its own.

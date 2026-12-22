@@ -445,8 +445,86 @@ export const probes = {
 			source: SHORT,
 			select: bridgeSelection(RANGE),
 			presses: ['enter']
-		})
+		}),
+
+	// How long another editor's writes wait while Gboard composes in their block, and when they land:
+	// typing a sentence, then the caret resting inside a word. Prints each write; judges nothing.
+	"a peer's write waits for a word Gboard is composing": async (ctx) => {
+		await ctx.fresh(SHORT);
+		await tapCaret(ctx, 0, 'peer-wait');
+		await ctx.page.evaluate(START_PEER_WRITES);
+		await typeSentenceOnGboard(ctx, 'peer-wait');
+		await ctx.page.evaluate(`window.__peer.phase = 'pause'`);
+		await tapInsideWord(ctx, 0, 'peer-wait-word');
+		await sleep(PEER_PAUSE_MS);
+		const calls = await ctx.page.evaluate(STOP_PEER_WRITES);
+		ctx.device.screenshot('peer-wait');
+		const waits = calls.map((call) => ({
+			...call,
+			waitedMs: call.landed === null ? null : Math.round(call.landed - call.at)
+		}));
+		const longest = (phase) =>
+			Math.max(0, ...waits.filter((w) => w.phase === phase).map((w) => w.waitedMs ?? Infinity));
+		return {
+			writes: waits,
+			longestMs: { typing: longest('typing'), pause: longest('pause') },
+			source: await source(ctx)
+		};
+	}
 };
+
+// ── A peer writing beside Gboard ──────────────────────────
+
+const SENTENCE = 'the quick brown fox jumps over';
+const PEER_EVERY_MS = 700;
+const PEER_PAUSE_MS = 5000;
+
+// A peer's write into the first paragraph every `PEER_EVERY_MS`, each with its own mark, and a frame
+// loop noting when the mark first shows in the document.
+const START_PEER_WRITES = `(() => {
+	const t = window.__test;
+	const peer = (window.__peer = { calls: [], phase: 'typing', n: 0 });
+	const watch = () => {
+		const text = t.getSource();
+		for (const call of peer.calls)
+			if (call.landed === null && text.includes(call.mark)) call.landed = performance.now();
+		peer.frame = requestAnimationFrame(watch);
+	};
+	watch();
+	peer.timer = setInterval(() => {
+		const mark = 'P' + ++peer.n + 'q ';
+		peer.calls.push({ mark, phase: peer.phase, at: performance.now(), landed: null });
+		t.peerWrite(0, 0, mark);
+	}, ${PEER_EVERY_MS});
+})()`;
+const STOP_PEER_WRITES = `(() => {
+	const peer = window.__peer;
+	clearInterval(peer.timer);
+	cancelAnimationFrame(peer.frame);
+	return peer.calls;
+})()`;
+
+async function typeSentenceOnGboard(ctx, name) {
+	const whole = (keys) => [...SENTENCE].every((ch) => keys.has(ch));
+	let keys = ctx.device.gboardKeys(`${name}-windows`);
+	for (let attempt = 1; !whole(keys) && attempt <= 4; attempt++) {
+		await sleep(300);
+		keys = ctx.device.gboardKeys(`${name}-windows`);
+	}
+	if (!whole(keys))
+		throw new Error(`Gboard never showed its keys on screen (${ctx.device.gboardMode()})`);
+	for (const ch of SENTENCE) {
+		await tapGboard(ctx, ch === ' ' ? 'Space' : ch, keys.get(ch));
+		await sleep(400);
+	}
+}
+
+// A tap 60px into block `index`'s first line, inside a word, where Gboard may compose that word again.
+async function tapInsideWord(ctx, index, name) {
+	const box = await ctx.device.paragraphBox(lineText(await source(ctx), index), name);
+	ctx.device.tap(box.x1 + 60, centre(box).y);
+	await sleep(SETTLE_MS);
+}
 
 // ── A divider held ──────────────────────────
 

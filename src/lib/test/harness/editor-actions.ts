@@ -187,6 +187,7 @@ export function makeCommitScopeStub(
 		},
 		typeIn: (_i, _offset, _history, work) => work(),
 		typeLeaf: () => ({ wrote: false }),
+		peersWaiting: () => false,
 		overWaiting: () => null,
 		at: (i, subPath, offset) => ({ path: docPathFrom([i, ...subPath]), offset }),
 		// No render window here: every ref counts as mounted.

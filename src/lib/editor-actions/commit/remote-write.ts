@@ -168,13 +168,14 @@ export interface OverWaitingDeps {
 export function writeOverWaiting(
 	deps: OverWaitingDeps,
 	write: WaitedWrite,
-	op: OpDescriptor = { kind: 'updateContent', detail: { length: write.after.length } }
+	op?: OpDescriptor
 ): Promise<boolean> | null {
-	const waiting = deps.holds.waiting();
+	const waiting = deps.holds.waiting().slice();
+	if (waiting.length === 0) return null;
+	// One run from the first byte that differs to the last, the bytes between kept in it.
 	const [own] = changesBetween(write.before, write.after);
 	// A line break inside a nested block takes its container's prefix, which plain bytes don't carry.
-	if (waiting.length === 0 || !own || (write.path.length > 1 && own.insert.includes('\n')))
-		return null;
+	if (!own || (write.path.length > 1 && own.insert.includes('\n'))) return null;
 	const end = own.from + own.insert.length;
 	const outside = write.caret < own.from ? write.caret : write.caret - end + own.to;
 	const caretAt: { byte: number | null } = { byte: null };
@@ -185,21 +186,22 @@ export function writeOverWaiting(
 		return from === null || to === null ? null : { from, to };
 	});
 	if (!read || caretAt.byte === null) return null;
-	const { from, to } = read.range;
-	let changes: ByteChange[] = [{ from, to, insert: own.insert }];
+	deps.holds.take();
+	// Moved past what landed only: a change a firm hold kept waiting lands later, and G1.351 names it.
+	const left = new Set(deps.holds.waiting());
+	let changes: ByteChange[] = [{ ...read.range, insert: own.insert }];
 	let caret = caretAt.byte;
 	for (const past of waiting) {
+		if (left.has(past)) break;
 		changes = mapChanges(changes, past.changes, 'past');
 		caret = mapPos(caret, past.changes);
 	}
-	deps.holds.take();
-	if (deps.holds.waiting().length > 0) return null;
 	const inOwn = write.caret >= own.from && write.caret <= end && changes.length > 0;
 	const at = inOwn ? changes[0].from + (write.caret - own.from) : mapPos(caret, changes);
 	return deps.controller.commitSource({
 		changes,
 		caret: { at, holds: 'text' },
-		op,
+		op: op ?? { kind: 'updateContent', detail: { length: write.after.length } },
 		snapshot: { path: write.path, offset: write.began },
 		history: 'join-typing'
 	});
