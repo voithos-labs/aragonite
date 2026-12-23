@@ -602,11 +602,11 @@ import { mapPos } from '@voithos-labs/aragonite';
 
 let peerCaret = 12;
 editor.on('edit', ({ changes }) => {
-	peerCaret = mapPos(peerCaret, changes); // 13 after a key typed at byte 4
+	peerCaret = mapPos(peerCaret, changes, 1); // 13 after a key typed at byte 4
 });
 ```
 
-One edit at a time, since each edit's `changes` count bytes as they stood before it. Text typed right where the position stands goes before it; pass `-1` as the third argument to keep the position in front instead.
+One edit at a time, since each edit's `changes` count bytes as they stood before it. The third argument is the side the position takes when text is typed right where it stands: `1` puts it after that text, `-1` keeps it in front.
 
 ### Collaboration
 

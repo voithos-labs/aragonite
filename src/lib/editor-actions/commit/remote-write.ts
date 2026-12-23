@@ -193,10 +193,10 @@ export function writeOverWaiting(
 	for (const past of waiting) {
 		if (left.has(past)) break;
 		changes = mapChanges(changes, past.changes, 'past');
-		caret = mapPos(caret, past.changes);
+		caret = mapPos(caret, past.changes, 1);
 	}
 	const inOwn = write.caret >= own.from && write.caret <= end && changes.length > 0;
-	const at = inOwn ? changes[0].from + (write.caret - own.from) : mapPos(caret, changes);
+	const at = inOwn ? changes[0].from + (write.caret - own.from) : mapPos(caret, changes, 1);
 	return deps.controller.commitSource({
 		changes,
 		caret: { at, holds: 'text' },

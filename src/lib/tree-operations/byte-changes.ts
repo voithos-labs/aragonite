@@ -129,7 +129,7 @@ export function takenLines(before: string, change: Change): string[] {
 
 /** Where `pos` stands after `changes`, one write's in the bytes before it: before a replaced run's
  *  new text when the run starts at `pos`, else on the `assoc` side of text written at it or over it. */
-export function mapPos(pos: number, changes: readonly Change[], assoc: 1 | -1 = 1): number {
+export function mapPos(pos: number, changes: readonly Change[], assoc: 1 | -1): number {
 	let moved = 0;
 	for (const { from, to, insert } of changes) {
 		if (from > pos || (from === pos && (to > from || assoc < 0))) break;

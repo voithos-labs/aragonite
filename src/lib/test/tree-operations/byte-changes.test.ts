@@ -34,12 +34,9 @@ describe('a position moved through one write (mapPos)', () => {
 	it.each(cells)('$where (pos $pos), assoc -1: $before', ({ pos, changes, before }) => {
 		expect(mapPos(pos, changes, -1)).toBe(before);
 	});
-	it.each(cells)(
-		'$where (pos $pos), assoc 1 and the default: $after',
-		({ pos, changes, after }) => {
-			expect([mapPos(pos, changes, 1), mapPos(pos, changes)]).toEqual([after, after]);
-		}
-	);
+	it.each(cells)('$where (pos $pos), assoc 1: $after', ({ pos, changes, after }) => {
+		expect(mapPos(pos, changes, 1)).toBe(after);
+	});
 });
 
 describe('a trail part moved past a remote write', () => {
@@ -92,7 +89,9 @@ describe('a trail part moved past a remote write', () => {
 		expect(apply(apply(X, [at(4, 4, 'P')]), past([at(2, 6, 'new')], [at(4, 4, 'P')]))).toBe(
 			'abnewPgh'
 		);
-		expect([mapPos(2, [at(2, 6, 'new')]), mapPos(2, [at(2, 2, 'new'), at(2, 6)])]).toEqual([2, 5]);
+		expect([mapPos(2, [at(2, 6, 'new')], 1), mapPos(2, [at(2, 2, 'new'), at(2, 6)], 1)]).toEqual([
+			2, 5
+		]);
 	});
 
 	it("A and W replace from one byte: the remote write's text first", () => {

@@ -43,7 +43,7 @@ type Write = typeof TYPED | typeof REPLACED;
 
 /** The primitive's answer for a range, which keeps text written at either end outside it. */
 const rangePast = ([from, to]: [number, number], w: Change[]) =>
-	from === to ? [mapPos(from, w), mapPos(from, w)] : [mapPos(from, w), mapPos(to, w, -1)];
+	from === to ? [mapPos(from, w, 1), mapPos(from, w, 1)] : [mapPos(from, w, 1), mapPos(to, w, -1)];
 
 function recorded({ after, typedEnd }: Write) {
 	const was = parse(DOC);
@@ -121,17 +121,17 @@ describe('a draft range through a write (rangeThrough)', () => {
 describe("a menu draft's opening byte now (InternalDraft.now)", () => {
 	it('moves past a key typed at it: agrees', () => {
 		expect(draftNow(TYPED, 4)).toBe(5);
-		expect(mapPos(4, [TYPED.change])).toBe(5);
+		expect(mapPos(4, [TYPED.change], 1)).toBe(5);
 	});
 
 	it('stays before text that replaced the run it starts: agrees', () => {
 		expect(draftNow(REPLACED, 4)).toBe(4);
-		expect(mapPos(4, [REPLACED.change])).toBe(4);
+		expect(mapPos(4, [REPLACED.change], 1)).toBe(4);
 	});
 
 	it('is lost inside a replaced run: disagrees, the primitive maps it', () => {
 		expect(draftNow(REPLACED, 5)).toBeNull();
-		expect(mapPos(5, [REPLACED.change])).toBe(9);
+		expect(mapPos(5, [REPLACED.change], 1)).toBe(9);
 	});
 });
 
@@ -157,7 +157,7 @@ describe("the author's caret kept through a draft landing (byte-splice.ts :: kep
 		await editor.settle();
 
 		expect(editor.instance.__test.getPathSelection().focus.offset).toBe(expected);
-		expect(mapPos(caret, [{ ...range, insert: text }])).toBe(mapped);
+		expect(mapPos(caret, [{ ...range, insert: text }], 1)).toBe(mapped);
 	});
 });
 
@@ -166,7 +166,7 @@ describe('a write read back by a diff (changesBetween, smallestChanges, writtenS
 	it('puts a key typed beside an equal letter after it: disagrees with the write it read', () => {
 		expect(changesBetween('ab', 'aab')).toEqual([{ from: 1, to: 1, insert: 'a' }]);
 		expect(writtenSpan('ab', 'aab').start).toBe(1);
-		expect([mapPos(0, changesBetween('ab', 'aab')), mapPos(0, typed)]).toEqual([0, 1]);
+		expect([mapPos(0, changesBetween('ab', 'aab'), 1), mapPos(0, typed, 1)]).toEqual([0, 1]);
 	});
 
 	it("puts it where the key's typed end says: agrees", () => {

@@ -27,7 +27,7 @@ export interface View {
 		target: Block | number,
 		options?: { readonly align?: 'nearest' | 'center' | 'start' }
 	): Promise<boolean>;
-	/** Pins `el` at the block's top-left (or a byte's character, else its caret box) through scrolls and
+	/** Places `el` at the block's top-left (or a byte's character, else its caret box) through scrolls and
 	 *  edits until the returned call or the block isn't placed (typing in it); `gone` hears it come off. */
 	overlay(el: HTMLElement, at: Block | number, gone?: () => void): () => void;
 	/** Holds `el` where the caret would be at byte `at`, through writes, scrolls and reflows; `gone`

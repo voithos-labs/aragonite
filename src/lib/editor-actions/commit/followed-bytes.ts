@@ -24,7 +24,7 @@ export function createFollowedBytes(follow: FollowWrites): FollowedBytes {
 
 	function heard(read: () => WriteAndUndo): void {
 		const { changes } = read();
-		for (const byte of held) byte.at = mapPos(byte.at, changes);
+		for (const byte of held) byte.at = mapPos(byte.at, changes, 1);
 	}
 
 	return {
