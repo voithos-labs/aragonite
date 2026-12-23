@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // A container type laid out as a strip mounts every child, where one laid out as a stack mounts a slice.
+// Its drawing's CSS finds them by the two class names the guide promises.
 // Miss-analysis: every plugin container windowed its children, and no test held a type that lays them out sideways.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
@@ -9,6 +10,9 @@ import { colonLines, container, definePlugin } from '#lib/plugin.js';
 import { headless } from '#lib/testing.js';
 
 type ColonData = { name: string };
+
+/** What the editor handed the `drawn` box's drawing as its children. */
+let given: HTMLElement | null = null;
 
 const boxes = definePlugin({
 	name: 'boxes',
@@ -37,6 +41,16 @@ const boxes = definePlugin({
 				insert: { none: 'a test block type' },
 				layout: 'strip',
 				height: (_block, metrics) => metrics.lineHeight * 8
+			}),
+			container<ColonData>({
+				name: 'drawn',
+				label: 'Drawn',
+				lines: colonLines({ names: ['drawn'], title: { label: 'Drawn title' } }),
+				sample: ':::drawn T\n\none\n\n:::\n',
+				insert: { none: 'a test block type' },
+				layout: 'strip',
+				height: (_block, metrics) => metrics.lineHeight * 8,
+				draw: (_block, ctx) => ({ dom: (given = ctx.children) })
 			}),
 			container<ColonData>({
 				name: 'stack',
@@ -103,6 +117,15 @@ describe('a container type that keeps its children mounted', () => {
 		void unmount(instance!);
 		target!.remove();
 		expect(hosts(mountBox('shelf'))).toBe(31);
+	});
+
+	it("names the child list and each child as the guide's CSS does, the title row first", () => {
+		mountBox('drawn');
+		const list = given!.querySelector('.block-list')!;
+		const children = [...list.children];
+		expect(children).toHaveLength(31);
+		expect(children.filter((child) => !child.classList.contains('block-host'))).toEqual([]);
+		expect(children[0].textContent).toContain(':::drawn T');
 	});
 
 	// Non-vacuity: the same children window in a type without the field.
