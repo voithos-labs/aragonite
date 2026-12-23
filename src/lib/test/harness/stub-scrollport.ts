@@ -43,6 +43,7 @@ export function stubScrollport(opts: StubScrollportOpts): Scrollport {
 			const clamped = Math.max(0, Math.min(value, maxScrollTop));
 			scrollTop = snapsToPixel ? Math.round(clamped) : clamped;
 		},
+		endTop: () => maxScrollTop,
 		subscribe: () => () => {}
 	});
 }

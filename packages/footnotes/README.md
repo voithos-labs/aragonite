@@ -43,7 +43,7 @@ Hand `plugins` to the editor. No options. A few things worth knowing:
 
 - On React, Vue or plain JS, the footnotes bring a stylesheet of their own: import `@voithos-labs/aragonite-footnotes/style.css` beside the editor's.
 - A reference jumps to its definition on the click your editor uses to follow a link: Ctrl+click (Cmd+click on a Mac) while you edit, a plain click in reading mode, and a plain click in live mode too if you set the editor's `linkClick` to `'plain'`. Any other click on a reference opens its `[^label]` for editing.
-- The `[^label]` in front of a definition takes you back to the first citation, on the same click.
+- The `[^label]` in front of a definition takes you back to the first citation, on the same click. Reading mode shows it as that citation's number.
 - In reading mode both are links a keyboard can reach: Tab to one, Enter or Space to follow it.
 
 ## More

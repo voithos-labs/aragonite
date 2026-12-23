@@ -10,6 +10,7 @@ import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { UserScrollport } from './scroll-ancestors';
 import { createScrollport, type Scrollport, type ScrollportReader } from './scrollport';
 import { createSharedResizeWatch } from './observe-resize';
+import { caretEdgeKey } from '../schema/keybindings';
 
 export type PlaceBlock = 'nearest' | 'center' | 'start';
 
@@ -46,7 +47,7 @@ export interface TargetResolver {
 	resolve(path: readonly number[]): TargetTop | null;
 	/** The block a measure round keeps still, picked from the scroll before it, and a read of how far
 	 *  it moved; the same walk `resolve` makes, so a held target and the round agree. */
-	holdForRound(): (() => number) | null;
+	holdForRound(): { moved: () => number; caret: boolean } | null;
 	/** Follows the block at `path` by id across the change a round opens on; null once removed. */
 	follow(path: readonly number[]): () => number[] | null;
 	/** Where to scroll so the block at `path` mounts in its list. */
@@ -116,8 +117,11 @@ export interface ScrollOwner {
 	pathAt(top: number): number[] | null;
 	/** Read the position now; the returned call puts it back after a view swap renders. */
 	keep(): () => Promise<void>;
-	/** A keydown, pointerdown or wheel on the scroll container: drop any held placement. */
-	release(): void;
+	/** A keydown, pointerdown or wheel on the scroll container: drop any held placement. A key the
+	 *  browser scrolls to the document's start or end by holds that edge while its heights settle. */
+	release(gesture?: Event): void;
+	/** A scroll of the scroll container: reaching the end holds it while its heights settle. */
+	scrolled(): void;
 	/** Called by the root list alone. */
 	resolveTargetsWith(resolver: TargetResolver): RootListScroll;
 }
@@ -151,6 +155,8 @@ const SETTLE_TURNS = 12;
 /** The round this flush's height writes join: the pick's read, and what the header adds. */
 interface Round {
 	moved: (() => number) | null;
+	/** The pick is the block holding the caret, which a held edge leaves where it is. */
+	caret: boolean;
 	/** The scroll when the round picked its held block; null with none held. */
 	top: number | null;
 	added: number;
@@ -194,6 +200,10 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	const afterSoon = new Set<() => void>();
 	let queued = false;
 	const closed = new Set<() => void>();
+	// The document edge the reader asked for, by a key or by scrolling there, held while the heights
+	// there settle (VR-17).
+	let edge: EdgeHold | null = null;
+	let lastTop = 0;
 
 	function writable(): Scrollport | null {
 		if (port) return port;
@@ -204,6 +214,44 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 
 	function drop(): void {
 		placement = null;
+		edge = null;
+	}
+
+	/** Null where the editor took the key itself, so the browser scrolled nowhere. */
+	function heldEdge(): Edge | null {
+		return edge && !edge.key?.defaultPrevented ? edge.side : null;
+	}
+
+	const edgeTop = (p: Scrollport, side: Edge) => (side === 'start' ? 0 : p.endTop());
+	const atEdge = (p: Scrollport, side: Edge) => Math.abs(p.scrollTop() - edgeTop(p, side)) < 1;
+
+	// A scroll still heading for the held edge (the key's own animation) keeps it; one heading away
+	// lets go.
+	function followEdge(): void {
+		const p = writable();
+		if (!p) return;
+		const top = p.scrollTop();
+		if (!edge && !placement && atEdge(p, 'end')) edge = { side: 'end', key: null, settling: false };
+		else if (edge && !atEdge(p, edge.side) && (edge.side === 'end' ? top < lastTop : top > lastTop))
+			edge = null;
+		lastTop = top;
+		if (edge && atEdge(p, edge.side)) settleEdge(edge);
+	}
+
+	/** Lets go of `hold` once the reader is at its edge and the blocks mounted there are measured
+	 *  with no round since: a later write moves the page as it would anywhere else. */
+	function settleEdge(hold: EdgeHold): void {
+		if (hold.settling) return;
+		hold.settling = true;
+		// The root list reads the scroll now: the scroll event's own listeners can come after this one.
+		resolver?.syncScrollTop();
+		const seen = roundsOpened;
+		whenMeasured(() => {
+			hold.settling = false;
+			if (edge !== hold || !port) return;
+			if (roundsOpened !== seen) settleEdge(hold);
+			else if (atEdge(port, hold.side)) edge = null;
+		});
 	}
 
 	/** Null with nothing held or nothing to place it by. Offsets come from the height table, since
@@ -268,6 +316,11 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (!open) runAfterMeasures();
 	}
 
+	function whenMeasured(run: () => void): void {
+		queue();
+		afterSoon.add(run);
+	}
+
 	function runAfterMeasures(): void {
 		const runs = [...afterSoon];
 		afterSoon.clear();
@@ -302,6 +355,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	function roundTarget(round: Round): ScrollTarget | null {
 		const top = targetScrollTop();
 		if (top !== null) return { top };
+		const side = round.caret || !port ? null : heldEdge();
+		if (side) return { top: edgeTop(port!, side) };
 		const by = (round.moved?.() ?? 0) + round.added;
 		return by === 0 ? null : { by };
 	}
@@ -333,6 +388,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (p && to && 'top' in to) {
 			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
+			if (edge && heldEdge()) settleEdge(edge);
 		} else if (p && (owed !== 0 || (to && 'by' in to))) {
 			const from = p.scrollTop();
 			const by = (to && 'by' in to ? to.by - clampedBy(to.by, round.top, from) : 0) + owed;
@@ -353,10 +409,11 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (open) return;
 		const placed =
 			placement && resolver ? { held: placement, now: resolver.follow(placement.path) } : null;
-		const moved = resolver?.holdForRound() ?? null;
+		const hold = resolver?.holdForRound() ?? null;
+		const moved = hold?.moved ?? null;
 		// Read beside the hold's own read, so it costs no layout.
 		const top = moved && port ? port.scrollTop() : null;
-		const round: Round = { moved, top, added: 0, placed };
+		const round: Round = { moved, caret: hold?.caret ?? false, top, added: 0, placed };
 		open = round;
 		roundsOpened++;
 		if (refused && !refused.round) refused.round = round;
@@ -473,10 +530,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			queue();
 			mounts.add(run);
 		},
-		afterMeasures(run) {
-			queue();
-			afterSoon.add(run);
-		},
+		afterMeasures: whenMeasured,
 		place(path, { block, hold, show }) {
 			const p = [...path];
 			const token: Token = { superseded: false };
@@ -484,6 +538,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			lastMinted = token;
 			const mine: Placement = { token, path: p, block, offset: null, bias: 0 };
 			placement = mine;
+			edge = null;
 			return {
 				async scroll() {
 					// Checked first: a placement another scroll took over during a long mount wait
@@ -523,7 +578,12 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 				);
 			};
 		},
-		release: drop,
+		release(gesture) {
+			drop();
+			const side = gesture && edgeKey(gesture);
+			if (side) edge = { side, key: gesture, settling: false };
+		},
+		scrolled: followEdge,
 		resolveTargetsWith(next) {
 			resolver = next;
 			return {
@@ -561,3 +621,22 @@ export function showSideways(el: Element, read: () => DOMRectReadOnly | null): v
 }
 
 const SIDEWAYS = new Set(['auto', 'scroll']);
+
+type Edge = 'start' | 'end';
+
+interface EdgeHold {
+	side: Edge;
+	/** The key that asked, whose default the editor may still prevent; null for a scroll that arrived. */
+	key: Event | null;
+	settling: boolean;
+}
+
+/** The document edge a key scrolls to where the browser scrolls by it: no caret or field takes it. */
+function edgeKey(e: Event): Edge | null {
+	const key = e instanceof KeyboardEvent ? caretEdgeKey(e) : null;
+	// Shift grows a selection and a Mac's Cmd+Left or Right goes to the line's edge: no page scroll.
+	if (!key || key.to === 'doc' || (key.to === 'line' && (key.extend || key.arrow))) return null;
+	const at = e.target;
+	if (!(at instanceof HTMLElement) || at.isContentEditable) return null;
+	return at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? null : key.side;
+}
