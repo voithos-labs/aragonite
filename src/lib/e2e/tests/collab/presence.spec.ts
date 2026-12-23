@@ -86,6 +86,16 @@ test.beforeEach(async ({ page }) => {
 	await gotoReady(page, '/test/collab?people=on');
 });
 
+test('the page opens with both people in it, named for a moment, one with words selected', async ({
+	page
+}) => {
+	await expect.poll(() => nameShown(page, 'a')).toBe(1);
+	await caretStandsAt(page, 'a', 'something to share', 18);
+	await caretStandsAt(page, 'b', 'sun.', 4);
+	expect((await tints(page, 'a')).map(({ user }) => user)).toEqual(['theo']);
+	await expect.poll(() => nameShown(page, 'b')).toBe(0);
+});
+
 test('a person’s caret stands after what they type, in the other editor alone', async ({
 	page
 }) => {
@@ -144,6 +154,7 @@ test('text typed at the end of a selection stays outside it', async ({ page }) =
 });
 
 test('text typed at a resting caret goes before it, and it stays there', async ({ page }) => {
+	await clickAt(page, 'b', 'at the top', 10);
 	await caretStandsAt(page, 'a', 'at the top', 10);
 	await clickAt(page, 'a', 'at the top', 10);
 	await page.keyboard.type(' or so');
@@ -182,7 +193,7 @@ test('an undo leaves both carets on their text', async ({ page }) => {
 
 test('a name shows while its person writes and while the pointer is near', async ({ page }) => {
 	await clickAt(page, 'b', 'beech');
-	expect(await nameShown(page, 'a')).toBe(0);
+	await expect.poll(() => nameShown(page, 'a')).toBe(0);
 	await page.keyboard.type('old ');
 	await expect.poll(() => nameShown(page, 'a')).toBe(1);
 	await expect(editorAt(page, 'a').locator('.presence-name')).toHaveText('Theo');

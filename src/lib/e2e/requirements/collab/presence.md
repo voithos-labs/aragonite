@@ -4,6 +4,7 @@ Two people sit side by side on `/test/collab?people=on`, Ines in editor A and Th
 
 ## Happy paths
 
+- The page opens with both people already in it: each caret at its place with its name for a moment, and Theo's few selected words tinted
 - Theo types a word: his caret in Ines's editor stands after it, exactly where a caret there would, and his own editor draws no second caret for him
 - Theo selects across two list items: in Ines's editor each line of it is tinted in his color, the space past a line's end is not, and his caret stands at the end he dragged to
 - Theo types over his selection: the tint goes, and his caret stands after the new letter

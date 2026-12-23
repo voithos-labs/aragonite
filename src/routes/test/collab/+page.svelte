@@ -89,12 +89,14 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 		return () => offs.forEach((off) => off());
 	}
 
-	/** Both start with the other already in the document, as when you open one somebody is in. */
+	/** Both start with the other already in the document, named for a moment, as when you open one
+	 *  somebody is in; Theo has a few words selected. */
 	function openTogether(): void {
 		const inesAt = SOURCE.indexOf('sun.') + 'sun.'.length;
-		const theoAt = SOURCE.indexOf(' at the top') + ' at the top'.length;
-		seenByTheo.show({ ...INES, anchor: inesAt, head: inesAt });
-		seenByInes.show({ ...THEO, anchor: theoAt, head: theoAt });
+		const theoFrom = SOURCE.indexOf('something to share');
+		const theoTo = theoFrom + 'something to share'.length;
+		seenByTheo.show({ ...INES, anchor: inesAt, head: inesAt }, true);
+		seenByInes.show({ ...THEO, anchor: theoFrom, head: theoTo }, true);
 	}
 
 	// Untracked past the two handles: an editor's `doc` is reactive, so reading it here would wire the
