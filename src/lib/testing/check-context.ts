@@ -379,7 +379,7 @@ function standIn(
 		select: asked('select', async () => false),
 		repaint: () => {},
 		// A checked editor has no host, so no image import: every file is declined.
-		importsImages: false,
+		canImportImages: false,
 		importImages: (files) => ({
 			files: [],
 			slot: () => null,

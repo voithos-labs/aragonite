@@ -711,7 +711,7 @@ export function installTestProbes({
 			},
 			// Each clipboard `error` since the reset, and whether it carried the hook's own throw.
 			errors: () => [...clipboardErrors],
-			importsImages: (): boolean => editor.importsImages,
+			canImportImages: (): boolean => editor.canImportImages,
 			// `editor.importImages` into the block at `path`, files made here by name and type.
 			importImages: (path: number[], slot: number, files: { name: string; type: string }[]) => {
 				const into = blockAtPath(editor.doc.blocks, path)!;

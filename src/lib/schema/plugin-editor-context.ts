@@ -70,7 +70,7 @@ export function createEditorPluginContexts(deps: {
 	/** What `Editor.on` makes of the channel's payloads. */
 	pluginEvents: () => PluginEventReads;
 	blockAt: Editor['blockAt'];
-	importsImages: () => boolean;
+	canImportImages: () => boolean;
 	importImages: Editor['importImages'];
 	/** Asks `plugin`'s paint again. */
 	repaint: (plugin: string, blocks?: Parameters<Editor['repaint']>[0]) => void;
@@ -170,8 +170,8 @@ export function createEditorPluginContexts(deps: {
 			get selection() {
 				return deps.selection();
 			},
-			get importsImages() {
-				return deps.importsImages();
+			get canImportImages() {
+				return deps.canImportImages();
 			},
 			view,
 			on(event, listen) {

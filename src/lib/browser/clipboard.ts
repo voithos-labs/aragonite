@@ -107,14 +107,14 @@ export function readDropEvent(e: DragEvent): ClipboardRead {
 
 /** Whether a drag carries what the editor takes as a paste: text or the editor's own entry, or,
  *  where the host imports images, an image file. Any other file stays the host's. */
-export function dropCarries(data: DataTransfer | null, importsImages: boolean): boolean {
+export function dropCarries(data: DataTransfer | null, canImportImages: boolean): boolean {
 	const types = data?.types ?? [];
 	if (!types.includes('Files')) {
 		return ['text/plain', 'text/html', OWN_CLIPBOARD_TYPE].some((type) => types.includes(type));
 	}
 	const items = Array.from(data?.items ?? []);
 	return (
-		importsImages && items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))
+		canImportImages && items.some((item) => item.kind === 'file' && item.type.startsWith('image/'))
 	);
 }
 

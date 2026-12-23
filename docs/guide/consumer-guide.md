@@ -366,7 +366,7 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
 | `reservedChords()` / `claims(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
-| `importsImages` | Whether `onPasteImage` is installed |
+| `canImportImages` | Whether `onPasteImage` is installed |
 
 And what you can write:
 

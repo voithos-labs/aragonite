@@ -3548,7 +3548,7 @@ const IMPORT_DOOR: FileRule = {
 			'function imported(aimed, images) { return { settled: imageArm.run(images) }; }'
 		),
 		at(ROOT_PASTE, 'const imageArm = createImagePasteArm(deps);'),
-		at(ROOT_PASTE, 'const importsImages = () => !!deps.onPasteImage();'),
+		at(ROOT_PASTE, 'const canImportImages = () => !!deps.onPasteImage();'),
 		at(IMAGE_ARM, 'const importImage = deps.onPasteImage();'),
 		at(
 			`${SOURCE_DIR.components}x.ts`,

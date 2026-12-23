@@ -212,7 +212,7 @@ test.describe('editor.importImages at a slot', () => {
 
 	test('with no import hook, nothing is handed over and nothing lands', async ({ page }) => {
 		const editor = await open(page, false);
-		expect(await probe(page, 'importsImages')).toBe(false);
+		expect(await probe(page, 'canImportImages')).toBe(false);
 		await probe(page, 'importImages', [1], 1, [png('n.png')]);
 		expect(await probe(page, 'importSlot')).toBe(null);
 		expect(await settled(page)).toEqual({ landed: [], declined: ['n.png'], failed: [] });

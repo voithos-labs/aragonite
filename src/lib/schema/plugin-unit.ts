@@ -162,7 +162,7 @@ export interface Editor {
 	 *  for every block on screen; a host's handle asks every plugin's. */
 	repaint(blocks?: readonly Block[]): void;
 	/** Whether the host imports images (`onPasteImage`), read live. */
-	readonly importsImages: boolean;
+	readonly canImportImages: boolean;
 	/** Hands `files` to the host's image import and lands what it answers as children of
 	 *  `place.into` at `place.slot`, in order, as one undo step that moves no caret and no focus. */
 	importImages(files: readonly File[], place: ImportPlace): ImportTicket;

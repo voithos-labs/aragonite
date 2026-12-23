@@ -59,7 +59,7 @@ export interface SelectionDropDeps {
 	 *  dropped on a box that takes children at their slot. */
 	pasteEntry: {
 		takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
-		importsImages(): boolean;
+		canImportImages(): boolean;
 		dropAt(clip: ClipboardRead): Promise<boolean>;
 		importImages(files: readonly File[], path: readonly number[] | null, slot: number): unknown;
 	};
@@ -131,7 +131,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 			return null;
 		const items = [...transfer.items];
 		if (items.length && !items.some((item) => item.type.startsWith('image/'))) return null;
-		if (!deps.pasteEntry.importsImages()) return null;
+		if (!deps.pasteEntry.canImportImages()) return null;
 		const doc = deps.paste.getDoc();
 		const gap = childGapAtPoint(deps.editorRoot, doc, e.clientX, e.clientY);
 		return gap && { path: gap.parentPath, slot: slotOfGap(doc, gap) };
@@ -149,7 +149,7 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		// A drag that started in this editor and is not its selection (a plugin's own handle) stays
 		// the browser's; another editor's lands here as a paste.
 		if (editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
-		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.importsImages());
+		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.canImportImages());
 		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 

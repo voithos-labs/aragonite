@@ -44,7 +44,7 @@ it, and the strip draws a `+` that picks files and lands them after the last chi
 
 - A hook that throws: nothing lands, `error` (`origin: 'clipboard'`) carries the hook's own error
   object, and `settled` lists the file as failed
-- No hook installed: `importsImages` is false, the hook is never called, nothing lands, and the
+- No hook installed: `canImportImages` is false, the hook is never called, nothing lands, and the
   file is declined
 
 ## Miss-analysis

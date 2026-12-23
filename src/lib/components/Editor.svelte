@@ -1069,7 +1069,7 @@
 		view: editorView,
 		pluginEvents: () => pluginEvents,
 		blockAt: (at) => blockAt(at),
-		importsImages: () => rootPaste.importsImages(),
+		canImportImages: () => rootPaste.canImportImages(),
 		importImages: (files, place) => importImages(files, place),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
@@ -1921,7 +1921,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
-	const importsImages = $derived(rootPaste.importsImages());
+	const canImportImages = $derived(rootPaste.canImportImages());
 	export {
 		pluginList as plugins,
 		mode,
@@ -1929,7 +1929,7 @@
 		inserts,
 		currentDoc as doc,
 		currentSelection as selection,
-		importsImages,
+		canImportImages,
 		rootElement as element
 	};
 
@@ -2229,8 +2229,8 @@
 		get selection() {
 			return pluginSelection();
 		},
-		get importsImages() {
-			return importsImages;
+		get canImportImages() {
+			return canImportImages;
 		},
 		get element() {
 			return rootElement;

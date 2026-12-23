@@ -59,7 +59,7 @@
 		trimWhitespace(block.title?.text ?? '') ||
 			(empty ? 'No pictures' : count === 1 ? '1 picture' : `${count} pictures`)
 	);
-	const adds = $derived(ctx.mode.editable && ctx.editor.importsImages);
+	const adds = $derived(ctx.mode.editable && ctx.editor.canImportImages);
 	const drag = $derived(ctx.drag);
 	const slotOf = (wait: Wait) => wait.ticket.slot() ?? wait.slot;
 	/** Each waiting picture's slot as the document stands now: a write inside the box redraws it. */

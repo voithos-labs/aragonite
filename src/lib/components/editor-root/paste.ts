@@ -121,7 +121,7 @@ export interface RootPaste {
 	 *  host's import as a paste's; true once it was taken. */
 	dropAt(clip: ClipboardRead): Promise<boolean>;
 	/** Whether the host imports pasted and dropped images (`onPasteImage`). */
-	importsImages(): boolean;
+	canImportImages(): boolean;
 	/** `Editor.importImages` at slot `slot` of the container at `path` (null: gone). */
 	importImages(files: readonly File[], path: readonly number[] | null, slot: number): ImportTicket;
 	/** The imports waiting to land as children of the box at `path`, oldest first; a tracked read. */
@@ -670,7 +670,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			const aimed = holder && aimAt(holder, true, imagesIn(clip).length > 0);
 			return aimed ? pasteRead(aimed, clip) : Promise.resolve(false);
 		},
-		importsImages: () => !!deps.onPasteImage(),
+		canImportImages: () => !!deps.onPasteImage(),
 		importImages(files, path, slot) {
 			const gap = path && slotGap(ctx.getDoc(), path, slot);
 			const images = imageArm.filesOf(files);
