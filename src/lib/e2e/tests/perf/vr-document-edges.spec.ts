@@ -1,8 +1,10 @@
 import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
+import { engineSupports, skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace } from '../../click-in-place';
 import { gotoReady } from '../../goto-ready';
+import { edgeKey } from '../../platform-keys';
 import { gotoPageScroll, settleFrames } from './vr-helpers';
 
 // A reader who asks for the document's end or start gets there in one go, whatever the guesses
@@ -100,8 +102,9 @@ async function dragThumbToEnd(page: Page): Promise<void> {
 for (const layout of LAYOUTS) {
 	for (const blocks of [60, 600]) {
 		test.describe(`${layout.name}, ${blocks} paragraphs, reading mode`, () => {
-			for (const key of ['End', 'ControlOrMeta+End']) {
+			for (const key of ['End', edgeKey('blockEnd')]) {
 				test(`one ${key} reaches the end`, async ({ page }) => {
+					if (key !== 'End') skipUnlessSupported(page, 'modEndScroll');
 					await load(page, layout, blocks);
 					await page.keyboard.press(key);
 					expect((await settled(page)).toEnd).toBeLessThan(1);
@@ -157,14 +160,35 @@ test.describe('the end lets go once it has settled', () => {
 		expect(Math.abs((await lastY()) - before)).toBeLessThan(1);
 	});
 
+	test('a chord the browser scrolls nowhere by holds nothing for later', async ({ page }) => {
+		test.skip(engineSupports(page, 'modEndScroll'), 'the chord scrolls to the end here');
+		const editor = await load(page, LAYOUTS[0], 600);
+		await page.mouse.move(640, 400);
+		await page.mouse.wheel(0, 700);
+		await expect.poll(async () => (await edges(page)).top).toBeGreaterThan(0);
+		const { top } = await settled(page);
+		await page.keyboard.press('Control+End');
+		expect((await settled(page)).top).toBe(top);
+		await page.evaluate(() => (window as any).__test.peerWrite(3, 3, 'peer words '.repeat(40)));
+		await editor.bridge.waitForSourceContains('peer words');
+		// The write above grows its paragraph by a few lines, and the page follows by those alone.
+		expect(Math.abs((await settled(page)).top - top)).toBeLessThan(300);
+	});
+
 	test('a wheel up after End is not pulled back down', async ({ page }) => {
 		await load(page, LAYOUTS[0], 600);
 		await page.keyboard.press('End');
-		await settled(page);
+		let { toEnd } = await settled(page);
 		await page.mouse.move(640, 400);
-		await page.mouse.wheel(0, -1500);
-		const { toEnd } = await settled(page);
-		expect(toEnd).toBeGreaterThan(1000);
+		// WebKit on Linux animates the wheel, and a height correction on the way ends the animation,
+		// so one turn can stop short: each turn must leave the reader further up.
+		while (toEnd <= 1000) {
+			const before = toEnd;
+			await page.mouse.wheel(0, -1500);
+			await expect.poll(async () => (await edges(page)).toEnd).toBeGreaterThan(before);
+			({ toEnd } = await settled(page));
+			expect(toEnd).toBeGreaterThan(before);
+		}
 	});
 
 	test('live mode: End moves the caret and not the page', async ({ page }) => {

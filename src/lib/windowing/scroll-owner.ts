@@ -11,6 +11,7 @@ import type { UserScrollport } from './scroll-ancestors';
 import { createScrollport, type Scrollport, type ScrollportReader } from './scrollport';
 import { createSharedResizeWatch } from './observe-resize';
 import { caretEdgeKey } from '../schema/keybindings';
+import { usesMacEditingConventions } from '../schema/platform-conventions';
 
 export type PlaceBlock = 'nearest' | 'center' | 'start';
 
@@ -203,6 +204,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	// The document edge the reader asked for, by a key or by scrolling there, held while the heights
 	// there settle (VR-17).
 	let edge: EdgeHold | null = null;
+	// The scroll as the last scroll event or owner write left it, so the owner's own writes never
+	// read as the reader's scroll.
 	let lastTop = 0;
 
 	function writable(): Scrollport | null {
@@ -217,25 +220,31 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		edge = null;
 	}
 
-	/** Null where the editor took the key itself, so the browser scrolled nowhere. */
+	/** Null until the browser scrolls toward the edge: it ignores some of these keys, and the editor
+	 *  takes others. */
 	function heldEdge(): Edge | null {
-		return edge && !edge.key?.defaultPrevented ? edge.side : null;
+		return edge?.scrolling ? edge.side : null;
 	}
 
 	const edgeTop = (p: Scrollport, side: Edge) => (side === 'start' ? 0 : p.endTop());
 	const atEdge = (p: Scrollport, side: Edge) => Math.abs(p.scrollTop() - edgeTop(p, side)) < 1;
 
-	// A scroll still heading for the held edge (the key's own animation) keeps it; one heading away
-	// lets go.
+	// A scroll heading for the asked edge (the key's own animation) starts the hold and keeps it; one
+	// heading away lets go.
 	function followEdge(): void {
 		const p = writable();
 		if (!p) return;
 		const top = p.scrollTop();
-		if (!edge && !placement && atEdge(p, 'end')) edge = { side: 'end', key: null, settling: false };
-		else if (edge && !atEdge(p, edge.side) && (edge.side === 'end' ? top < lastTop : top > lastTop))
-			edge = null;
+		const by = top - lastTop;
 		lastTop = top;
-		if (edge && atEdge(p, edge.side)) settleEdge(edge);
+		if (edge?.key?.defaultPrevented) edge = null;
+		if (!edge) {
+			if (placement || !atEdge(p, 'end')) return;
+			edge = { side: 'end', key: null, scrolling: true, settling: false };
+		} else if (atEdge(p, edge.side) || (by !== 0 && by > 0 === (edge.side === 'end'))) {
+			edge.scrolling = true;
+		} else if (by !== 0) edge = null;
+		if (edge && heldEdge() && atEdge(p, edge.side)) settleEdge(edge);
 	}
 
 	/** Lets go of `hold` once the reader is at its edge and the blocks mounted there are measured
@@ -348,6 +357,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if ('top' in to) p.setScrollTop(to.top);
 		else p.scrollBy(to.by);
 		resolver?.syncScrollTop();
+		lastTop = p.scrollTop();
 	}
 
 	/** A held placement owns the position, and re-places from the same tables; otherwise the held
@@ -388,18 +398,21 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if (p && to && 'top' in to) {
 			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
-			if (edge && heldEdge()) settleEdge(edge);
+			lastTop = p.scrollTop();
 		} else if (p && (owed !== 0 || (to && 'by' in to))) {
 			const from = p.scrollTop();
 			const by = (to && 'by' in to ? to.by - clampedBy(to.by, round.top, from) : 0) + owed;
 			p.scrollBy(by);
-			const short = from + by - p.scrollTop();
+			lastTop = p.scrollTop();
+			const short = from + by - lastTop;
 			// The page is shorter than the tables until the blocks this flush mounted are measured.
 			if (mounts.size > 0 && Math.abs(short) >= 1) refused = { px: short, round: null };
 		}
 		// With mounted blocks still to measure, what waits on them runs after their round instead.
 		if (mounts.size === 0) runAfterMeasures();
 		if (!p) return;
+		// After those, so the hold waits for the blocks this round's own write mounts at the edge.
+		if (edge && heldEdge() && to && 'top' in to) settleEdge(edge);
 		for (const listener of [...closed]) listener();
 	}
 
@@ -581,7 +594,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		release(gesture) {
 			drop();
 			const side = gesture && edgeKey(gesture);
-			if (side) edge = { side, key: gesture, settling: false };
+			if (side) edge = { side, key: gesture, scrolling: false, settling: false };
 		},
 		scrolled: followEdge,
 		resolveTargetsWith(next) {
@@ -628,6 +641,8 @@ interface EdgeHold {
 	side: Edge;
 	/** The key that asked, whose default the editor may still prevent; null for a scroll that arrived. */
 	key: Event | null;
+	/** The browser's scroll is on its way to the edge or there; false while only a key has asked. */
+	scrolling: boolean;
 	settling: boolean;
 }
 
@@ -636,6 +651,8 @@ function edgeKey(e: Event): Edge | null {
 	const key = e instanceof KeyboardEvent ? caretEdgeKey(e) : null;
 	// Shift grows a selection and a Mac's Cmd+Left or Right goes to the line's edge: no page scroll.
 	if (!key || key.to === 'doc' || (key.to === 'line' && (key.extend || key.arrow))) return null;
+	// Off a Mac, WebKit scrolls one line by Meta+Up or Down.
+	if (key.arrow && !usesMacEditingConventions()) return null;
 	const at = e.target;
 	if (!(at instanceof HTMLElement) || at.isContentEditable) return null;
 	return at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? null : key.side;

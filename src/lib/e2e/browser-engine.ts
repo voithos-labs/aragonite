@@ -32,13 +32,15 @@ export type EngineCapability =
 	| 'modifierDrop'
 	| 'nativeDrop'
 	| 'pointerAfterDrag'
-	| 'queuedKey';
+	| 'queuedKey'
+	| 'modEndScroll';
 
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
 export function engineSupports(page: Page, capability: EngineCapability): boolean {
 	if (capability === 'cdp' || capability === 'doubleTap') return isChromium(page);
 	if (capability === 'modifierDrop') return !(isWebKit(page) && isWindows);
+	if (capability === 'modEndScroll') return !isWebKit(page) || isMacOS;
 	if (capability === 'nativeDrop') return !isFirefox(page) && !(isWebKit(page) && isMacOS);
 	if (
 		capability === 'inertBackspace' ||
@@ -70,6 +72,7 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 		"Playwright's WebKit sends no pointerup when a drag ends and no pointerdown for the next press, so whatever waits on the release waits on",
 	queuedKey:
 		'Firefox over BiDi stamps a key sent while the page is busy with the time the page frees, so the key cannot be shown to have waited in the queue',
+	modEndScroll: 'WebKit off macOS scrolls nowhere by Ctrl+End',
 	nativeDrop:
 		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",
 	modifierDrop:

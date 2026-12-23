@@ -18,8 +18,8 @@ export interface StubScrollportOpts {
 	viewportTop?: number;
 	contentWidth?: number;
 	/** The browser's own clamp, which a plain property cannot model: a scroll past the content
-	 *  end is refused, so the block held in place can never sit beyond it. */
-	maxScrollTop?: number;
+	 *  end is refused, so the block held in place can never sit beyond it. A getter where it grows. */
+	maxScrollTop?: number | (() => number);
 	/** Round each write to a whole pixel and report the rounded value back, as a real scroller
 	 *  does at device-pixel ratio 1: the other half of what a plain property cannot model. */
 	snapsToPixel?: boolean;
@@ -33,6 +33,7 @@ export function stubScrollport(opts: StubScrollportOpts): Scrollport {
 		maxScrollTop = Infinity,
 		snapsToPixel = false
 	} = opts;
+	const end = typeof maxScrollTop === 'number' ? () => maxScrollTop : maxScrollTop;
 	let scrollTop = 0;
 	return withRelativeScroll({
 		viewportTop: () => viewportTop,
@@ -40,10 +41,10 @@ export function stubScrollport(opts: StubScrollportOpts): Scrollport {
 		contentWidth: () => contentWidth,
 		scrollTop: () => scrollTop,
 		setScrollTop: (value) => {
-			const clamped = Math.max(0, Math.min(value, maxScrollTop));
+			const clamped = Math.max(0, Math.min(value, end()));
 			scrollTop = snapsToPixel ? Math.round(clamped) : clamped;
 		},
-		endTop: () => maxScrollTop,
+		endTop: end,
 		subscribe: () => () => {}
 	});
 }

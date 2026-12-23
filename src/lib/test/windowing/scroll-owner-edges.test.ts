@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Who asks the scroll owner to hold a document edge, what a held edge beats, and when it lets go.
 // Miss-analysis: every hold row held a block or a placed target, and none asked for an edge the
-// browser's own scroll was heading to.
+// browser's own scroll was heading to; then every key row took the key for the scroll, so a key the
+// browser ignores held the edge too, and none grew the end right after the write that reached it.
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { rendered } from '#lib/rendered.js';
 import {
@@ -15,9 +16,10 @@ const END = 900;
 
 /** An owner whose rounds move the block it holds, the caret's block when `caret`. */
 function makeOwner(opts: { caret?: boolean } = {}) {
-	const port = stubScrollport({ viewportHeight: 100, maxScrollTop: END });
-	const owner = stubScrollOwner(port);
 	let growth = 0;
+	let end = END;
+	const port = stubScrollport({ viewportHeight: 100, maxScrollTop: () => end });
+	const owner = stubScrollOwner(port);
 	owner.resolveTargetsWith({
 		resolve: () => null,
 		holdForRound: () => {
@@ -29,14 +31,20 @@ function makeOwner(opts: { caret?: boolean } = {}) {
 		pathAt: () => null,
 		syncScrollTop: () => {}
 	});
-	port.setScrollTop(300);
-	/** A round in which the held block moves `by` px. */
-	async function round(by = 40): Promise<void> {
+	/** The browser's own scroll moving the page to `top`. */
+	function browserScroll(top: number): void {
+		port.setScrollTop(top);
+		owner.scrolled();
+	}
+	browserScroll(300);
+	/** A round in which the held block moves `by` px and the page's end `endBy`. */
+	async function round(by = 40, endBy = 0): Promise<void> {
 		owner.beginRound();
 		growth += by;
+		end += endBy;
 		await rendered();
 	}
-	return { port, owner, round };
+	return { port, owner, round, browserScroll };
 }
 
 function keyOn(target: HTMLElement, init: KeyboardEventInit): KeyboardEvent {
@@ -48,18 +56,56 @@ function keyOn(target: HTMLElement, init: KeyboardEventInit): KeyboardEvent {
 const block = () => document.body.appendChild(document.createElement('div'));
 
 describe('scroll owner: a held document edge', () => {
-	it('End where the browser scrolls by it holds the end at the next round', async () => {
-		const { port, owner, round } = makeOwner();
+	afterEach(() => vi.restoreAllMocks());
+
+	it('End holds the end once the browser scrolls toward it', async () => {
+		const { port, owner, round, browserScroll } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End' }));
+		browserScroll(500);
 		await round();
 		expect(port.scrollTop()).toBe(END);
 	});
 
 	it('Ctrl+Home holds the start', async () => {
-		const { port, owner, round } = makeOwner();
+		const { port, owner, round, browserScroll } = makeOwner();
 		owner.release(keyOn(block(), { key: 'Home', ctrlKey: true }));
+		browserScroll(200);
 		await round();
 		expect(port.scrollTop()).toBe(0);
+	});
+
+	it('a key the browser scrolls nowhere by holds nothing, whatever the editor writes after', async () => {
+		const { port, owner, round } = makeOwner();
+		owner.release(keyOn(block(), { key: 'End', ctrlKey: true }));
+		await round();
+		owner.scrolled();
+		await round();
+		expect(port.scrollTop()).toBe(380);
+	});
+
+	it('Cmd+Down holds the end on a Mac alone: elsewhere it scrolls a line', async () => {
+		for (const [platform, landed] of [
+			['MacIntel', END],
+			['Linux x86_64', 380]
+		] as const) {
+			vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+			const { port, owner, round, browserScroll } = makeOwner();
+			owner.release(keyOn(block(), { key: 'ArrowDown', metaKey: true }));
+			browserScroll(340);
+			await round();
+			expect(port.scrollTop(), platform).toBe(landed);
+		}
+	});
+
+	it('the end that grows right after the write that reached it is held too', async () => {
+		const { port, owner, round, browserScroll } = makeOwner();
+		owner.release(keyOn(block(), { key: 'End' }));
+		browserScroll(500);
+		await round();
+		expect(port.scrollTop()).toBe(END);
+		// No scroll event yet: WebKit sends the one for that write after this round.
+		await round(40, 100);
+		expect(port.scrollTop()).toBe(END + 100);
 	});
 
 	it('a key a caret, a field or the editor takes holds nothing', async () => {
@@ -75,43 +121,45 @@ describe('scroll owner: a held document edge', () => {
 			prevented,
 			keyOn(block(), { key: 'End', shiftKey: true })
 		]) {
-			const { port, owner, round } = makeOwner();
+			const { port, owner, round, browserScroll } = makeOwner();
 			owner.release(asked);
+			browserScroll(400);
 			await round();
-			expect(port.scrollTop()).toBe(340);
+			expect(port.scrollTop()).toBe(440);
 		}
 	});
 
 	it('the block holding the caret beats the held edge', async () => {
-		const { port, owner, round } = makeOwner({ caret: true });
+		const { port, owner, round, browserScroll } = makeOwner({ caret: true });
 		owner.release(keyOn(block(), { key: 'End' }));
+		browserScroll(400);
 		await round();
-		expect(port.scrollTop()).toBe(340);
+		expect(port.scrollTop()).toBe(440);
 	});
 
 	it('the next gesture lets go', async () => {
-		const { port, owner, round } = makeOwner();
+		const { port, owner, round, browserScroll } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End' }));
+		browserScroll(400);
 		owner.release(new Event('pointerdown'));
 		await round();
-		expect(port.scrollTop()).toBe(340);
+		expect(port.scrollTop()).toBe(440);
 	});
 
 	it('a scroll that reaches the end holds it, and one that leaves it lets go', async () => {
-		const { port, owner, round } = makeOwner();
-		port.setScrollTop(END);
-		owner.scrolled();
+		const { port, round, browserScroll } = makeOwner();
+		browserScroll(END);
 		await round(-40);
 		expect(port.scrollTop()).toBe(END);
-		port.setScrollTop(END - 300);
-		owner.scrolled();
+		browserScroll(END - 300);
 		await round();
 		expect(port.scrollTop()).toBe(END - 260);
 	});
 
 	it('lets go once the edge is reached and measured, so a later round holds the block', async () => {
-		const { port, owner, round } = makeOwner();
+		const { port, owner, round, browserScroll } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End' }));
+		browserScroll(500);
 		await round();
 		expect(port.scrollTop()).toBe(END);
 		await rendered();
