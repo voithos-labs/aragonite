@@ -3,7 +3,8 @@
 The prose menu's Paste, a table cell's Paste and a finger's toolbar Paste read the clipboard once
 and hand the read to the same paste Ctrl+V reaches. So the same clipboard lands the same bytes, and
 a picture goes to the host's `onPasteImage` either way. Each row runs Ctrl+V first, then the menu,
-with the same clipboard at the same caret.
+with the same clipboard at the same caret. macOS selects the word under a right-click, so there
+both pastes go over that word.
 
 ## Happy paths
 
@@ -41,3 +42,5 @@ with the same clipboard at the same caret.
   Ctrl+V, so no row put a picture in front of a menu.
 - The copied range was one item long in every engine: Shift+Down from an item's start stops at its
   end. Chromium passed because its clipboard wait took a promise for a yes and never waited.
+- The rows at a caret expected the right-click to keep it, and macOS selects the word instead. They
+  merged on Linux and Windows runs; only the macOS suite opens a menu there.

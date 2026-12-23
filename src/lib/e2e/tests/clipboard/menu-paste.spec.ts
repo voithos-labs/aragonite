@@ -8,14 +8,15 @@ import {
 	refuseClipboardReads,
 	type ClipboardPayload
 } from '../../clipboard-arm';
-import { edgeKey, extendKey } from '../../platform-keys';
+import { edgeKey, extendKey, isMacOS } from '../../platform-keys';
 import { textRunCenter } from '../../text-runs';
 import { wholeBlockInput } from '../../whole-block-input';
 import { waitForAllImagesLoaded } from '../blocks/image/helpers';
 import { getCalls, gotoWithHook, releaseImport, setResponses } from './image-paste-harness';
 
 // A menu's Paste is Ctrl+V's paste: the same clipboard lands the same bytes and hands the host the
-// same pictures, from the prose menu, a table cell's menu and a finger's selection toolbar.
+// same pictures, from the prose menu, a table cell's menu and a finger's selection toolbar. macOS
+// selects the word under a right-click, so there both pastes go over that word, not at a caret in it.
 // Requirements: `requirements/clipboard/menu-paste.md`.
 
 // A 1x1 PNG, which the system clipboard decodes on its way in.
@@ -39,12 +40,15 @@ const pickRow = (page: Page, row: string) =>
 const PROSE: Place = {
 	name: 'the prose menu',
 	doc: 'AB\n',
-	arrive: (editor) => editor.focusBlockAtPath([0], 1),
+	async arrive(editor) {
+		await editor.focusBlockAtPath([0], isMacOS ? 0 : 1);
+		if (isMacOS) await editor.page.keyboard.press(extendKey('lineEnd'));
+	},
 	async menu(editor, row) {
 		await editor.openBlockMenuAtSelection();
 		await pickRow(editor.page, row);
 	},
-	with: (text) => `A${text}B\n`
+	with: (text) => (isMacOS ? `${text}\n` : `A${text}B\n`)
 };
 
 const CELL: Place = {
@@ -53,13 +57,13 @@ const CELL: Place = {
 	async arrive(editor) {
 		await editor.page.locator('.table-cell').nth(1).click();
 		await editor.page.keyboard.press(edgeKey('lineStart'));
-		await editor.page.keyboard.press('ArrowRight');
+		await editor.page.keyboard.press(isMacOS ? extendKey('lineEnd') : 'ArrowRight');
 	},
 	async menu(editor, row) {
 		await editor.rightClickAtSelection();
 		await pickRow(editor.page, row);
 	},
-	with: (text) => `| A |\n| --- |\n| 1${text}2 |\n`
+	with: (text) => `| A |\n| --- |\n| ${isMacOS ? text : `1${text}2`} |\n`
 };
 
 const TOOLBAR: Place = {
@@ -148,7 +152,7 @@ test.describe('a menu’s Paste of a picture, beside Ctrl+V', () => {
 			await expect.poll(async () => (await getCalls(page)).length).toBe(1);
 			await editor.focusBlockAtPath([0], 2);
 			await releaseImport(page);
-			await editor.bridge.waitForSourceEquals(`A${SHOT}B\n\nmore\n`);
+			await editor.bridge.waitForSourceEquals(`${PROSE.with(SHOT)}\nmore\n`);
 		}
 	});
 
@@ -175,7 +179,7 @@ test.describe('a menu’s Paste of a picture, beside Ctrl+V', () => {
 			await expect.poll(() => editor.clipboard.types()).toContain('image/png');
 			await PROSE.arrive(editor);
 			await paste();
-			await editor.bridge.waitForSourceEquals(`A${IMAGE}B\n\n${IMAGE}\n`);
+			await editor.bridge.waitForSourceEquals(`${PROSE.with(IMAGE)}\n${IMAGE}\n`);
 			expect(await getCalls(page)).toEqual([]);
 		}
 	});
@@ -192,7 +196,7 @@ test.describe('a menu’s Paste of a picture, beside Ctrl+V', () => {
 			await editor.waitForClipboardContains('- one\n- two');
 			await PROSE.arrive(editor);
 			await paste();
-			await editor.bridge.waitForSourceContains('twoB');
+			await editor.bridge.waitForSourceContains(isMacOS ? 'two\n\n- one' : 'twoB');
 			landed.push(await editor.bridge.getSource());
 		}
 		expect(landed[1]).toBe(landed[0]);
