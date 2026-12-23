@@ -255,6 +255,43 @@ test.describe('a half-typed field over part of the document', () => {
 	});
 });
 
+test.describe("a formula's source, half typed", () => {
+	// [the document with `^` where the caret stands and `~` where the peer writes, what they write]
+	const ROWS: Record<string, [string, string]> = {
+		'a letter above it': ['t~op\n\n$$\nx^\n$$\n\nlast\n', 'PEER'],
+		'a block above it': ['~top\n\n$$\nx^\n$$\n\nlast\n', 'PEER\n\n'],
+		'a letter below it': ['top\n\n$$\nx^\n$$\n\nla~st\n', 'PEER'],
+		'a letter in the same quote': ['> t~op\n>\n> $$\n> x^\n> $$\n\nlast\n', 'PEER'],
+		'a block in the same quote': ['> ~top\n>\n> $$\n> x^\n> $$\n\nlast\n', 'PEER\n>\n> ']
+	};
+	for (const [where, [marked, insert]] of Object.entries(ROWS))
+		test(`and ${where}: the text and the caret stay, and an undo takes only the person's`, async ({
+			page
+		}) => {
+			const filled = (theirs: string, mine: string) =>
+				marked.replace('~', theirs).replace('^', mine);
+			await gotoReady(page, '/test/collab?math=on');
+			await begin(page, filled('', ''), true);
+			await clickInPlace(editorB(page).locator('.math-block-render'));
+			const source = editorB(page).locator('.math-block-source');
+			await expect(source).toBeFocused();
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.type('+ab');
+			await page.keyboard.press('ArrowLeft');
+			await peer(page, marked.replace('^', '').indexOf('~'), insert);
+			await expect.poll(() => text(page)).toBe(filled(insert, ''));
+			await page.keyboard.type('NEW');
+			await expect(source).toHaveText(/x\+aNEWb/);
+			await clickInPlace(editorB(page).locator('.paragraph-block').last());
+			await expect.poll(() => text(page)).toBe(filled(insert, '+aNEWb'));
+			const other = () => page.evaluate(() => (window as any).__test.text('a'));
+			expect(await other()).toBe(filled(insert, '+aNEWb'));
+			await page.keyboard.press('ControlOrMeta+z');
+			await expect.poll(() => text(page)).toBe(filled(insert, ''));
+			expect(await other()).toBe(filled(insert, ''));
+		});
+});
+
 test.describe("a plugin's rows over a range", () => {
 	const SOURCE = 'abc def ghi\n\nnext\n';
 

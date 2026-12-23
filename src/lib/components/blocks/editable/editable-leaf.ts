@@ -475,6 +475,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 			pendingReveal = null;
 			openedAs = null;
 			reported = null;
+			filled = null;
 			editableSurface.noteShownSource(null);
 		}
 		deps.setRevealed?.(value);
@@ -498,10 +499,16 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		if (offset !== null) setCaret(reshaped?.caret ?? offset);
 	}
 
+	// What a shown render-primary source was filled from: a write elsewhere redraws the block with the
+	// same bytes, and leaves the source, and what's typed in it, alone.
+	let filled: { el: HTMLElement; from: string } | null = null;
+
 	function syncSource(): void {
 		const text = sourceText();
 		const el = deps.getEl();
 		if (!el) return;
+		if (mode === 'render-primary' && filled?.el === el && filled.from === text) return;
+		filled = { el, from: text };
 		const pending = pendingCursor;
 		pendingCursor = null;
 		if ((el.textContent ?? '') !== text) {
@@ -828,8 +835,8 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		}
 	};
 
-	// Mirrors a raw change from outside (undo, a structural replace) into the source; nothing moves
-	// a shown render-primary source's raw before blur.
+	// Mirrors a raw change from outside (an undo, a structural replace, another person's write) into
+	// the source.
 	const syncAttachment = () => {
 		syncSource();
 		const at = pendingReveal;
