@@ -176,6 +176,34 @@ export async function liveDemoteHeading(ctx: SimContext, blockIndex: number): Pr
 	});
 }
 
+/** Enter where Home leaves the caret on a heading whose text opens with hidden markers moves the
+ *  whole heading down, markers and all, as on a plain heading. */
+export async function liveEnterAtMarkedHeading(ctx: SimContext, blockIndex: number): Promise<void> {
+	await inLiveMode(ctx, async () => {
+		const before = await ctx.editor.bridge.getSource();
+		const raw = await blockRaw(ctx, blockIndex);
+		if (!/^#+ [*_`~[]/.test(raw)) {
+			throw new Error(
+				`[${ctx.label}] block ${blockIndex} is no heading opening with markers: ${raw}`
+			);
+		}
+		await ctx.editor.clickBlock(blockIndex);
+		await ctx.page.keyboard.press(edgeKey('lineStart'));
+		await ctx.editor.waitForRenderFlush();
+		await ctx.page.keyboard.press('Enter');
+		await ctx.editor.bridge.waitForSourceWith((s, prev) => s !== prev, before);
+
+		const moved = await blockRaw(ctx, blockIndex + 1);
+		if (moved !== raw) {
+			throw new Error(
+				`[${ctx.label}] Enter at the heading's start did not move it down whole.\n` +
+					`EXPECTED block ${blockIndex + 1}: ${JSON.stringify(raw)}\nACTUAL: ${JSON.stringify(moved)}`
+			);
+		}
+		await undoOnceTo(ctx, before, 'live Enter at a marked heading');
+	});
+}
+
 /** Enter inside the `**` pair that `content` sits in closes it and opens it again, so both
  *  halves are balanced; the other modes split the line byte for byte instead. */
 export async function liveSplitInsideConstruct(

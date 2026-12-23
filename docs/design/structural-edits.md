@@ -26,7 +26,7 @@ Every structural operation is a tree mutation performed by the editor shell, nev
 **Split.** Cut `raw` at the cursor offset and re-parse each half as the blocks it holds, normally one apiece. The original keeps its ID; every other node gets a fresh one. Offsets are raw offsets, markers included, and the block component translates DOM position to raw offset; the marker isn't duplicated, the second half re-parsing as its natural kind. Three edge rules:
 
 - A cut landing _on_ a line ending ends the first half with it, rather than opening the second with a blank line the user never typed.
-- A cut at or before an ATX heading's text moves the whole heading down, `#` and all. An empty heading left above is nothing anyone asked for. A caret that stood at the text's start lands there again, past the `#`.
+- A cut at or before an ATX heading's text moves the whole heading down, `#` and all. An empty heading left above is nothing anyone asked for. A caret that stood at the text's start lands there again, past the `#`. In live mode a cut with only hidden markers before it counts as one at the text's start, in any block, since Home on `# **Bold**` puts the caret past the `**` (`src/lib/core/inline/live-edit/live-split.ts` :: `cutPastHiddenOpeners`).
 - A structural suffix (raw past the content range: a setext underline, or an ATX heading's closing `#` run) stays with the first half, so the split can't strand it below where it reparses as something else.
 
 A multi-block paste cuts its target with the same function (`src/lib/tree-operations/structural-suffix.ts` :: `cutKeepingStructure`), so all three hold there too.

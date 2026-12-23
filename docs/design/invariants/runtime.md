@@ -165,6 +165,7 @@ These checks run in three kinds of place:
 | G1.351 | No local `edit` is heard while a peer's change waits | A·N |
 | G1.358 | An undo or redo of an entry with a trail leaves the text before it with the trail's step undone | A·N |
 | G1.377 | A block the tree no longer holds at its path writes nothing to its old place | A·N |
+| G1.432 | A split never leaves a heading that had text as an empty heading above the cut | A·N |
 | G4.371 | A block a plugin holds answers only where its node stands, and loses it only where a write said it changed | A·N |
 
 ### The entries
@@ -464,5 +465,7 @@ These checks run in three kinds of place:
 **G1.358 · A trail is its entry's step** (`trail-install`). Once a peer has written, each entry keeps its step as byte changes, recorded from every write the editor made into it. An undo or redo of such an entry leaves the text it found with that step undone. An entry no peer's write has moved yet installs its snapshot, so there the check also catches a write the recorder missed. `checkTrailInstalled` · `history.ts :: restore` · `undo-beside-a-peer.svelte.test.ts`.
 
 **G1.377 · A torn-down block writes nothing** (`stale-block-write`). Typing can fold a block into its neighbour, and the removed block still blurs with its old index, so an empty heading's demote would land on whatever stands there now. A repair or a command from a block whose node isn't the tree's at its path writes nothing, and a shown source's Enter splits nothing; a typed write skips the read, since a key reaches only a live block. Dev fails a refused command, which only a live block sends. `standsInTree` · `surface-write.ts` · `stale-block-write.test.ts`, `torn-down-block-write.spec.ts`.
+
+**G1.432 · A split keeps a heading's text** (`split-keeps-heading-text`). A cut with no text before it moves the whole heading down, `#` and all, in live mode past hidden openers too. An emptied `# ` left above draws nothing, and blurring it clears it in an undo step of its own. Dev fails a split whose first half reads as an empty heading. `checkSplitKeepsHeadingText` · `node-ops.ts :: splitHalves` · `split-keeps-heading-text.test.ts`, `marked-heading-head.test.ts`.
 
 **G4.371 · A held block reads only its node's place** (`held-block-place`). A held block moves where it was last seen through the runs each write reports and answers only where its own node stands, so a block a write replaced reads -1, never a neighbour. Dev compares each moved read with a fresh walk once per version: a read the walk disagrees with, or a block lost from a slot no run named, means a write under-reported. `checkHeldBlockPlace` · `commit/document-read.ts` · `held-block.svelte.test.ts`, `held-block-routes.svelte.test.ts`.
