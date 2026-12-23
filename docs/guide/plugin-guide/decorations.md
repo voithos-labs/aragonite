@@ -19,7 +19,7 @@ const hover = (at: MarkAt | null) => (at ? popup.show(at.range, at.anchor) : pop
 export const shouty = definePlugin({
 	name: 'shouty',
 	version: '1.0.0',
-	editor: '^0.12.0',
+	editor: '^0.12.1',
 	contributes: () => ({
 		paint(block) {
 			const marks: Paint[] = [];
@@ -90,7 +90,7 @@ const open = (at: MarkAt) => popup.show(at.range, at.anchor);
 export const glossary = definePlugin({
 	name: 'glossary',
 	version: '1.0.0',
-	editor: '^0.12.0',
+	editor: '^0.12.1',
 	contributes: () => ({
 		paint: (block) =>
 			findTerms(block.text).map(({ start, end }) => ({

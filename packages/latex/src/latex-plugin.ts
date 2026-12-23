@@ -21,8 +21,8 @@ const MATH_FENCE: CodeHighlighter = { languages: () => [{ name: 'math' }], highl
 
 export const latex = definePlugin<LatexOptions>({
 	name: 'latex',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	defaults: { blockLayout: 'split' },
 	contributes({ renderer, blockLayout }) {
 		const renders = mathRenders(renderer);

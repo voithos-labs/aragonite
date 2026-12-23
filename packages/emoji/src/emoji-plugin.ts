@@ -51,7 +51,7 @@ const shortcode = inline<string>({
 /** Emoji shortcodes: list `emoji` in an editor's plugins. */
 export const emoji = definePlugin({
 	name: 'emoji',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes: () => ({ inlines: [shortcode] })
 });

@@ -22,8 +22,8 @@ export interface SpellcheckOptions extends EnglishDictionaryOptions {
 
 export const spellcheck = definePlugin<SpellcheckOptions>({
 	name: 'spellcheck',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes(options) {
 		const { hoverOpenDelay: openDelay, hoverCloseDelay: closeDelay } = options;
 		const typing = createTypingWord();

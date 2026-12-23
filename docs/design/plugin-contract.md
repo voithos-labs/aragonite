@@ -137,7 +137,7 @@ import { definePlugin } from '@voithos-labs/aragonite/plugin';
 export const callouts = definePlugin({
 	name: 'callouts',
 	version: '1.0.0',
-	editor: '^0.12.0',
+	editor: '^0.12.1',
 	defaults: { maxDepth: 6 },
 	contributes: (options) => ({
 		setup(editor) {

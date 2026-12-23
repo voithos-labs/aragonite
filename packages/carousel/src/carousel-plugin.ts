@@ -18,8 +18,8 @@ export interface CarouselData {
 /** Image carousels: list `carousel` in an editor's plugins. */
 export const carousel = definePlugin({
 	name: 'carousel',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes: () => ({
 		blocks: [
 			container<CarouselData>({

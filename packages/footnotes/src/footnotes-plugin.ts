@@ -86,8 +86,8 @@ const definition = container<DefinitionData>({
 /** GFM footnotes: list `footnotes` in an editor's plugins. */
 export const footnotes = definePlugin({
 	name: 'footnotes',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes: () => ({ blocks: [definition], inlines: [reference] })
 });
 

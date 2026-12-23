@@ -11,8 +11,8 @@ import { TYPING_PAUSE_MS } from './typing-pause';
 /** List `highlightOccurrences` in an editor's plugins, and style `.decoration-overlay.hl-occurrence`. */
 export const highlightOccurrences = definePlugin({
 	name: 'highlight-occurrences',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes() {
 		let word: string | null = null;
 		let typing = false;

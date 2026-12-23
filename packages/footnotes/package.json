@@ -1,6 +1,6 @@
 {
 	"name": "@voithos-labs/aragonite-footnotes",
-	"version": "0.12.0",
+	"version": "0.12.1",
 	"description": "gfm footnotes for aragonite, the cute markdown editor lib",
 	"keywords": [
 		"aragonite-plugin",
@@ -48,7 +48,7 @@
 		"prepack": "npm run build"
 	},
 	"peerDependencies": {
-		"@voithos-labs/aragonite": "0.12.0",
+		"@voithos-labs/aragonite": "0.12.1",
 		"svelte": "^5.57.0"
 	},
 	"peerDependenciesMeta": {
