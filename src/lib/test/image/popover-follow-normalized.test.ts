@@ -4,14 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { rendered } from '#lib/rendered.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { getInlineContent } from '../../core/inline/inline-cache';
 import { parse } from '../../core/parser';
 import type { CstNode, Document } from '../../core/nodes';
-import { createEditorEvents } from '../../editor-events';
 import { makeInlineRange, makeStubController } from '../harness/editor-actions';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { testLeaf } from '#lib/test/harness/test-kinds.js';
@@ -35,13 +33,12 @@ function secondImageSelected(kind: string) {
 	(doc.children[0] as CstNode).kind = kind as CstNode['kind'];
 	const selection = createSelectionState();
 	const committer = createImageEditCommitter({
-		textMoves: createTextMoves(),
+		track: () => () => {},
 		caretWriter: testCaretWriter,
 		getDoc: () => doc,
 		getEditorEl: () => null,
 		selection,
 		inlineRange: makeInlineRange(() => doc, makeStubController()),
-		events: createEditorEvents(),
 		reading: fixtureReading()
 	});
 	selectWidgetWhole(

@@ -148,6 +148,9 @@ export const SOURCE = {
 	linkCard: 'src/lib/components/link-card/LinkCard.svelte',
 	readingFocus: 'src/lib/components/editor-root/reading-focus.svelte.ts',
 	linkCardHost: 'src/lib/components/link-card/LinkCardHost.svelte',
+	linkCardCommit: 'src/lib/components/link-card/link-card-commit.ts',
+	imageEditCommit: 'src/lib/components/image/image-edit-commit.ts',
+	editorView: 'src/lib/editor-view.ts',
 
 	// ── Bundled plugins and styles ──────────────────────────────────────────
 	latexBlockMath: 'packages/latex/src/BlockMath.svelte',
@@ -323,6 +326,9 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	linkCard: 'function focusStops(',
 	readingFocus: 'export function createReadingFocus',
 	linkCardHost: 'opensLinkCard(',
+	linkCardCommit: 'export function createLinkCardCommitter',
+	imageEditCommit: 'export function createImageEditCommitter',
+	editorView: 'export function createEditorView',
 
 	// ── Bundled plugins and styles ──────────────────────────────────────────
 	latexBlockMath: 'function keepSourceFocus(',

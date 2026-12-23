@@ -1266,7 +1266,7 @@ await editor.view.reveal(block, { align: 'center' }); // true once it's on scree
 const unpin = editor.view.overlay(badge, block); // your element, at the block's top-left corner
 ```
 
-An overlay moves with its block through scrolls and edits, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+An overlay moves with its block through scrolls and edits, hides while a scroller inside the document (a carousel, a long code line) has its place out of view, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
 
 To take the reader somewhere, `select(block.from)` lands the caret at the block's start and scrolls it into view, and `view.reveal(block)` scrolls it into view without moving the caret. `reveal` opens a closed `<details>` on the way; `select` leaves it closed ([Restoring a selection](#restoring-a-selection)).
 

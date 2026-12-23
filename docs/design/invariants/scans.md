@@ -280,6 +280,8 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
+| G4.537 | What is drawn over the blocks from outside them follows the layout track | L |
+| G4.538 | Each capture of every scroller's scroll is a listed file | L |
 | G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
 | G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
@@ -825,6 +827,10 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.484 · A block's own removal of a selection is written in one file.** A cut, the menu's Cut and a break key or command over a selection in a text block or a table cell remove it through `components/blocks/editable/surface-write.ts :: selectionRemover`, which waits for a shown source to be written first. A removal written anywhere else under `components/` (`selectionRemoval`, or `replaceDrawnRange` or `drawnRangeWrite` with nothing typed) fails it. `lint/selection-removal-home.test.ts`.
 
 **G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
+
+**G4.537 · Over the blocks, on the track.** An element drawn beside the blocks (a plugin's overlay, the link card, a picture's ring) stays put when they move, and a list per element of what moves them always missed something. `components/overlays/layout-track.ts :: createLayoutTrack` keeps the one list. A file that writes a measured `top` calls its `track` or is allowed with what moves it instead: the selection handles and the paint between blocks still keep their own. `lint/drawn-over-blocks.test.ts` · `placed-over-text.spec.ts`.
+
+**G4.538 · Who hears every scroll.** A captured `scroll` runs each frame of any scroller's scroll. What follows its text goes through the layout track, which leaves the editor's own scroll out; a new capture says in the list why it can't. `lint/drawn-over-blocks.test.ts`.
 
 **G4.558 · Retired upward.** No flush runs on an update's stack, where Svelte's `flushSync` can drop the host app's own `{#if}` branches (Svelte 5.58.1 on). It runs only in `src/lib/rendered.ts`, from the wait's own microtask, and G4.4's import row holds that. What must be in place when a call returns is placed while the component renders (`components/drawn-block/DrawnSlot.svelte`). React's `flushSync` flushes only React, so it passes. `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
 

@@ -5,7 +5,6 @@ import { rendered } from '../../rendered';
 import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
-import type { EditorEvents } from '../../editor-events';
 import { FALLBACK_CONTENT_WIDTH } from '../../windowing/typography-estimates';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
@@ -22,8 +21,7 @@ import { blockContentElAt, widgetElAt } from '../../caret/block-el-lookup';
 import type { Reading } from '../../schema/reading';
 import { widgetNodeIn, widgetSpanAt } from '../blocks/text/widget-adjacency';
 import { observeResizeNow } from '../../windowing/observe-resize';
-import type { TextMoves } from '../overlays/text-moves';
-import { wireOverlayRemeasure } from '../overlays/remeasure';
+import type { LayoutTrack } from '../overlays/layout-track';
 
 // ── Public API ──────────────────────────────────────────────────────────
 
@@ -34,11 +32,11 @@ export interface ImageEditCommitterDeps {
 	caretWriter: CaretWriter;
 	/** The editor's inline range write, which every popover edit goes through. */
 	inlineRange: InlineRangeCommit;
-	events: EditorEvents;
 	/** How the editor reads its bytes: the image is found in the block as drawn, and the block's
 	 *  own raw-write rule reads its grammar. */
 	reading: Reading;
-	textMoves: TextMoves;
+	/** Keeps the overlay on its picture, whatever moves the blocks. */
+	track: LayoutTrack['track'];
 }
 
 export interface SelectedImageFields {
@@ -66,7 +64,7 @@ export interface ImageEditCommitter {
 }
 
 export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEditCommitter {
-	const { getDoc, getEditorEl, selection, inlineRange, events } = deps;
+	const { getDoc, getEditorEl, selection, inlineRange } = deps;
 
 	const imageAt = (target: WidgetTarget): InlineNode | null => {
 		const paragraph = blockNodeAt(getDoc(), target.paragraphPath);
@@ -212,12 +210,13 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		let stopObserving: (() => void) | null = null;
 		let observed: HTMLElement | null = null;
 
-		const update = () => {
+		const measure = () => {
 			const widgetEl = getSelectedImageFields()?.widgetEl;
 			if (!widgetEl) return;
 			if (widgetEl !== observed) {
 				stopObserving?.();
-				stopObserving = observeResizeNow(widgetEl, update);
+				// At once, not a pass later: a resize drag needs the ring on the picture's edge this frame.
+				stopObserving = observeResizeNow(widgetEl, () => measure()?.());
 				observed = widgetEl;
 			}
 			const wRect = widgetEl.getBoundingClientRect();
@@ -225,41 +224,19 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 			const cs = getComputedStyle(editorEl);
 			const borderTop = parseFloat(cs.borderTopWidth) || 0;
 			const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
-			overlayEl.style.top = `${wRect.top - eRect.top - borderTop + editorEl.scrollTop}px`;
-			overlayEl.style.left = `${wRect.left - eRect.left - borderLeft + editorEl.scrollLeft}px`;
-			overlayEl.style.width = `${wRect.width}px`;
-			overlayEl.style.height = `${wRect.height}px`;
+			const top = wRect.top - eRect.top - borderTop + editorEl.scrollTop;
+			const left = wRect.left - eRect.left - borderLeft + editorEl.scrollLeft;
+			return () => {
+				overlayEl.style.top = `${top}px`;
+				overlayEl.style.left = `${left}px`;
+				overlayEl.style.width = `${wRect.width}px`;
+				overlayEl.style.height = `${wRect.height}px`;
+			};
 		};
-		update();
-
-		// A scroller holding the widget, or text moving above it (a font load), shifts it unresized.
-		const unwireMoves = wireOverlayRemeasure({
-			el: overlayEl,
-			editorRoot: editorEl,
-			blockRef: undefined,
-			measure: update,
-			textMoves: deps.textMoves,
-			anchor: () => getSelectedImageFields()?.widgetEl
-		});
-		// Edits above the widget shift its y without resizing it.
-		const unsubscribeEdit = events.on('edit', update);
-		window.addEventListener('resize', update);
-
-		// Sibling images settling shift the widget's y without resizing it; capture phase,
-		// since neither event bubbles.
-		const onImgSettle = (e: Event) => {
-			if (e.target instanceof HTMLImageElement) update();
-		};
-		editorEl.addEventListener('load', onImgSettle, true);
-		editorEl.addEventListener('error', onImgSettle, true);
-
+		const stopTracking = deps.track(measure);
 		return () => {
+			stopTracking();
 			stopObserving?.();
-			unwireMoves();
-			unsubscribeEdit();
-			window.removeEventListener('resize', update);
-			editorEl.removeEventListener('load', onImgSettle, true);
-			editorEl.removeEventListener('error', onImgSettle, true);
 		};
 	}
 

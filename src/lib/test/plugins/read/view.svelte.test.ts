@@ -137,13 +137,13 @@ describe('an overlay', () => {
 		const observed = vi.spyOn(MutationObserver.prototype, 'observe');
 		const disconnected = vi.spyOn(MutationObserver.prototype, 'disconnect');
 		const { editor, m } = await mounted();
-		const root = m.target.querySelector('.editor');
-		const onRoot = () => observed.mock.calls.filter(([target]) => target === root);
+		const list = m.target.querySelector('.editor > .block-list');
+		const onList = () => observed.mock.calls.filter(([target]) => target === list);
 		typeInto(surfaceAt(m, [0]), 'introX');
 		await m.settle();
-		expect(onRoot()).toEqual([]);
+		expect([onList(), list === null]).toEqual([[], false]);
 		const off = editor.view.overlay(pinned(), editor.doc.blocks[0]);
-		expect(onRoot()).toHaveLength(1);
+		expect(onList()).toHaveLength(1);
 		const before = disconnected.mock.calls.length;
 		off();
 		expect(disconnected.mock.calls.length).toBe(before + 1);
@@ -177,8 +177,8 @@ function viewOver(source: string, rects: Partial<Parameters<typeof createEditorV
 		root: () => root,
 		layer: () => layer,
 		caretTargetAt: () => null,
-		resized: () => () => {},
-		events: { on: () => () => {} }
+		scrolledOut: () => false,
+		track: (measure) => (measure()(), () => {})
 	});
 	return { view: built.view, dispose: () => (built.dispose(), root.remove()) };
 }

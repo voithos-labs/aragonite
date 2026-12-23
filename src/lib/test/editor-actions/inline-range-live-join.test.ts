@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { createImageEditCommitter } from '#lib/components/image/image-edit-commit.js';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
@@ -35,13 +34,12 @@ describe("the image overlay's Remove", () => {
 	] as const)('removes %s: %j', async (_label, source, mode, expected) => {
 		const h = harness(source, mode);
 		const committer = createImageEditCommitter({
-			textMoves: createTextMoves(),
+			track: () => () => {},
 			caretWriter: testCaretWriter,
 			getDoc: () => h.doc,
 			getEditorEl: () => null,
 			selection: createSelectionState(),
 			inlineRange: h.inlineRange,
-			events: h.events,
 			reading: h.reading
 		});
 

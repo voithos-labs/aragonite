@@ -6,10 +6,8 @@ import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
-import { createEditorEvents } from '#lib/editor-events.js';
 import LinkCard from '#lib/components/link-card/LinkCard.svelte';
 import LinkCardHost from '#lib/components/link-card/LinkCardHost.svelte';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import {
 	createLinkCardState,
 	type LinkCardOptions
@@ -150,7 +148,6 @@ describe('IME guard', () => {
 			props: {
 				card,
 				inlineRange: {} as InlineRangeCommit,
-				events: createEditorEvents(),
 				getDoc: () => parse('Visit [example](https://example.com) now\n'),
 				getEditorEl: () => target,
 				measureRange: () => [],
@@ -161,7 +158,7 @@ describe('IME guard', () => {
 				caretRestore: { save: vi.fn(), saveCurrent: vi.fn(), restore } as CaretRestore,
 				menuPresence: createMenuPresence({ isReading: () => false }),
 				commands: commandContext(),
-				textMoves: createTextMoves()
+				track: () => () => {}
 			}
 		});
 		card.enter({ path: [0], sourceStart: 6 });

@@ -1,7 +1,7 @@
 /**
  * Tells the overlays and the drawn caret when text inside a block may have moved while the block's
- * box kept its size, which no resize observer sees. Whatever makes such a change reports it here, and each overlay
- * over that text measures once, a render later, against the rendered result.
+ * box kept its size, which no resize observer sees. Whatever makes such a change reports it here,
+ * and each overlay over that text measures once, a render later, against the rendered result.
  */
 
 import { rendered } from '../../rendered';
@@ -15,6 +15,9 @@ export interface TextMoves {
 	movedWithin(el: Element): void;
 	/** Text in every block may have moved. */
 	movedEverywhere(): void;
+	/** Calls `listen` at each report, before its render, for what is drawn over the blocks from
+	 *  outside them, which no block holds; returns the disposer. */
+	everyMove(listen: () => void): () => void;
 	/** Reports the image and font loads under `root`; returns the disposer. */
 	install(root: HTMLElement): () => void;
 }
@@ -27,6 +30,7 @@ interface Watcher {
 export function createTextMoves(): TextMoves {
 	const watchers = new Set<Watcher>();
 	const due = new Set<Watcher>();
+	const listeners = new Set<() => void>();
 	let flushQueued = false;
 
 	// After the render, so the measure reads the rendered result and never writes overlay state
@@ -48,10 +52,12 @@ export function createTextMoves(): TextMoves {
 		for (const w of watchers) {
 			if (block.contains(w.host) || w.host.contains(block)) queue(w);
 		}
+		for (const listen of listeners) listen();
 	}
 
 	function movedEverywhere(): void {
 		for (const w of watchers) queue(w);
+		for (const listen of listeners) listen();
 	}
 
 	return {
@@ -65,6 +71,10 @@ export function createTextMoves(): TextMoves {
 		},
 		movedWithin,
 		movedEverywhere,
+		everyMove(listen) {
+			listeners.add(listen);
+			return () => void listeners.delete(listen);
+		},
 		install(root) {
 			// Neither event bubbles, so the root listens in the capture phase.
 			const onImage = (e: Event) => {

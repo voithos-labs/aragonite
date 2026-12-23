@@ -31,9 +31,9 @@ export function waitForFirstImageLoaded(page: Page): Promise<void> {
 }
 
 // Every widget's picture, none at all included: a spec staging one image's reflow against another
-// needs both decoded, and a row table can run the same wait over a shape with no picture.
-export async function waitForAllImagesLoaded(page: Page): Promise<void> {
-	const images = page.locator(WIDGET_IMAGE);
+// needs both decoded. `within` leaves out a picture elsewhere that the spec is holding back.
+export async function waitForAllImagesLoaded(page: Page, within = ''): Promise<void> {
+	const images = page.locator(`${within} ${WIDGET_IMAGE}`);
 	if ((await images.count()) > 0) await waitForImagesDecoded(images);
 }
 

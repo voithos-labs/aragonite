@@ -4,14 +4,12 @@ import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect } from 'vitest';
 import { rendered } from '#lib/rendered.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { getInlineContent } from '../../core/inline/inline-cache';
 import type { CstNode } from '../../core/nodes';
 import { selectWidgetWhole } from '../../selection/place-caret';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import { parse } from '../../core/parser';
-import { createEditorEvents } from '../../editor-events';
 import { makeInlineRange, makeStubController } from '../harness/editor-actions';
 import type { Document } from '../../core/nodes';
 import { fixtureReading } from '../harness/fixture-grammar';
@@ -22,13 +20,12 @@ function selectedAt(raw: string, sourceStart: number) {
 	let doc: Document = parse(raw);
 	const selection = createSelectionState();
 	const committer = createImageEditCommitter({
-		textMoves: createTextMoves(),
+		track: () => () => {},
 		caretWriter: testCaretWriter,
 		getDoc: () => doc,
 		getEditorEl: () => null,
 		selection,
 		inlineRange: makeInlineRange(() => doc, makeStubController()),
-		events: createEditorEvents(),
 		reading: fixtureReading()
 	});
 	selectWidgetWhole(

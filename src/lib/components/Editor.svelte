@@ -36,6 +36,7 @@
 	import { createCaretMemory } from '../caret/caret-memory';
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
+	import { clippedBetween } from '../caret/drawn-caret-measure';
 	import { createCompositionTracker } from '../browser/composition';
 	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
@@ -151,6 +152,7 @@
 	import { createKindCue } from './kind-cue.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
+	import { createLayoutTrack } from './overlays/layout-track';
 	import {
 		installEditorFocusAnnouncer,
 		installModActiveTracker,
@@ -968,17 +970,27 @@
 		readSelection: readNativeSelection
 	});
 
+	const textMoves = createTextMoves();
+	const layoutTrack = createLayoutTrack({
+		root: () => editorEl ?? null,
+		list: () => editorEl?.querySelector(':scope > .block-list') ?? null,
+		widthProbe: () => widthProbeEl ?? null,
+		events,
+		textMoves
+	});
+
 	const editorView = createEditorView({
 		rects,
 		read: documentRead,
 		root: () => editorEl ?? null,
 		layer: () => overlayLayerEl ?? null,
 		caretTargetAt: (root, x, y) => rootGestures.caretTargetAtPoint(root, x, y),
-		resized(listen) {
-			const list = editorEl?.querySelector(':scope > .block-list');
-			return list ? observeResize(list, listen) : () => {};
+		scrolledOut(path, box, of) {
+			const el = of === 'text' ? getBlockElByPath([...path]) : getBlockBoxByPath([...path]);
+			const inner = of === 'text' ? el : el?.parentElement;
+			return !!inner && !!editorEl && clippedBetween(inner, editorEl, box);
 		},
-		events
+		track: layoutTrack.track
 	});
 	onDestroy(editorView.dispose);
 
@@ -1126,8 +1138,6 @@
 			kindAnnouncement = label;
 		}
 	});
-
-	const textMoves = createTextMoves();
 
 	/* --------------------------- Context provision ---------------------------- */
 
@@ -1633,6 +1643,17 @@
 			port: scrollOwner.port,
 			compensate: rootScroll.compensate
 		});
+	});
+
+	// Its size moves every block and no box the track watches; its first report covers a header
+	// that came late, and one that goes reports on the way out.
+	$effect(() => {
+		if (!headerEl) return;
+		const stop = observeResize(headerEl, layoutTrack.moved);
+		return () => {
+			stop();
+			layoutTrack.moved();
+		};
 	});
 
 	/* --------------------------- Focus attribution ---------------------------- */
@@ -2347,12 +2368,11 @@
 		{menuPresence}
 		fieldCaret={imageFieldCaret}
 		editorTakesChord={claimsChord}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<LinkCardHost
 		card={linkCard}
 		{inlineRange}
-		{events}
 		{getDoc}
 		getEditorEl={() => editorEl ?? null}
 		measureRange={rects.rangeRects}
@@ -2362,7 +2382,7 @@
 		{reading}
 		{menuPresence}
 		{commands}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<InlineMenuHost
 		menu={inlineMenu}
