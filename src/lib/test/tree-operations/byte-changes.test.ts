@@ -1,5 +1,5 @@
 // A position, and a write's changes, moved past another write on the same bytes; two writes
-// composed into one; a write inverted.
+// composed into one; a write inverted; two edits of one text made together.
 import { describe, expect, it } from 'vitest';
 import {
 	changedBytes,
@@ -7,6 +7,7 @@ import {
 	invertChanges,
 	mapChanges,
 	mapPos,
+	mergedText,
 	type ByteChange
 } from '#lib/tree-operations/byte-changes.js';
 
@@ -132,5 +133,19 @@ describe('two writes as one, and a write undone', () => {
 		const undo = invertChanges([at(1, 2, 'BB'), at(5, 7)], X);
 		expect(undo).toEqual([at(1, 3, 'b'), at(6, 6, 'fg')]);
 		expect(apply(apply(X, [at(1, 2, 'BB'), at(5, 7)]), undo)).toBe(X);
+	});
+});
+
+describe('a field’s unsaved text and a write under it (mergedText)', () => {
+	it.each([
+		['the field alone', 'cat', 'catty', 'cat', 'catty'],
+		['the write alone', 'cat', 'cat', 'dog', 'dog'],
+		['text at two places', 'cat', 'cat!', 'a cat', 'a cat!'],
+		['text at one place, the write’s first', 'cat', 'catMINE', 'catTHEIRS', 'catTHEIRSMINE'],
+		['a write over what the field added to', 'cat', 'cat!', 'dog', 'dog!'],
+		['an emoji beside a letter', 'a😀', 'a😀b', '😀', '😀b'],
+		['an emptied field', 'cat', '', 'cat!', '!']
+	])('%s', (_, before, mine, theirs, both) => {
+		expect(mergedText(before, mine, theirs)).toBe(both);
 	});
 });

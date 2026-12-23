@@ -28,6 +28,8 @@ export function committerFor(raw: string): CommitterHarness {
 	const controller: UndoController = makeStubController();
 	const committer = createImageEditCommitter({
 		track: () => () => {},
+		holdSpan: () => null,
+		commitPopover: () => {},
 		caretWriter: testCaretWriter,
 		getDoc: () => doc,
 		getEditorEl: () => null,

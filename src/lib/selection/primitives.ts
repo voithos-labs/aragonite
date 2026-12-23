@@ -37,6 +37,24 @@ export interface WidgetTarget {
 	preSelectOffset: number;
 }
 
+/** The byte a widget opens with, held to follow it: a write inside the widget keeps it, and one that
+ *  takes the widget takes it. */
+export const widgetOpener = ({ paragraphPath: path, sourceStart: start }: WidgetTarget) => ({
+	path,
+	start,
+	end: start + 1
+});
+
+/** `target` where its opening byte stands now. */
+export const widgetMovedTo = (
+	target: WidgetTarget,
+	{ path, start }: { path: number[]; start: number }
+): WidgetTarget => ({
+	paragraphPath: path,
+	sourceStart: start,
+	preSelectOffset: target.preSelectOffset + start - target.sourceStart
+});
+
 /** An inline widget selected whole, as the raw span of the block at `path`. */
 export interface SelectedWidgetRange {
 	path: number[];

@@ -1,7 +1,6 @@
 // What the image overlay writes and reads: the popover's field edits, a resize, a removal, and
 // dropping a selected widget whose bytes are gone. Every write goes through the inline range write.
 
-import { rendered } from '../../rendered';
 import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
@@ -14,7 +13,8 @@ import {
 	sameImageFields
 } from '../../core/inline/image-source-bytes';
 import { selectWidgetWhole } from '../../selection/place-caret';
-import type { WidgetTarget } from '../../selection/primitives';
+import { widgetMovedTo, widgetOpener, type WidgetTarget } from '../../selection/primitives';
+import type { BlockSpan, HeldPlace } from '../../selection/range-bytes';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import type { CaretWriter } from '../../browser/caret-writer';
 import { blockContentElAt, widgetElAt } from '../../caret/block-el-lookup';
@@ -37,6 +37,9 @@ export interface ImageEditCommitterDeps {
 	reading: Reading;
 	/** Keeps the overlay on its picture, whatever moves the blocks. */
 	track: LayoutTrack['track'];
+	holdSpan: (span: BlockSpan) => HeldPlace<BlockSpan> | null;
+	/** Writes what the open popover holds unwritten, while its own image is still selected. */
+	commitPopover(): void;
 }
 
 export interface SelectedImageFields {
@@ -57,8 +60,7 @@ export interface ImageEditCommitter {
 	dismissImagePopover(): void;
 	getEditorContentWidth(): number;
 	attachWidgetSelectListener(): () => void;
-	/** Ends a selected widget once no widget starts at its bytes; commits to this image or to one
-	 *  before it keep it selected. */
+	/** Ends a selected widget once a write took it, or left no widget at its bytes. */
 	clearStaleSelection(): void;
 	syncOverlayToWidget(getOverlay: () => HTMLElement | null): () => void;
 }
@@ -70,10 +72,6 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		const paragraph = blockNodeAt(getDoc(), target.paragraphPath);
 		return paragraph ? findImageInParagraph(paragraph, target.sourceStart, deps.reading) : null;
 	};
-
-	// The bytes the last popover write moved, applied by the next stale check: the write runs as
-	// the popover unmounts, where a read of the selection still returns the one before the click.
-	let lastShift: { paragraphPath: number[]; editEnd: number; delta: number } | null = null;
 
 	function getSelectedImageFields(): SelectedImageFields | null {
 		const sel = selection.widget;
@@ -114,16 +112,6 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 	function writeImageEdit(target: WidgetTarget, newFields: ImageFields): void {
 		const edit = resolveEdit(target, newFields);
 		if (!edit) return;
-		// Read from the bytes the block's kind will store, which a kind's own write rule can change.
-		const delta = inlineRange.writtenDelta(
-			target.paragraphPath,
-			edit.image.start,
-			edit.image.end,
-			edit.bytes
-		);
-		if (delta !== 0) {
-			lastShift = { paragraphPath: target.paragraphPath, editEnd: edit.image.end, delta };
-		}
 		void inlineRange.commitInlineRange(
 			target.paragraphPath,
 			edit.image.start,
@@ -168,35 +156,27 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 	function attachWidgetSelectListener(): () => void {
 		const root = getEditorEl();
 		if (!root) return () => {};
-		const handler = (e: Event) =>
+		const handler = (e: Event) => {
+			const target = (e as CustomEvent).detail as WidgetTarget;
+			// The popover's write can move the image just pressed, so it's held across it.
+			const place = deps.holdSpan(widgetOpener(target));
+			deps.commitPopover();
+			const now = place?.now();
+			place?.release();
 			selectWidgetWhole(
 				selection,
 				deps.caretWriter,
-				(e as CustomEvent).detail as WidgetTarget,
+				now ? widgetMovedTo(target, now) : target,
 				(path) => blockContentElAt(root, path)
 			);
+		};
 		root.addEventListener('image-widget-select', handler);
 		return () => root.removeEventListener('image-widget-select', handler);
 	}
 
 	function clearStaleSelection(): void {
-		const shift = lastShift;
-		lastShift = null;
-		if (!shift) {
-			dropSelectionIfStale();
-			return;
-		}
-		// The overlay finds the widget by the bytes its element names, so the move waits for the
-		// block to render the write.
-		void rendered().then(() => {
-			selection.followWidgetEdit(shift.paragraphPath, shift.editEnd, shift.delta);
-			dropSelectionIfStale();
-		});
-	}
-
-	function dropSelectionIfStale(): void {
 		const sel = selection.widget;
-		if (sel && !widgetSpanAt(getDoc(), sel, deps.reading)) selection.clearWidget();
+		if (!sel || !widgetSpanAt(getDoc(), sel, deps.reading)) selection.clearWidget();
 	}
 
 	function syncOverlayToWidget(getOverlay: () => HTMLElement | null): () => void {
