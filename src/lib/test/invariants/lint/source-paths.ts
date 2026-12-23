@@ -64,6 +64,7 @@ export const SOURCE = {
 	splicedOpeners: 'src/lib/tree-operations/spliced-openers.ts',
 	blockquoteOps: 'src/lib/tree-operations/blockquote.ts',
 	listItemMoves: 'src/lib/tree-operations/list/item-moves.ts',
+	listOrderedMarkers: 'src/lib/tree-operations/list/ordered-markers.ts',
 
 	// ── Editor actions and the commit ───────────────────────────────────────
 	undoController: 'src/lib/editor-actions/commit/undo-controller.ts',
@@ -243,6 +244,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	splicedOpeners: 'export function closedSplice(',
 	blockquoteOps: 'export function plainQuote',
 	listItemMoves: 'export type ItemMoveCommits',
+	listOrderedMarkers: 'export function joinItemToList',
 
 	// ── Editor actions and the commit ───────────────────────────────────────
 	undoController: 'export function createUndoController',

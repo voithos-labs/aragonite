@@ -100,7 +100,10 @@ export function installUndoStepEnd(root: HTMLElement, endStep: () => void): () =
 
 /** A block stays held in place until the user's next gesture on the scroll container; not
  *  `scroll`, which a programmatic correction fires too. */
-export function installRevealAnchorRelease(port: EventTarget, release: () => void): () => void {
+export function installRevealAnchorRelease(
+	port: EventTarget,
+	release: (gesture: Event) => void
+): () => void {
 	return removeAll(
 		onRoot(port, 'keydown', release),
 		onRoot(port, 'pointerdown', release),

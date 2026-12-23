@@ -82,6 +82,7 @@ import { typeBesidePeer, type PeerPlace } from './gestures/peer';
 import { flipPresentationMode } from './gestures/presentation';
 import {
 	liveDemoteHeading,
+	liveEnterAtMarkedHeading,
 	liveEdgeBackspace,
 	liveRichTextEdge,
 	liveExtendIntoTablePark,
@@ -654,6 +655,11 @@ export class Gestures {
 	/** Backspace at a heading's content start demotes it before any merge. */
 	liveDemoteHeading(blockIndex: number): Promise<void> {
 		return liveDemoteHeading(this.ctx, blockIndex);
+	}
+
+	/** Enter at a marked heading's text start moves the heading down whole. */
+	liveEnterAtMarkedHeading(blockIndex: number): Promise<void> {
+		return liveEnterAtMarkedHeading(this.ctx, blockIndex);
 	}
 
 	/** Enter inside a construct closes and reopens it, leaving both halves balanced. */

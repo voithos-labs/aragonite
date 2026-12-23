@@ -14,7 +14,7 @@ import { isBlankParagraph } from '../../core/parser';
 import { keepingListOrder } from './keeping-order';
 import { cloneNode } from '../clone';
 import { assembleListHalf } from './list-builders';
-import { numberAt, numberingOfList, placeAlone } from './ordered-markers';
+import { joinItemToList, numberAt, numberingOfList, placeAlone } from './ordered-markers';
 
 export interface DissolvedItem {
 	blocks: CstNode[];
@@ -36,7 +36,11 @@ export function dissolveItem(
 			const own = list.children![itemIndex].children ?? [];
 			const children = firstBlock ? [firstBlock, ...own.slice(1)] : own;
 			const parentOrdered = metadataOf(list, 'list')?.ordered ?? false;
-			const pieces = itemPiecesInOrder(children, parentOrdered);
+			const pieces = itemPiecesInOrder(children, parentOrdered, (item) => {
+				const joined = adopt(item);
+				joinItemToList(joined, list, itemIndex, grammar);
+				return joined;
+			});
 			return assembleInOrder(list, itemIndex, pieces, grammar);
 		},
 		({ blocks }) => blocks
@@ -48,7 +52,11 @@ export function dissolveItem(
 type ItemPiece = { block: CstNode } | { items: CstNode[]; leadingTrivia: string };
 
 /** Each lifted block but the first keeps the blank line above it, so two paragraphs never join. */
-function itemPiecesInOrder(children: readonly NodeView[], parentOrdered: boolean): ItemPiece[] {
+function itemPiecesInOrder(
+	children: readonly NodeView[],
+	parentOrdered: boolean,
+	join: (item: NodeView) => CstNode
+): ItemPiece[] {
 	const pieces: ItemPiece[] = [];
 	children.forEach((child, i) => {
 		if (!promotesToParentLevel(child, parentOrdered)) {
@@ -60,7 +68,7 @@ function itemPiecesInOrder(children: readonly NodeView[], parentOrdered: boolean
 			run = { items: [], leadingTrivia: child.leadingTrivia };
 			pieces.push(run);
 		}
-		for (const item of child.children!) run.items.push(adopt(item));
+		for (const item of child.children!) run.items.push(join(item));
 	});
 	return pieces;
 }

@@ -1,11 +1,6 @@
 /** Constructors for list and listItem CST nodes. */
 
-import {
-	metadataOf,
-	type CstNode,
-	type ListItemMetadata,
-	type ListMetadata
-} from '../../core/nodes';
+import type { CstNode, ListItemMetadata, ListMetadata } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import {
 	indentColumns,
@@ -18,7 +13,12 @@ import { rebuildListRaw } from '../../schema/container-rebuilders';
 import { writeContainerRaw } from '../../schema/container-writer';
 import { readItemShape } from '../../core/parsers/list';
 import { cloneMetadata } from '../clone';
-import { bumpOrderedMarker, renumberOrderedList, type OrderedNumbering } from './ordered-markers';
+import {
+	bumpOrderedMarker,
+	renumberOrderedList,
+	rewriteItemAt,
+	type OrderedNumbering
+} from './ordered-markers';
 import { createSharingState } from '../sharing';
 import { assignIds } from '../../block-id';
 import { markerLineWidening } from './task-paragraph';
@@ -133,14 +133,7 @@ function openBelowMarker(item: CstNode, grammar: GrammarView): void {
 	const children = item.children!;
 	children.unshift(emptyParagraph('', trailingLineEnding(children[0]?.raw ?? '', '\n')));
 	item.childIds = assignIds(children);
-	rewriteFromOpener(item, grammar);
-}
-
-/** Rebuilds `item` from its opener line alone, so no line below keeps a column it was written at. */
-function rewriteFromOpener(item: CstNode, grammar: GrammarView): void {
-	const { marker, taskMarker } = metadataOf(item, 'listItem');
-	item.raw = (readItemShape(item.raw)?.indent ?? '') + marker + (taskMarker ?? '');
-	writeContainerRaw(item, grammar);
+	rewriteItemAt(item, readItemShape(item.raw)?.indent ?? '', grammar);
 }
 
 /**

@@ -26,7 +26,7 @@ import {
 	numberingOfList,
 	renumberOrderedList,
 	type ListPlace,
-	normalizeItemMarkerToList,
+	joinItemToList,
 	type OrderedNumbering
 } from './ordered-markers';
 import { buildListShell } from './list-builders';
@@ -300,7 +300,7 @@ function nestInList(scope: MoveScope, at: NestPlace, grammar: GrammarView): numb
 		dest.children ??= [];
 		const destNumbering = numberingOfList({ siblings: prev.children!, index: lastIdx });
 		spliceChildren(dest, dest.children.length, 0, [movedItem]);
-		// The item takes the sublist's marker style, as a paste does; a fresh list has none.
+		// The item takes the sublist's style and indent, as a paste does; a fresh list has none.
 		const last = dest.children!.length - 1;
 		joinItemsToList(dest, last, destNumbering, sharing, grammar);
 		movedTo = [...prevPath, lastIdx, last];
@@ -350,11 +350,9 @@ function nestAcrossRuns(scope: MoveScope, at: RunPlace, grammar: GrammarView): n
 	const last = item.children!.length - 1;
 	const destList = item.children![last];
 	if (continues) {
-		normalizeItemMarkerToList(
-			ensureUnsharedChild(destList, 0, sharing),
-			item.children![held],
-			grammar
-		);
+		const above = item.children![held];
+		const nested = ensureUnsharedChild(destList, 0, sharing);
+		joinItemToList(nested, above, above.children!.length, grammar);
 	}
 	const destNumbering = continues
 		? numberingOfList({ siblings: item.children!, index: last })
@@ -552,7 +550,7 @@ export function liftItemOut(
 	adoptAsLastChildren(item, laterItems, ordered, nestedNumbering, sharing, grammar, rebuild);
 	appendLaterBlocks(item, laterBlocks, sharing);
 	if (laterItems.length + laterBlocks.length > 0) rebuild(item);
-	normalizeItemMarkerToList(item, outer, grammar);
+	joinItemToList(item, outer, parentItemIdx + 1, grammar);
 	let promotedAt = parentItemIdx + 1;
 	spliceChildren(outer, promotedAt, 0, [item]);
 

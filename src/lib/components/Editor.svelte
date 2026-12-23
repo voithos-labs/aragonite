@@ -748,7 +748,10 @@
 	rootEffect(() => {
 		const target = getScrollHost();
 		if (!target) return;
-		return installRevealAnchorRelease(target, scrollOwner.release);
+		return removeAll(
+			installRevealAnchorRelease(target, scrollOwner.release),
+			onRoot(target, 'scroll', scrollOwner.scrolled, { passive: true })
+		);
 	});
 
 	rootEffect((root) => {

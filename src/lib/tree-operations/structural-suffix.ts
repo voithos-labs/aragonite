@@ -5,6 +5,8 @@
  */
 
 import { headingLevel } from '../core/nodes';
+import type { Reading } from '../schema/reading';
+import { cutPastHiddenOpeners } from '../core/inline/live-edit/live-split';
 import type { NodeView } from '../core/node-views';
 import { getContentRange, structuralSuffix } from '../core/inline';
 import {
@@ -14,26 +16,29 @@ import {
 	trimTrailingLineEnding
 } from '../core/lines';
 
-/** `node`'s text cut at `offset` for a split or a paste, both halves without a final line ending.
- *  A cut at or before an ATX heading's text moves the whole heading into `rest`. */
+/** `node`'s text cut at `offset` for a split or a paste, and `at`, where in the text the cut stood.
+ *  A cut at an ATX heading's text start, or past only openers `reading` hides, moves it whole. */
 export function cutKeepingStructure(
 	node: NodeView,
-	offset: number
-): { head: string; rest: string } {
+	offset: number,
+	reading: Reading
+): { head: string; rest: string; at: number } {
 	const display = trimTrailingLineEnding(node.raw);
 	// The cut leaves a surrogate pair whole, since its halves would land in different blocks.
-	const cut = headingHeadCut(node, snapToScalarBoundary(display, offset));
+	const at = cutPastHiddenOpeners(node, snapToScalarBoundary(display, offset), reading);
+	const cut = headingHeadCut(node, at);
 	const suffix = structuralSuffix(node);
 	const textEnd = display.length - suffix.length;
 	if (suffix === '' || cut === 0 || cut > textEnd) {
-		return { head: display.slice(0, cut), rest: display.slice(cut) };
+		return { head: display.slice(0, cut), rest: display.slice(cut), at };
 	}
 	// A remainder opening with a whitespace-only line reloads as blank, so the head takes it.
 	const wsLine = /^[ \t]+\r?\n/.exec(display.slice(cut, textEnd))?.[0] ?? '';
 	return {
 		// The suffix opens with the ending of the line it follows, so one already on the head goes.
 		head: trimTrailingLineEnding(display.slice(0, cut) + trimTrailingLineEnding(wsLine)) + suffix,
-		rest: display.slice(cut + wsLine.length, textEnd)
+		rest: display.slice(cut + wsLine.length, textEnd),
+		at
 	};
 }
 

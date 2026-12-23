@@ -102,7 +102,7 @@ describe('list tree: the block a round holds', () => {
 		change: (t: ReturnType<typeof treeWith>) => void
 	) {
 		const t = treeWith(opts);
-		const moved = t.tree.holdForRound();
+		const moved = t.tree.holdForRound()?.moved;
 		change(t);
 		return moved?.() ?? null;
 	}
@@ -167,7 +167,7 @@ describe('list tree: a round over one list', () => {
 			...levelOf([], () => state.built, 0, undefined, focus),
 			current: () => state.now
 		});
-		const read = tree.holdForRound();
+		const read = tree.holdForRound()?.moved;
 		change(state);
 		return read?.() ?? null;
 	}
@@ -232,7 +232,7 @@ describe('list tree: one round over nested lists', () => {
 		});
 		tree.add(levelOf([], root, 0));
 		tree.add({ ...levelOf([2], inner, CHROME), built: () => built, current: () => inner });
-		const moved = tree.holdForRound();
+		const moved = tree.holdForRound()?.moved;
 		// A 50px block goes in before n1, and the root measures b2 50px taller in the same round.
 		inner = { model: new HeightModel([100, 50, 100, 100]), ids: ['n0', 'nx', 'n1', 'n2'] };
 		root.model.setHeight(2, 350);
@@ -249,7 +249,7 @@ describe('list tree: one round over nested lists', () => {
 		});
 		tree.add(levelOf([], root, 0));
 		tree.add({ ...levelOf([2], inner, CHROME), top: () => chrome });
-		const moved = tree.holdForRound();
+		const moved = tree.holdForRound()?.moved;
 		chrome += 30;
 		root.model.setHeight(2, 330);
 		expect(moved?.()).toBe(30);

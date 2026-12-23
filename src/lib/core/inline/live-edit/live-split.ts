@@ -102,6 +102,23 @@ export function cutOutsideWhole(node: NodeView, offset: number, reading: Reading
 	return wholeConstructEdge(inlines, offset, node.raw, reading.grammar) ?? offset;
 }
 
+/** Where a cut at `offset` of `node` falls: at the text start where only hidden opening runs
+ *  stand before it, since the first half would hold none of the text. */
+export function cutPastHiddenOpeners(node: NodeView, offset: number, reading: Reading): number {
+	if (!reading.hidesDelimitersAtCaret() || !isProseKind(node.kind)) return offset;
+	const { start, end } = getContentRange(node);
+	// A letter, digit or space is text the first half keeps, so no parse is needed to say no.
+	if (offset <= start || offset > end || /[\p{L}\p{N}\s]/u.test(node.raw.slice(start, offset))) {
+		return offset;
+	}
+	const inlines = readInline(node.raw, start, end, reading.resolver, reading.grammar);
+	// Markers standing over nothing are on screen, so a cut between them is where it looks.
+	if (paintsOnlyChrome(inlines, node.raw, { grammar: reading.grammar })) return offset;
+	// A cut inside a construct split whole (past an escape's hidden `\`) moves as the split's does.
+	const cut = wholeConstructEdge(inlines, offset, node.raw, reading.grammar) ?? offset;
+	return halfEdges([...inlineDescendants(inlines)], cut).before <= start ? start : offset;
+}
+
 // ── What the caller already decided ──────────────────────────────────────────
 
 /** The original bytes, plus what each half carries beyond the content it took: the padding line

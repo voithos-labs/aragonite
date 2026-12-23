@@ -86,7 +86,8 @@ function counted(host: RangeHost, current: DocumentView) {
 			broken: (doc, path, ...rest) => (handed(doc, path), leaf.broken(doc, path, ...rest)),
 			typed: (doc, path, ...rest) => (handed(doc, path), leaf.typed(doc, path, ...rest)),
 			carried: (doc, path, ...rest) => (handed(doc, path), leaf.carried(doc, path, ...rest)),
-			drawn: (doc, path, ...rest) => (handed(doc, path), leaf.drawn(doc, path, ...rest))
+			drawn: (doc, path, ...rest) => (handed(doc, path), leaf.drawn(doc, path, ...rest)),
+			textCut: (doc, path, ...rest) => (handed(doc, path), leaf.textCut(doc, path, ...rest))
 		}
 	};
 	return { work, host: counting };
