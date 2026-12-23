@@ -74,6 +74,14 @@ describe('scroll owner: a held document edge', () => {
 		expect(port.scrollTop()).toBe(0);
 	});
 
+	it('a round that closes before the first scroll event finds the scroll already under way', async () => {
+		const { port, owner, round } = makeOwner();
+		owner.release(keyOn(block(), { key: 'Home' }));
+		port.setScrollTop(250);
+		await round();
+		expect(port.scrollTop()).toBe(0);
+	});
+
 	it('a key the browser scrolls nowhere by holds nothing, whatever the editor writes after', async () => {
 		const { port, owner, round } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End', ctrlKey: true }));
@@ -129,12 +137,19 @@ describe('scroll owner: a held document edge', () => {
 		}
 	});
 
-	it('the block holding the caret beats the held edge', async () => {
+	it('a key that asked for the edge beats the block holding the caret or the focus', async () => {
 		const { port, owner, round, browserScroll } = makeOwner({ caret: true });
-		owner.release(keyOn(block(), { key: 'End' }));
-		browserScroll(400);
+		owner.release(keyOn(block(), { key: 'Home' }));
+		browserScroll(250);
 		await round();
-		expect(port.scrollTop()).toBe(440);
+		expect(port.scrollTop()).toBe(0);
+	});
+
+	it('the block holding the caret beats an end only scrolled to', async () => {
+		const { port, round, browserScroll } = makeOwner({ caret: true });
+		browserScroll(END);
+		await round(-40);
+		expect(port.scrollTop()).toBe(END - 40);
 	});
 
 	it('the next gesture lets go', async () => {

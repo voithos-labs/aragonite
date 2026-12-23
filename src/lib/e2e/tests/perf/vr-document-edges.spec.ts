@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures';
 import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
-import { engineSupports, skipUnlessSupported } from '../../browser-engine';
+import { isWebKit, skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace } from '../../click-in-place';
 import { gotoReady } from '../../goto-ready';
 import { edgeKey } from '../../platform-keys';
@@ -161,11 +161,10 @@ test.describe('the end lets go once it has settled', () => {
 	});
 
 	test('a chord the browser scrolls nowhere by holds nothing for later', async ({ page }) => {
-		test.skip(engineSupports(page, 'modEndScroll'), 'the chord scrolls to the end here');
+		test.skip(!isWebKit(page), 'Ctrl+End scrolls to the end in the other engines');
 		const editor = await load(page, LAYOUTS[0], 600);
-		await page.mouse.move(640, 400);
-		await page.mouse.wheel(0, 700);
-		await expect.poll(async () => (await edges(page)).top).toBeGreaterThan(0);
+		// Far from both edges, so a page taken to one shows.
+		await page.evaluate(() => (document.querySelector('.editor')!.scrollTop = 700));
 		const { top } = await settled(page);
 		await page.keyboard.press('Control+End');
 		expect((await settled(page)).top).toBe(top);

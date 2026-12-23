@@ -156,7 +156,7 @@ const SETTLE_TURNS = 12;
 /** The round this flush's height writes join: the pick's read, and what the header adds. */
 interface Round {
 	moved: (() => number) | null;
-	/** The pick is the block holding the caret, which a held edge leaves where it is. */
+	/** The pick is the block holding the caret or the focus. */
 	caret: boolean;
 	/** The scroll when the round picked its held block; null with none held. */
 	top: number | null;
@@ -365,7 +365,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	function roundTarget(round: Round): ScrollTarget | null {
 		const top = targetScrollTop();
 		if (top !== null) return { top };
-		const side = round.caret || !port ? null : heldEdge();
+		// A key asked to leave the caret's block; an end only scrolled to leaves that block where it is.
+		const side = (round.caret && !edge?.key) || !port ? null : heldEdge();
 		if (side) return { top: edgeTop(port!, side) };
 		const by = (round.moved?.() ?? 0) + round.added;
 		return by === 0 ? null : { by };
@@ -388,6 +389,8 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			if (now) placement.path = now;
 			else drop();
 		}
+		// WebKit ends its scroll at the write below, which can come before that scroll's first event.
+		if (edge && !edge.scrolling) followEdge();
 		const to = corrects ? roundTarget(round) : null;
 		const owed = refused?.round === round ? refused.px : 0;
 		if (refused?.round === round) refused = null;
