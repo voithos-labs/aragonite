@@ -23,7 +23,7 @@ Miss-analysis, the other engines: the rows ran in Chromium alone, where a scroll
 ## User interactions
 
 - Control: after End settles, another editor's paragraph appended below through `applyChanges` leaves the last paragraph where it is (the end lets go, it doesn't stick)
-- WebKit: Ctrl+End scrolls nowhere, and a peer's write above the view, made later, doesn't take the page to the end
+- WebKit: Ctrl+End scrolls nowhere, and after a drag of the scrollbar's thumb a second later, a peer's write above the view doesn't take the page to the end
 - Control: the wheel turned up after End, until the end is 1,000 px away: each turn leaves the page further up and nothing pulls it back down. One turn can stop short on Linux WebKit, which animates the wheel and drops the animation at a height correction (0.12.0 too)
 - Control: in live mode End moves the caret and the page stays put
 

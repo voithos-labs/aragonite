@@ -82,6 +82,25 @@ describe('scroll owner: a held document edge', () => {
 		expect(port.scrollTop()).toBe(0);
 	});
 
+	it('a scroll that reached the end before its first event is held as the end grows', async () => {
+		const { port, owner, round } = makeOwner();
+		owner.release(keyOn(block(), { key: 'End' }));
+		port.setScrollTop(END);
+		await round();
+		await round(40, 100);
+		expect(port.scrollTop()).toBe(END + 100);
+	});
+
+	it('a scroll long after a key the browser ignored holds nothing', async () => {
+		const { port, owner, round, browserScroll } = makeOwner();
+		const asked = keyOn(block(), { key: 'End', ctrlKey: true });
+		owner.release(asked);
+		vi.spyOn(performance, 'now').mockReturnValue(asked.timeStamp + 5000);
+		browserScroll(400);
+		await round();
+		expect(port.scrollTop()).toBe(440);
+	});
+
 	it('a key the browser scrolls nowhere by holds nothing, whatever the editor writes after', async () => {
 		const { port, owner, round } = makeOwner();
 		owner.release(keyOn(block(), { key: 'End', ctrlKey: true }));

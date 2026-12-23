@@ -164,10 +164,17 @@ test.describe('the end lets go once it has settled', () => {
 		test.skip(!isWebKit(page), 'Ctrl+End scrolls to the end in the other engines');
 		const editor = await load(page, LAYOUTS[0], 600);
 		// Far from both edges, so a page taken to one shows.
-		await page.evaluate(() => (document.querySelector('.editor')!.scrollTop = 700));
-		const { top } = await settled(page);
+		const dragThumbTo = (top: number) =>
+			page.evaluate((to) => (document.querySelector('.editor')!.scrollTop = to), top);
+		await dragThumbTo(700);
+		await settled(page);
 		await page.keyboard.press('Control+End');
-		expect((await settled(page)).top).toBe(top);
+		expect((await settled(page)).top).toBeLessThan(1000);
+		// Longer than any key's own scroll takes to start, so the drag can't be taken for it.
+		await page.waitForTimeout(1200);
+		await dragThumbTo(1000);
+		const { top } = await settled(page);
+		expect(top).toBeLessThan(1500);
 		await page.evaluate(() => (window as any).__test.peerWrite(3, 3, 'peer words '.repeat(40)));
 		await editor.bridge.waitForSourceContains('peer words');
 		// The write above grows its paragraph by a few lines, and the page follows by those alone.

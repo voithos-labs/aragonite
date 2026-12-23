@@ -231,19 +231,23 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 
 	// A scroll heading for the asked edge (the key's own animation) starts the hold and keeps it; one
 	// heading away lets go.
-	function followEdge(): void {
-		const p = writable();
-		if (!p) return;
+	function noteScroll(p: Scrollport): void {
 		const top = p.scrollTop();
 		const by = top - lastTop;
 		lastTop = top;
-		if (edge?.key?.defaultPrevented) edge = null;
+		if (edge && !edge.scrolling && !awaitsScroll(edge.key)) edge = null;
 		if (!edge) {
-			if (placement || !atEdge(p, 'end')) return;
-			edge = { side: 'end', key: null, scrolling: true, settling: false };
+			if (!placement && atEdge(p, 'end'))
+				edge = { side: 'end', key: null, scrolling: true, settling: false };
 		} else if (atEdge(p, edge.side) || (by !== 0 && by > 0 === (edge.side === 'end'))) {
 			edge.scrolling = true;
 		} else if (by !== 0) edge = null;
+	}
+
+	function followEdge(): void {
+		const p = writable();
+		if (!p) return;
+		noteScroll(p);
 		if (edge && heldEdge() && atEdge(p, edge.side)) settleEdge(edge);
 	}
 
@@ -390,7 +394,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			else drop();
 		}
 		// WebKit ends its scroll at the write below, which can come before that scroll's first event.
-		if (edge && !edge.scrolling) followEdge();
+		if (edge && !edge.scrolling && port) noteScroll(port);
 		const to = corrects ? roundTarget(round) : null;
 		const owed = refused?.round === round ? refused.px : 0;
 		if (refused?.round === round) refused = null;
@@ -648,6 +652,13 @@ interface EdgeHold {
 	scrolling: boolean;
 	settling: boolean;
 }
+
+// A key's scroll starts within a frame or two; one this late is the reader's own, by a scrollbar say.
+const KEY_SCROLL_MS = 1000;
+
+/** Whether a scroll now can be `key`'s own: the editor left it to the browser, and only just. */
+const awaitsScroll = (key: Event | null): boolean =>
+	!!key && !key.defaultPrevented && performance.now() - key.timeStamp < KEY_SCROLL_MS;
 
 /** The document edge a key scrolls to where the browser scrolls by it: no caret or field takes it. */
 function edgeKey(e: Event): Edge | null {
