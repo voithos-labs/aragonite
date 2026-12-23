@@ -18,7 +18,11 @@ How Tab changes a list item's nesting level, including ordered-list numbering wh
   blank / `   1. b` / blank / `2. c`, the runs below counting on
 - Tab over a selection inside one item nests the item, as at a caret (over a selection in a plain
   paragraph Tab does nothing)
-- If the previous sibling ends with a nested list of the same type, the item is appended to it
+- If the previous sibling ends with a nested list of the same type, the item is appended to it, at the
+  indent of the items already there: beside a sublist indented four spaces or a tab it lands four
+  columns in. Every shape is pinned in `src/lib/test/blocks/list/join-indent.test.ts`
+  - Miss-analysis: every Tab fixture indented its sublist to the parent's text, so an item that kept
+    its own indent looked right.
 - Otherwise a new nested list is created at the end of the previous sibling, after everything it
   holds, so a paragraph below its sublist stays above the moved item
 - Cursor stays in the indented item at offset 0 (not at end of nested content)

@@ -284,7 +284,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
 | G4.601 | The host's image hook is called through one function, which lists the import in the box it lands in | L |
-| G4.610 | An item's marker is written only in the file where a join also sets its indent; Tab's exception has two named callers | L |
+| G4.610 | An item's marker is written only in the file where a join also sets its indent | L |
 
 ### The entries
 
@@ -833,4 +833,4 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.601 · A picture import starts in one place.** A paste's, a drop's and an `importImages` call's pictures go to the host's import through `components/editor-root/paste.ts :: imported`, which lists the import in the box it will land in, so the box's drawing can draw the wait (`ctx.imports`). The hook (`onPasteImage`) read anywhere but the image arm, or the arm made or run anywhere else, fails it; asking whether there is a hook passes. `lint/file-rules.test.ts`.
 
-**G4.610 · One home for an item's style in its list.** A lift, an unwrap, a reorder and the items a lifted item takes in all join a list through `tree-operations/list/ordered-markers.ts`, where the item takes the list's marker and the indent of the item above it (the one below, if it lands first). A `.marker =` write anywhere else fails it. Tab keeps the item's own indent through `nestItemKeepingIndent` and `nestItemsKeepingIndent`, which only `nestInList` and `nestAcrossRuns` may call. `lint/item-style-home.test.ts`.
+**G4.610 · One home for an item's style in its list.** Tab, a lift, an unwrap, a reorder and the items a lifted item takes in all join a list through `tree-operations/list/ordered-markers.ts`, where the item takes the list's marker and the indent of the item above it (the one below, if it lands first). A `.marker =` write anywhere else fails it. `lint/item-style-home.test.ts`.

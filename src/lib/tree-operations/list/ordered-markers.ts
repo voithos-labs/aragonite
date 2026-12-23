@@ -197,34 +197,6 @@ export function joinItemsToList(
 	sharing: SharingState,
 	grammar: GrammarView
 ): void {
-	joinRun(list, from, numbering, sharing, grammar, true);
-}
-
-/** Tab's exception to the join (`joinItemToList`): the nested item takes the list's marker and keeps
- *  its own indent. */
-export function nestItemKeepingIndent(item: CstNode, list: NodeView, grammar: GrammarView): void {
-	writeJoined(item, styledAs(list, metadataOf(item, 'listItem').marker), null, grammar);
-}
-
-/** Tab's exception to `joinItemsToList`: the items keep their own indent. */
-export function nestItemsKeepingIndent(
-	list: CstNode,
-	from: number,
-	numbering: OrderedNumbering,
-	sharing: SharingState,
-	grammar: GrammarView
-): void {
-	joinRun(list, from, numbering, sharing, grammar, false);
-}
-
-function joinRun(
-	list: CstNode,
-	from: number,
-	numbering: OrderedNumbering,
-	sharing: SharingState,
-	grammar: GrammarView,
-	takesIndent: boolean
-): void {
 	const ordered = metadataIfKind(list, 'list')?.ordered ?? false;
 	let number = numberAt(list, from, numbering);
 	for (let j = from; j < list.children!.length; j++, number += numbering.step) {
@@ -233,7 +205,7 @@ function joinRun(
 		const styled = styledAs(list, marker);
 		const target = ordered ? String(number) + (styled.replace(/^\d+/, '') || '. ') : styled;
 		// The items after `from` joined too, so only the one above the run sets the indent.
-		const indent = takesIndent ? joinedIndent(list.children![j - 1], undefined) : null;
+		const indent = joinedIndent(list.children![j - 1], undefined);
 		if (target === marker && (indent === null || indent === indentOf(item))) continue;
 		writeUnsharedChild(list, j, sharing, (owned) => writeJoined(owned, target, indent, grammar));
 	}

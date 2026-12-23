@@ -204,11 +204,13 @@ describe('a reordered item stands at the indent of the item above it', () => {
 	);
 });
 
-// Tab keeps the moved item's own indent beside deeper siblings, its named exception to the join.
-describe('Tab keeps its own bytes', () => {
+describe('an item Tab nests stands at the indent of the items it joins', () => {
 	it.each([
-		{ source: '- a\n    - x\n- b\n', after: '- a\n    - x\n  - b\n' },
-		{ source: '- a\n\t- x\n- b\n', after: '- a\n\t- x\n  - b\n' }
+		{ source: '- a\n    - x\n- b\n', after: '- a\n    - x\n    - b\n' },
+		{ source: '- a\n\t- x\n- b\n', after: '- a\n\t- x\n    - b\n' },
+		{ source: '   - a\n      - x\n   - b\n', after: '   - a\n      - x\n      - b\n' },
+		{ source: '- a\n    - x\n\n- b\n', after: '- a\n    - x\n\n    - b\n' },
+		{ source: '- a\n  - x\n- b\n', after: '- a\n  - x\n  - b\n' }
 	])('Tab on b in $source', async ({ source, after }) => {
 		expect(await press(source, { key: 'Tab' }, 'b')).toBe(after);
 	});
