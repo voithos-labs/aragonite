@@ -29,6 +29,8 @@ browser's own caret would do there, and the observer to every block that shares 
   follows its caret, where it used to stay mid-word until the next key
   - Miss-analysis: the size watch was thought to cover a font load, and no row landed one in a block
     that kept its size
+  - Miss-analysis (WebKit): fonts were heard through `loadingdone`, which WebKit never fires, and the
+    only rows for it sent the event by hand
 - Two pictures on the caret's line, the shorter one landing last, so the line keeps its height: the
   bar moves right with the text
   - Miss-analysis: every late picture row grew its line, which the size watch hears

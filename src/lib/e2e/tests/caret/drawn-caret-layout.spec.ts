@@ -267,7 +267,9 @@ test.describe('the drawn caret over text that moves late', () => {
 
 		land();
 
-		await expect.poll(caretX, 'the text moves').not.toBe(before.x);
+		await expect
+			.poll(async () => Math.abs((await caretX()) - before.x), 'the text moves')
+			.toBeGreaterThan(5);
 		expect(await height(), 'the block keeps its height').toBe(before.height);
 		await expect.poll(gap).toBeLessThanOrEqual(1);
 	}
@@ -279,7 +281,7 @@ test.describe('the drawn caret over text that moves late', () => {
 		await editor.loadContent('The heron waited by the reeds.\n');
 		await page.addStyleTag({
 			content: `@font-face { font-family: Late; font-display: swap; src: url(/late-face.woff2); }
-				.test-harness { --font-editor: Late, monospace !important; }`
+				.test-harness { --font-editor: Late, system-ui !important; }`
 		});
 		await barFollows(editor, land);
 	});
