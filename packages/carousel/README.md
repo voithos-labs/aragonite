@@ -14,13 +14,11 @@ Image carousel plugin for [aragonite](https://github.com/voithos-labs/aragonite)
 :::
 ```
 
-That's a carousel titled "Hike, May" with two pictures, shown one at a time.
+That's a carousel titled "Hike, May" with two pictures.
 
 Note:
 
-- One picture per paragraph, a blank line between them. Each paragraph is a slide.
-- Whatever follows `carousel` on the opening line is the title. It's optional.
-- GitHub (or any editor without the plugin) shows the pictures stacked between the two `:::` lines, so the file still reads fine.
+- Whatever follows `carousel` on the opening line is the title - it's optional.
 
 ## Install
 
