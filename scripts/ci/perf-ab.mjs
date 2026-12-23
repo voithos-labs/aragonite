@@ -1,17 +1,9 @@
-// Times the perf A/B probe (`src/lib/e2e/perf-ab/gestures.spec.ts`) on several git refs on one
-// machine, alternating the refs round by round so the machine's own speed cancels out of the
-// ratios. Each ref gets its own checkout, install, production build and port. The probe always
-// runs from this checkout, so every ref is driven and timed by the same code.
-//
-//   node scripts/ci/perf-ab.mjs --rounds 6 v0.11.5 next fix/some-lane
-//   node scripts/ci/perf-ab.mjs --rounds 1 --grep range- tip=.    (a ready checkout: no install)
-//   node scripts/ci/perf-ab.mjs --table tmp/perf-ab/results.json    (print a saved run again)
-//
-// A ref is a tag, a sha, or a branch, read as `origin/<branch>` when no local one exists.
-// `--grep` keeps the rows whose full title (file, group and row id) matches: `range-` keeps the
-// range rows, `blocks-letter$` that row alone. Prints one table, also appended to `--summary` when
-// given, and saves the raw samples to `--results`. Exits non-zero when a ref, a round or a row
-// measured nothing; a row some ref can't run ("not on this ref") is a result, unless none can.
+// Times the perf A/B probe (`src/lib/e2e/perf-ab/gestures.spec.ts`) on git refs built side by side
+// on one machine, alternating them round by round so the machine's speed cancels out; `--gate`
+// exits non-zero when the tip got slower than a release (`perf-ab-verdict.mjs` judges).
+//   node scripts/ci/perf-ab.mjs --gate [ref] [tip=.]     (ref: the newest release tag by default)
+//   node scripts/ci/perf-ab.mjs --rounds 1 --grep 'range-' v0.11.5 next tip=.
+//   node scripts/ci/perf-ab.mjs --table tmp/perf-ab/results.json     (print a saved run again)
 import { spawn, spawnSync } from 'node:child_process';
 import {
 	appendFileSync,
@@ -24,123 +16,12 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { abTable, judge } from './perf-ab-verdict.mjs';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(HERE, '..', '..');
 const CONFIG = 'playwright.perf-ab.config.ts';
 const SERVE_TIMEOUT_MS = 120_000;
-
-/* ---- The table ---- */
-
-const ms = (n) => n.toFixed(1);
-
-function median(values) {
-	const sorted = [...values].sort((a, b) => a - b);
-	const mid = sorted.length >> 1;
-	return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-/** Each ref's rounds of one row: the round p50s it measured, and why a round couldn't run it. */
-function roundsOf(run, ref, id) {
-	const p50s = [];
-	const absent = [];
-	const missing = [];
-	for (let round = 1; round <= run.rounds; round++) {
-		const result = run.runs.find((r) => r.ref === ref.name && r.round === round)?.rows[id];
-		if (result?.absent) absent.push(result.absent);
-		else if (result?.samples?.length > 0 && result.p50Ms > 0) p50s.push(result.p50Ms);
-		else missing.push(round);
-	}
-	return { p50s, absent, missing, median: p50s.length > 0 ? median(p50s) : undefined };
-}
-
-/** One table with a row per probe row and a column per ref, the rounds behind it, and every way
- *  the run measured nothing. `run` is what `--results` saves: `{ refs: [{ name, sha, error }],
- *  rounds, runs: [{ ref, round, error, rows: { [id]: { order, label, key, samples, p50Ms, p95Ms,
- *  change } or { order, label, key, absent } } }] }`. */
-function abTable(run) {
-	const failures = [];
-	for (const ref of run.refs) if (ref.error) failures.push(`${ref.name}: ${ref.error}`);
-	for (const r of run.runs) if (r.error) failures.push(`${r.ref} round ${r.round}: ${r.error}`);
-
-	const rows = new Map();
-	for (const r of run.runs) for (const [id, result] of Object.entries(r.rows)) rows.set(id, result);
-	const ids = [...rows.keys()].sort((a, b) => rows.get(a).order - rows.get(b).order);
-	if (ids.length === 0) failures.push('no ref measured anything');
-	const refs = run.refs.filter((ref) => !ref.error);
-
-	const of = new Map(
-		refs.map((ref) => [ref.name, new Map(ids.map((id) => [id, roundsOf(run, ref, id)]))])
-	);
-	const cell = (ref, id) => {
-		const own = of.get(ref.name).get(id);
-		if (own.absent.length === run.rounds) return `not on this ref: ${own.absent[0]}`;
-		if (own.absent.length > 0) failures.push(`${ref.name}: ${id} ran on some rounds only`);
-		for (const round of own.missing) failures.push(`${ref.name} round ${round}: no ${id} samples`);
-		if (own.median === undefined) return 'nothing measured';
-		const parts = [`${ms(own.median)} ms`];
-		const first = of.get(refs[0].name).get(id).median;
-		if (ref !== refs[0] && first) parts.push(`${(own.median / first).toFixed(2)}x`);
-		parts.push(
-			`spread ${Math.round(((Math.max(...own.p50s) - Math.min(...own.p50s)) / own.median) * 100)}%`
-		);
-		const keys = rows.get(id).key.map((key) => of.get(ref.name).get(key)?.median);
-		if (keys.length > 0 && keys.every((k) => k > 0)) {
-			parts.push(`${(own.median / keys.reduce((a, b) => a + b, 0)).toFixed(2)}x key`);
-		}
-		return parts.join(', ');
-	};
-
-	const plural = run.rounds === 1 ? '' : 's';
-	const named = refs.map((ref) => `\`${ref.name}\` (${ref.sha ?? 'a ready checkout'})`);
-	const lines = [
-		`## Perf A/B: ${run.rounds} round${plural}, refs alternating`,
-		'',
-		`Refs: ${named.join(', ')}.`,
-		'',
-		`| row | key | ${refs.map((ref) => ref.name).join(' | ')} |`,
-		`|${' --- |'.repeat(refs.length + 2)}`
-	];
-	for (const id of ids) {
-		const { label, key } = rows.get(id);
-		const keyed = key.length > 0 ? key.join(' + ') : '';
-		lines.push(`| ${id}: ${label} | ${keyed} | ${refs.map((ref) => cell(ref, id)).join(' | ')} |`);
-		// A row no ref can run is more likely the probe's own fault than every build's.
-		if (refs.every((ref) => of.get(ref.name).get(id).absent.length === run.rounds))
-			failures.push(`${id}: not on any ref`);
-	}
-	lines.push(
-		'',
-		"Each cell is the median of the rounds' p50s, its ratio to the first ref's, the spread of " +
-			"those p50s (highest less lowest, over the median), and its ratio to the same ref's key: " +
-			'the plain key the row is ruled to cost the same as, summed when it is two.'
-	);
-
-	const roundHeads = Array.from({ length: run.rounds }, (_, i) => `round ${i + 1}`);
-	lines.push('', '<details><summary>Every round</summary>', '');
-	lines.push(`| row | ref | ${roundHeads.join(' | ')} |`, `|${' --- |'.repeat(run.rounds + 2)}`);
-	for (const id of ids) {
-		for (const ref of refs) {
-			const cells = roundHeads.map((_, i) => {
-				const result = run.runs.find((r) => r.ref === ref.name && r.round === i + 1)?.rows[id];
-				if (result?.absent) return 'not on this ref';
-				if (!(result?.p50Ms > 0)) return 'missing';
-				const { blocks, bytes } = result.change;
-				return `${ms(result.p50Ms)} / ${ms(result.p95Ms)} (${blocks} blocks, ${bytes} B)`;
-			});
-			lines.push(`| ${id} | ${ref.name} | ${cells.join(' | ')} |`);
-		}
-	}
-	lines.push(
-		'',
-		'Each round cell is p50 / p95 in ms, and what the last sample changed: the top-level ' +
-			'block count and the bytes of the blocks the row watches.',
-		'',
-		'</details>'
-	);
-	if (failures.length > 0)
-		lines.push('', '**Measured nothing:**', ...failures.map((f) => `- ${f}`));
-	return { markdown: lines.join('\n') + '\n', failures };
-}
 
 /* ---- Each ref's tree ---- */
 
@@ -269,7 +150,8 @@ function probe(ref, round, options) {
 			...process.env,
 			PERF_AB_URL: ref.url,
 			PERF_AB_RESULTS: results,
-			PERF_AB_OUTPUT_DIR: path.join(options.work, 'test-results', tag)
+			PERF_AB_OUTPUT_DIR: path.join(options.work, 'test-results', tag),
+			...(options.gate && { PERF_AB_GATE: '1' })
 		}
 	}).status;
 	const rows = {};
@@ -287,14 +169,32 @@ function probe(ref, round, options) {
 
 /* ---- The command ---- */
 
+const GATE_ROUNDS = 3;
+// An unsure row is timed alone this many rounds more, then judged on every round it has.
+const RETIME_ROUNDS = 3;
+
+/** The newest release tag by version, the ref a gate compares with when none is named. */
+function newestRelease() {
+	// Not `git describe`: a release is tagged on its merge into main, which `next` never holds.
+	const tags = spawnSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], {
+		cwd: ROOT,
+		encoding: 'utf8'
+	});
+	const tag = tags.stdout?.split('\n').find((name) => /^v\d+\.\d+\.\d+$/.test(name));
+	if (!tag) throw new Error('git has no release tag to compare with; name a ref');
+	return tag;
+}
+
 function parseArgs(argv) {
-	const options = { rounds: 4, port: 4510, work: path.join(ROOT, 'tmp', 'perf-ab'), refs: [] };
+	const options = { port: 4510, work: path.join(ROOT, 'tmp', 'perf-ab'), refs: [] };
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
 		const value = () => argv[++i] ?? '';
 		if (arg === '--rounds') options.rounds = Number(value());
+		else if (arg === '--gate') options.gate = true;
 		else if (arg === '--port') options.port = Number(value());
 		else if (arg === '--work') options.work = path.resolve(value());
+		// Matched against each row's full title: its file, its group and its id.
 		else if (arg === '--grep') options.grep = value();
 		else if (arg === '--summary') options.summary = value();
 		else if (arg === '--results') options.results = path.resolve(value());
@@ -305,21 +205,38 @@ function parseArgs(argv) {
 			options.refs.push(dir === undefined ? { name } : { name, dir: path.resolve(dir) });
 		}
 	}
+	options.rounds ??= options.gate ? GATE_ROUNDS : 4;
 	if (!(options.rounds >= 1)) throw new Error('--rounds takes a whole number of at least 1');
+	if (options.gate && !options.table) {
+		if (options.refs.length === 0) options.refs.push({ name: newestRelease() });
+		if (options.refs.length === 1) options.refs.push({ name: 'tip', dir: ROOT });
+		if (options.refs.length > 2) throw new Error('--gate compares two refs: a ref and the tip');
+	}
 	if (!options.table && options.refs.length === 0) throw new Error('name at least one ref');
 	return options;
 }
 
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+/** The run judged against the limits and allowances beside this script. */
+const judged = (run) =>
+	judge(run, {
+		limits: readJson(path.join(HERE, 'perf-ab-limits.json')),
+		allowances: readJson(path.join(HERE, 'perf-ab-allowances.json'))
+	});
+
 function report(run, options) {
-	const { markdown, failures } = abTable(run);
+	const verdict = judged(run);
+	const { markdown, failures } = abTable(run, verdict);
 	console.log(`\n${markdown}`);
 	if (options.summary) appendFileSync(options.summary, markdown);
-	process.exitCode = failures.length > 0 ? 1 : 0;
+	const slower = options.gate && verdict.slower.length > 0;
+	process.exitCode = failures.length > 0 || slower ? 1 : 0;
 }
 
 async function main() {
 	const options = parseArgs(process.argv.slice(2));
-	if (options.table) return report(JSON.parse(readFileSync(options.table, 'utf8')), options);
+	if (options.table) return report(readJson(options.table), options);
 
 	listRows(options);
 	const results = options.results ?? path.join(options.work, 'results.json');
@@ -328,6 +245,17 @@ async function main() {
 	const save = () => {
 		mkdirSync(path.dirname(results), { recursive: true });
 		writeFileSync(results, JSON.stringify(run, null, 1) + '\n');
+	};
+	// Each round runs the refs in the other order, so no ref always takes a round's first place.
+	const inTurn = (round) => {
+		const live = run.refs.filter((ref) => !ref.error);
+		return round % 2 ? live : live.reverse();
+	};
+	const timeRounds = (first, count, probing) => {
+		for (let round = first; round < first + count; round++) {
+			for (const ref of inTurn(round)) run.runs.push(probe(ref, round, probing));
+			save();
+		}
 	};
 	const servers = [];
 	const checkouts = [];
@@ -358,9 +286,14 @@ async function main() {
 				ref.error = error.message;
 			}
 		}
-		for (let round = 1; round <= options.rounds; round++) {
-			for (const ref of run.refs) if (!ref.error) run.runs.push(probe(ref, round, options));
-			save();
+		timeRounds(1, options.rounds, options);
+		const { unsure } = options.gate ? judged(run) : { unsure: [] };
+		if (unsure.length > 0) {
+			run.retime = { ids: unsure, rounds: RETIME_ROUNDS };
+			timeRounds(options.rounds + 1, RETIME_ROUNDS, {
+				...options,
+				grep: ` (?:${unsure.join('|')})$`
+			});
 		}
 	} finally {
 		for (const server of servers) stop(server);

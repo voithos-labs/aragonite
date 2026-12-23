@@ -193,6 +193,7 @@ When a job you've never heard of fails your PR, this is the table to search. The
 | `e2e`, `e2e-webkit`, `e2e-firefox` | The e2e suite on each engine, in shards | `npm run test:e2e`, or the engine's script |
 | `e2e-census` | Every test ran in exactly one shard per engine | None. A red means a shard was lost, doubled, or ran other than its planned tests. |
 | `perf` | The keystroke ceilings, against a production build | `npm run perf:check` |
+| `perf-ab` | Fired by hand. With `gate`, whether the branch got slower than the newest release, both timed on one runner | `npm run perf:compare` |
 | `consumer-smoke` | The packed library installs, type-checks, builds and hydrates in `examples/consumer`, inside its size budget | `node scripts/smoke/consumer-smoke.mjs` |
 | `adapter-smoke` | One browser test set passes in each framework wrapper's example app. The release PR runs every app, as `adapter-suite`. | `node scripts/smoke/adapter-smoke.mjs --per-pr`, or without the flag for every app |
 | `template-smoke`, `plugin-check` | The plugin template builds and passes its own checks, and so does every bundled plugin. | `node scripts/smoke/template-smoke.mjs` |
