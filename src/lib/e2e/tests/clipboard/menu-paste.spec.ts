@@ -184,14 +184,15 @@ test.describe('a menu’s Paste of a picture, beside Ctrl+V', () => {
 		const landed: string[] = [];
 		for (const paste of [() => editor.paste(), () => PROSE.menu(editor, 'Paste')]) {
 			await editor.loadContent('AB\n\n- one\n- two\n');
+			await editor.seedClipboard('before the copy');
 			await editor.focusBlockAtPath([1, 0, 0], 0);
-			await page.keyboard.press('Shift+ArrowDown');
-			await page.keyboard.press(extendKey('lineEnd'));
+			await page.keyboard.press(extendKey('docEnd'));
+			await editor.waitForCrossBlock(true);
 			await page.keyboard.press('ControlOrMeta+c');
-			await editor.waitForClipboardContains('two');
+			await editor.waitForClipboardContains('- one\n- two');
 			await PROSE.arrive(editor);
 			await paste();
-			await editor.bridge.waitForSourceContains('Aone');
+			await editor.bridge.waitForSourceContains('twoB');
 			landed.push(await editor.bridge.getSource());
 		}
 		expect(landed[1]).toBe(landed[0]);

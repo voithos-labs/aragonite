@@ -89,7 +89,8 @@ export default tseslint.config(
 	},
 
 	// A covered range comes from `coverRange`: a cast would hand a reader a pair that never asked
-	// what the range covers, and the class's private field already refuses a spread.
+	// what the range covers, and the class's private field already refuses a spread. A page wait takes
+	// a promise for a yes, so an async condition waits for nothing.
 	{
 		files: ['src/**/*.ts', 'src/**/*.svelte'],
 		ignores: ['src/lib/selection/range-coverage.ts'],
@@ -100,6 +101,12 @@ export default tseslint.config(
 					selector:
 						"TSAsExpression[typeAnnotation.typeName.name='CoveredRange'], TSTypeAssertion[typeAnnotation.typeName.name='CoveredRange']",
 					message: 'Build a CoveredRange with coverRange; a cast skips what the range covers.'
+				},
+				{
+					selector:
+						"CallExpression[callee.property.name='waitForFunction'] > :function[async=true]",
+					message:
+						'waitForFunction takes the promise as a yes at once; poll the read with expect.poll.'
 				}
 			]
 		}

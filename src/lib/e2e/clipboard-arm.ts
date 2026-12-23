@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { isChromium } from './browser-engine';
 
 /**
@@ -18,8 +18,11 @@ export interface ClipboardArm {
 	 *  store, which keeps text alone. */
 	pngSize(): Promise<{ width: number; height: number } | null>;
 	paste(): Promise<void>;
+	/** Waits for the clipboard's plain text to hold `expected`. */
 	waitForContains(expected: string, timeout: number): Promise<void>;
 }
+
+type ClipboardStore = Omit<ClipboardArm, 'waitForContains'>;
 
 export type ClipboardType = 'text/plain' | 'text/html';
 /** Plain text, or one string per type for a paste that carries HTML or a picture beside the text;
@@ -27,7 +30,12 @@ export type ClipboardType = 'text/plain' | 'text/html';
 export type ClipboardPayload = string | Partial<Record<ClipboardType | 'image/png', string>>;
 
 export function createClipboardArm(page: Page): ClipboardArm {
-	return isChromium(page) ? systemClipboard(page) : storeClipboard(page);
+	const store = isChromium(page) ? systemClipboard(page) : storeClipboard(page);
+	return {
+		...store,
+		waitForContains: (expected, timeout) =>
+			expect.poll(() => store.read(), { timeout }).toContain(expected)
+	};
 }
 
 /** Page-side setup before the first navigation; the `page` fixture runs it for every spec. */
@@ -177,7 +185,7 @@ export async function dispatchPaste(page: Page, init: PasteInit): Promise<void> 
 
 // ── Chromium: the system clipboard ──────────────────────────────────────────
 
-function systemClipboard(page: Page): ClipboardArm {
+function systemClipboard(page: Page): ClipboardStore {
 	return {
 		async seed(data: ClipboardPayload): Promise<void> {
 			if (typeof data === 'string') {
@@ -222,13 +230,6 @@ function systemClipboard(page: Page): ClipboardArm {
 		},
 		async paste(): Promise<void> {
 			await page.keyboard.press('ControlOrMeta+v');
-		},
-		async waitForContains(expected: string, timeout: number): Promise<void> {
-			await page.waitForFunction(
-				async (e) => (await navigator.clipboard.readText()).includes(e),
-				expected,
-				{ timeout, polling: 32 }
-			);
 		}
 	};
 }
@@ -298,7 +299,7 @@ function installClipboardStore(): void {
 	window.addEventListener('cut', record);
 }
 
-function storeClipboard(page: Page): ClipboardArm {
+function storeClipboard(page: Page): ClipboardStore {
 	return {
 		async seed(data: ClipboardPayload): Promise<void> {
 			const store: Store = typeof data === 'string' ? { 'text/plain': data } : { ...data };
@@ -329,16 +330,6 @@ function storeClipboard(page: Page): ClipboardArm {
 				else entries[type] = text;
 			}
 			await dispatchPaste(page, { entries, files });
-		},
-		async waitForContains(expected: string, timeout: number): Promise<void> {
-			await page.waitForFunction(
-				(e) =>
-					(
-						(window as unknown as { __e2eClipboard?: Store }).__e2eClipboard?.['text/plain'] ?? ''
-					).includes(e),
-				expected,
-				{ timeout, polling: 32 }
-			);
 		}
 	};
 }

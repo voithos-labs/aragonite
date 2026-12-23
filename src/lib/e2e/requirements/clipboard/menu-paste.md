@@ -39,3 +39,5 @@ with the same clipboard at the same caret.
 - The menus' Paste did nothing with a picture on the clipboard: they read `readText` and pasted the
   text past the picture route. The menu rows all seeded text, and the picture rows all pressed
   Ctrl+V, so no row put a picture in front of a menu.
+- The copied range was one item long in every engine: Shift+Down from an item's start stops at its
+  end. Chromium passed because its clipboard wait took a promise for a yes and never waited.
