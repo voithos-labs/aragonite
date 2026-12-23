@@ -95,7 +95,7 @@ export interface CaretLanding {
 	 *  the page scrolls the least distance that shows the end. */
 	showSelectionEnd(): Promise<void>;
 	/** Whether the person's focus is off this editor's text: in another editor, a field of a host's,
-	 *  a plugin's or the editor's own, or nowhere. */
+	 *  a plugin's or the editor's own, or nowhere. A field its block lands the caret in is text. */
 	away(): boolean;
 	/** Bumped by every undo, redo, document swap and the unmount: a landing that waited across one
 	 *  is stale. */
@@ -316,9 +316,9 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		opts: LandOptions,
 		focusFirst: boolean
 	): Promise<SelectionRestoreOutcome> {
-		if (stilled) return 'unplaced';
 		const reveal = opts.reveal ?? 'into-view';
 		const stamp = opts.stamp ?? generation;
+		if (stilled || generation !== stamp) return 'unplaced';
 		if (isGapSelection(selection)) {
 			if (opts.away) return 'unplaced';
 			return restoreGapCaret(selection.gapCaret, {
@@ -434,7 +434,15 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		},
 		showGap,
 		showSelectionEnd,
-		away: () => !deps.focusInText(),
+		away() {
+			if (deps.focusInText()) return false;
+			// A diagram's source is a form field and still the document's text; a range held beside it
+			// would take the focus back out of it.
+			const path =
+				!deps.selectionState.ownsRange && findBlockPathForElement(document.activeElement);
+			const component = path && componentAt(deps.root, path);
+			return !(component && landsRestoredCaret(component) && component.holdsFieldCaret?.());
+		},
 		generation: () => generation,
 		noteTreeSwap: () => {
 			generation++;

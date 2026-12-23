@@ -250,6 +250,19 @@ describe('the other entry points', () => {
 		expect(caretMemory.side()).toBe('outside');
 	});
 
+	// Miss-analysis: the away branch waits on no mount, so it skipped the check that follows one, and
+	// no row swapped the document between a peer's write and its landing.
+	it('a stale restore holds no range for a person who is away', async () => {
+		const { landing, selectionState } = landingOver('a\n\nb\n');
+		const range = { anchor: { path: [0], offset: 0 }, focus: { path: [1], offset: 1 } };
+		const stamp = landing.generation();
+		landing.noteTreeSwap();
+		expect(await landing.restore(range, { stamp, away: true })).toBe('unplaced');
+		expect(selectionState.ownsRange).toBe(false);
+		expect(await landing.restore(range, { away: true })).toBe('applied');
+		expect(selectionState.ownsRange).toBe(true);
+	});
+
 	// Miss-analysis: the stale-restore row held a text caret only, so the gap branch, which places
 	// its caret after the mount with no generation check, never met a tree that went away.
 	it('a gap caret restore places nothing once the tree went away while it mounted', async () => {

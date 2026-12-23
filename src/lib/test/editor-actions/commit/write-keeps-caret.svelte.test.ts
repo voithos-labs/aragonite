@@ -8,6 +8,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
 import type { EditorInstance } from '#lib/editor-props.js';
+import { definePlugin, lineBlock } from '#lib/plugin.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -24,11 +25,11 @@ afterEach(async () => {
 	expect(takeDevWarns()).toEqual([]);
 });
 
-async function mounted(source: string) {
+async function mounted(source: string, plugins = SYNTAX_PLUGINS) {
 	const editor = await mountSettled<EditorTestSurface>({
 		source,
 		presentationMode: 'source',
-		plugins: SYNTAX_PLUGINS
+		plugins
 	});
 	return { editor, handle: editor.instance as unknown as EditorInstance };
 }
@@ -100,5 +101,80 @@ describe("a peer write keeps the person's selection", () => {
 		handle.applyChanges([{ from: at, to: at, insert }]);
 		await editor.settle();
 		expect(editor.instance.__test.getPathSelection()).toEqual({ anchor, focus });
+	});
+});
+
+// Miss-analysis: "away" was asked of the page's own fields, and no row wrote beside a block whose
+// editing surface is a form field, so the caret in an open diagram's source went to its end.
+describe('a peer write into a box with a field of its own', () => {
+	/** A note drawn as a field; `claims` says where its caret is, as a box's `focus` does. */
+	const fielded = (claims: boolean) =>
+		definePlugin({
+			name: 'fielded',
+			version: '1.0.0',
+			editor: '*',
+			contributes: () => ({
+				blocks: [
+					lineBlock({
+						name: 'note',
+						label: 'Note',
+						match: /^%%note (?<text>.*)$/,
+						sample: '%%note hi',
+						insert: { none: 'a test block type' },
+						edit: 'box',
+						draw(block) {
+							const dom = document.createElement('div');
+							const field = dom.appendChild(document.createElement('textarea'));
+							field.value = block.text;
+							const focus = {
+								enter(at: object) {
+									field.focus();
+									if ('offset' in at) field.setSelectionRange(Number(at.offset), Number(at.offset));
+								},
+								offset: () => (document.activeElement === field ? field.selectionStart : null)
+							};
+							return {
+								dom,
+								update: (next) => ((field.value = next.text), true),
+								...(claims && { focus })
+							};
+						}
+					})
+				]
+			})
+		});
+
+	it.each([
+		['that says where its caret is: the caret stays', '%%note abcd\n', true, 2],
+		['that says so inside a quote: the caret stays', '> one\n>\n> %%note abcd\n', true, 2],
+		// The browser's own answer to a field's new value: its end.
+		[
+			'that says nothing: the focus stays in the field',
+			'%%note abcd\n',
+			false,
+			'%%note abcdX\n'.length
+		]
+	])('%s', async (_, source, claims, caret) => {
+		const { editor, handle } = await mounted(source, [fielded(claims)]);
+		const field = editor.target.querySelector('textarea')!;
+		field.focus();
+		field.setSelectionRange(2, 2);
+		const at = source.indexOf('abcd') + 4;
+		handle.applyChanges([{ from: at, to: at, insert: 'X' }]);
+		await editor.settle();
+		expect(field.value).toContain('abcdX');
+		expect(field.selectionStart).toBe(caret);
+		expect(document.activeElement).toBe(field);
+	});
+
+	it('beside a range held across blocks: the range stays held and the focus in the field', async () => {
+		const { editor, handle } = await mounted('one\n\ntwo\n\n%%note abcd\n', [fielded(true)]);
+		await handle.select({ anchor: 1, head: 7 });
+		const field = editor.target.querySelector('textarea')!;
+		field.focus();
+		handle.applyChanges([{ from: 0, to: 0, insert: 'XX' }]);
+		await editor.settle();
+		expect(document.activeElement).toBe(field);
+		expect(handle.selection).toMatchObject({ anchor: 3, head: 9 });
 	});
 });

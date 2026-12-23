@@ -72,6 +72,7 @@ export function createDrawnBox(deps: DrawnBoxDeps) {
 	const blockApi: BlockComponent & LandsRestoredCaret = {
 		// An undo or a redo puts the caret back where `offset()` said it was.
 		landRestoredCaret: (offset) => enter({ offset }),
+		holdsFieldCaret: () => deps.drawn()?.focus?.offset() != null,
 		editable: false,
 		focusable: true,
 		focus: placeCaret(selection, caretWriter, parkCaret),

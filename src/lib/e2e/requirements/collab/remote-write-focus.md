@@ -15,7 +15,9 @@ Miss-analysis: every row over a kept selection had the focus inside the editor t
 - A picture selected in A and a letter written before it in its own paragraph: the focus stays where it was
 - A host's draft with no caret, instead of a peer's write: the same
 - A peer deletes all of what A holds: nothing is selected in A, and the focus stays
+- A peer deletes one end of what A holds, writes twice in one task, or adds a numbered item above it: what is left stays held, and the focus stays
 - `load` while A holds a range: the focus stays
+- A peer's write with a `load` right behind it: nothing is selected in the new document. Miss-analysis: every row let the write's landing finish before the next thing happened
 
 ## User interactions
 

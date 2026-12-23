@@ -145,6 +145,70 @@ test.describe('a peer’s write into an editor the person left', () => {
 		}
 	}
 
+	// [the document, the held text's ends, the peer's writes in one task, the held text after]
+	const WRITES: Record<
+		string,
+		[string, [string, number], [string, number], [number, number, string][], string]
+	> = {
+		'deletes the end of it': [DOC, ['pha', 0], ['ta two', 0], [[11, 14, '']], 'pha one\n\n'],
+		'deletes its start, with text before it': [
+			DOC,
+			['pha', 0],
+			['ta two', 0],
+			[[0, 4, '']],
+			'a one\n\nbe'
+		],
+		'writes twice in one task': [
+			DOC,
+			['pha', 0],
+			['ta two', 0],
+			[
+				[0, 0, 'one\n\n'],
+				[0, 0, 'two\n\n']
+			],
+			'pha one\n\nbe'
+		],
+		'adds an item above it in its list': [
+			'1. ant\n2. bee\n3. cow\n',
+			['ee', 0],
+			['ow', 0],
+			[[7, 7, '2. new\n']],
+			'ee\n3. c'
+		]
+	};
+	for (const [name, [doc, from, to, writes, after]] of Object.entries(WRITES)) {
+		test(`one that ${name}: the rest stays held, and the focus`, async ({ page }) => {
+			await load(page, doc);
+			await drag(page, from, to);
+			await PLACES['outside-input'](page);
+			await page.evaluate((writes) => {
+				for (const [from, to, insert] of writes)
+					(window as any).__test.peer('a', [{ from, to, insert }]);
+			}, writes);
+			await settled(page);
+			expect([await focusIn(page), await held(page, 'a')]).toEqual([
+				'outside-input',
+				{ text: after, backward: false }
+			]);
+			expect(await text(page, 'a')).toBe(await text(page, 'b'));
+		});
+	}
+
+	test('one with a `load` right behind it leaves nothing selected in the new document', async ({
+		page
+	}) => {
+		await load(page);
+		await HOLDS.forwards.hold(page);
+		await PLACES['outside-input'](page);
+		await page.evaluate(() => {
+			const { peer, source } = (window as any).__test;
+			peer('a', [{ from: 0, to: 0, insert: 'Peer\n\n' }]);
+			source('new one\n\nnew two\n\nnew three\n');
+		});
+		await settled(page);
+		expect([await focusIn(page), await held(page, 'a')]).toEqual(['outside-input', null]);
+	});
+
 	test('a host’s draft with no caret leaves the focus and the range too', async ({ page }) => {
 		await load(page);
 		await HOLDS.forwards.hold(page);
