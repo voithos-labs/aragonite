@@ -19,6 +19,7 @@ import type { BlockElLookup } from '../../caret/block-el-lookup';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import { isBlankText, trimTrailingLineEnding } from '../../core/lines';
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
+import type { FollowWrites } from '../../editor-actions/commit/edit-changes';
 import { byHost, emitClipboardError, type EditorEvents } from '../../editor-events';
 import type { PasteImageHook } from '../../host-hooks';
 import {
@@ -44,11 +45,11 @@ import {
 } from '../../selection/range-bytes';
 import { pathsEqual } from '../../selection/path-math';
 import { titleRowOwner } from '../../selection/range-coverage';
-import { sharedPrefixLength } from '../../core/written-span';
 import type { EditorSelection } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
 import type { GapCaretPosition } from '../../selection/gap-caret';
+import { mapPos } from '../../tree-operations/byte-changes';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { blockFacts, holdsLiteralBody } from '../../schema/block-facts';
 import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
@@ -71,6 +72,8 @@ export interface RootPasteDeps {
 	liveSelection(): EditorSelection | null;
 	/** Runs `run` with its landings putting down no caret (`CaretLanding.still`). */
 	keepCaret<T>(run: () => Promise<T>): Promise<T>;
+	/** Hears what each write from here on changed. */
+	followWrites: FollowWrites;
 	/** What the paste reads and commits through; its controller is the editor's own. */
 	context: PasteContext;
 	/** The range the editor holds now, and the paste over its ends read back (`CrossBlockHandlers`). */
@@ -347,19 +350,19 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	 *  wrote, in front of a paste that landed at it, unless focus left the editor. */
 	async function keepingCaret(land: () => Promise<boolean>): Promise<boolean> {
 		const kept = focusedElsewhere() ? null : selectionBytes();
-		const before = ctx.bytes.source();
-		const landed = await deps.keepCaret(land);
-		if (!landed || !kept) return landed;
-		const after = ctx.bytes.source();
-		const same = sharedPrefixLength(before, after, Math.min(before.length, after.length));
-		const map = (at: number) => (at <= same ? at : at + after.length - before.length);
+		if (!kept) return deps.keepCaret(land);
+		const unfollow = deps.followWrites((read) => {
+			kept.at = kept.at.map((at) => mapPos(at, read().changes, -1));
+		});
+		const landed = await deps.keepCaret(land).finally(unfollow);
+		if (!landed) return false;
 		const measured = ctx.bytes.measured();
 		if (kept.gap) {
-			const gapCaret = gapAtByte(measured, map(kept.at[0]));
+			const gapCaret = gapAtByte(measured, kept.at[0]);
 			if (gapCaret) await ctx.caretLanding.restore({ gapCaret });
 			return landed;
 		}
-		const [anchor, focus] = kept.at.map((at) => pointAtByte(measured, map(at)));
+		const [anchor, focus] = kept.at.map((at) => pointAtByte(measured, at));
 		if (anchor && focus) await ctx.caretLanding.restore({ anchor, focus });
 		return landed;
 	}

@@ -66,7 +66,7 @@
 		type BlockSpan
 	} from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
-	import { followChanges } from '../editor-actions/commit/edit-changes';
+	import { followChanges, type FollowWrites } from '../editor-actions/commit/edit-changes';
 	import { createFollowedBytes } from '../editor-actions/commit/followed-bytes';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
@@ -991,6 +991,8 @@
 		textMoves
 	});
 
+	const followWrites: FollowWrites = (heard) =>
+		followChanges({ starts, doc: getDoc, after: bytes.source }, heard);
 	const editorView = createEditorView({
 		rects,
 		read: documentRead,
@@ -1009,9 +1011,7 @@
 		track: layoutTrack.track,
 		trackHost: layoutTrack.trackHost,
 		moved: () => layoutTrack.moved(),
-		bytes: createFollowedBytes((heard) =>
-			followChanges({ starts, doc: getDoc, after: bytes.source }, heard)
-		),
+		bytes: createFollowedBytes(followWrites),
 		report: (error) => events.emit('error', { origin: 'subscriber', error })
 	});
 	onDestroy(editorView.dispose);
@@ -1589,6 +1589,7 @@
 		selection: selectionState,
 		liveSelection: () => readCurrentSelection(selectionState, blockRefs),
 		keepCaret: (run) => caretLanding.still(run),
+		followWrites,
 		context: pasteContext,
 		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,

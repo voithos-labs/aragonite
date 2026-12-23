@@ -62,6 +62,9 @@ export interface WriteAndUndo {
 	undo: ByteChange[];
 }
 
+/** Hears each write from the call on, as `followChanges` hands it over; returns the way out. */
+export type FollowWrites = (heard: (read: () => WriteAndUndo) => void) => () => void;
+
 /** Hands `heard` each write ahead of every `edit` listener, as a call that works its changes out,
  *  once for all who follow it, and is good until the next write. Returns the way out. */
 export function followChanges(
@@ -71,7 +74,7 @@ export function followChanges(
 		/** The text the write left. */
 		after(): string;
 	},
-	heard: (read: () => WriteAndUndo) => void
+	heard: Parameters<FollowWrites>[0]
 ): () => void {
 	return of.starts.follow({
 		heard(write) {
