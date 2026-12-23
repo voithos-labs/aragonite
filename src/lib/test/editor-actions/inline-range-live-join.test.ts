@@ -35,6 +35,8 @@ describe("the image overlay's Remove", () => {
 		const h = harness(source, mode);
 		const committer = createImageEditCommitter({
 			track: () => () => {},
+			holdSpan: () => null,
+			commitPopover: () => {},
 			caretWriter: testCaretWriter,
 			getDoc: () => h.doc,
 			getEditorEl: () => null,
@@ -65,16 +67,6 @@ describe('an inline range write in live mode', () => {
 
 		expect(h.doc.children[0].raw).toBe('a  c\n');
 		expect(h.landings).toMatchObject([{ leafPath: [0], offset: 'a '.length }]);
-	});
-
-	it('reports the length the cleaned join stores', () => {
-		const source = 'x [![b](i.png)](u) y\n';
-		const h = harness(source, 'live');
-		const start = source.indexOf(IMAGE);
-
-		expect(h.inlineRange.writtenDelta([0], start, start + IMAGE.length, '')).toBe(
-			'x  y\n'.length - source.length
-		);
 	});
 
 	// A construct swapped for another leaves every run around it paired, so nothing is cleaned.

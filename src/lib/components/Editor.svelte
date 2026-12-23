@@ -516,7 +516,8 @@
 		},
 		getDoc: () => doc,
 		// Read off the live document, since a widget's own commits move its end byte.
-		widgetSpan: (target) => widgetSpanAt(doc, target, reading)
+		widgetSpan: (target) => widgetSpanAt(doc, target, reading),
+		holdSpan: (span) => holdBytes(span)
 	});
 	const composition = createCompositionTracker();
 	// `scrollOwner` is built further down; the drawn caret watches sizes only after init.
@@ -2391,6 +2392,7 @@
 		getEditorEl={() => editorEl ?? null}
 		lifetime={lifetimeController.signal}
 		{menuPresence}
+		holdSpan={holdBytes}
 		fieldCaret={imageFieldCaret}
 		editorTakesChord={claimsChord}
 		track={layoutTrack.track}

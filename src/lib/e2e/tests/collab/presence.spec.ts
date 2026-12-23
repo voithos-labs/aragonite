@@ -140,7 +140,8 @@ test('typing over a selection leaves the caret after the new letter and no tint'
 test('text typed at the end of a selection stays outside it', async ({ page }) => {
 	await clickAt(page, 'b', 'Lunch');
 	for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight');
-	await expect.poll(async () => (await tints(page, 'a')).length).toBe(1);
+	// All five letters, not the first press's one.
+	await caretStandsAt(page, 'a', 'Lunch', 5);
 	const width = async () => {
 		const [mark] = await tints(page, 'a');
 		return mark && Math.round(mark.right - mark.left);

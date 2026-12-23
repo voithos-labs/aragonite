@@ -1,14 +1,18 @@
 // The widget the selection state holds: what it stores, where it reports the caret, and when it
 // tells subscribers.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createSelectionState } from '../../selection/selection-state.svelte';
 import type { WidgetTarget } from '../../selection/primitives';
+import type { BlockSpan, HeldPlace } from '../../selection/range-bytes';
 
 const IMAGE: WidgetTarget = { paragraphPath: [0, 1], sourceStart: 12, preSelectOffset: 12 };
 
-function recording(widgetSpan?: (t: WidgetTarget) => { start: number; end: number } | null) {
+function recording(
+	widgetSpan?: (t: WidgetTarget) => { start: number; end: number } | null,
+	holdSpan?: () => HeldPlace<BlockSpan>
+) {
 	let notified = 0;
-	const selection = createSelectionState({ onChange: () => notified++, widgetSpan });
+	const selection = createSelectionState({ onChange: () => notified++, widgetSpan, holdSpan });
 	return { selection, notified: () => notified };
 }
 
@@ -57,26 +61,25 @@ describe('SelectionState: a widget selected whole', () => {
 		expect(selection.widget).toBeNull();
 	});
 
-	it('follows an edit at or before it in its own block, silently, and nothing else', () => {
-		const h = recording();
+	it('moves with its bytes silently, one selection still, and ends once a write took them', () => {
+		let at: BlockSpan | null = { path: [0], start: 12, end: 12 };
+		const release = vi.fn();
+		const h = recording(undefined, () => ({ now: () => at, release }));
 		h.selection.selectWidget({ paragraphPath: [0], sourceStart: 12, preSelectOffset: 23 });
-		const before = h.notified();
+		const [before, entry] = [h.notified(), h.selection.widgetEntry];
 
-		h.selection.followWidgetEdit([1], 0, 7);
-		h.selection.followWidgetEdit([0], 13, 7);
+		at = { path: [2, 1], start: 19, end: 19 };
+		h.selection.followWidget();
 		expect(h.selection.widget).toEqual({
-			paragraphPath: [0],
-			sourceStart: 12,
-			preSelectOffset: 23
-		});
-
-		h.selection.followWidgetEdit([0], 12, 7);
-		expect(h.selection.widget).toEqual({
-			paragraphPath: [0],
+			paragraphPath: [2, 1],
 			sourceStart: 19,
 			preSelectOffset: 30
 		});
-		expect(h.notified()).toBe(before);
+		expect([h.notified(), h.selection.widgetEntry]).toEqual([before, entry]);
+
+		at = null;
+		h.selection.followWidget();
+		expect([h.selection.widget, release.mock.calls.length]).toEqual([null, 1]);
 	});
 
 	it('reports the caret at the live edge it was entered from', () => {

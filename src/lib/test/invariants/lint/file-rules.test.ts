@@ -2479,7 +2479,8 @@ const SELECTION_WRITERS: ManifestRule[] = [
 	},
 	{
 		id: 'G4.94 a widget selected whole is held only by the selection state',
-		matches: /\$state\s*<[^>]*\bWidgetTarget\b|\bWidgetTarget\b[^=;\n]*=\s*\$state\s*\(/,
+		matches:
+			/\$state(?:\.raw)?\s*<[^>]*\b(?:WidgetTarget|HeldWidget)\b|\b(?:WidgetTarget|HeldWidget)\b[^=;\n]*=\s*\$state(?:\.raw)?\s*\(/,
 		declared: {
 			'src/lib/selection/selection-state.svelte.ts':
 				'the one store, whose private writer ends the range and the gap caret as it takes the widget'
@@ -2488,7 +2489,8 @@ const SELECTION_WRITERS: ManifestRule[] = [
 			'a second place holding a selected widget has to be kept apart from the range and the gap caret by hand, and every reader has to be taught it: read and write `SelectionState.widget`',
 		hits: [
 			'let selected = $state<WidgetTarget | null>(null);',
-			'#widget: WidgetTarget | null = $state(null);',
+			'#widget: HeldWidget | null = $state.raw(null);',
+			'let selected = $state.raw<WidgetTarget | null>(null);',
 			'let held: WidgetTarget = $state(initial);'
 		],
 		misses: [

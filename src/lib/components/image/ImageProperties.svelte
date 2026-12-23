@@ -5,6 +5,7 @@
 	import { pressLeavesImage } from './image-press';
 	import { clearOnPress } from '../../selection/pointer-gesture';
 	import type { WidgetTarget } from '../../selection/primitives';
+	import { mergedText } from '../../tree-operations/byte-changes';
 	import {
 		IMAGE_ALT_FIELD,
 		IMAGE_ALT_PLACEHOLDER,
@@ -28,6 +29,7 @@
 		getWidgetEl,
 		buildBytes,
 		onCommit,
+		onClose,
 		onRemove,
 		onDismiss,
 		maxFrameWidth,
@@ -46,6 +48,8 @@
 		/** `fields` goes back with each write, so a draft for an image the document has since
 		 *  replaced is dropped. */
 		onCommit: (target: WidgetTarget, seenFields: ImageFields, newFields: ImageFields) => void;
+		/** Runs the draft's commit as the popover closes, or drops it with an image a write took. */
+		onClose: (commit: () => void) => void;
 		onRemove: (target: WidgetTarget) => void;
 		onDismiss: () => void;
 		/** The column width: the widest frame a corner drag can open. */
@@ -64,6 +68,7 @@
 
 	// The URL has no field: a user who wants to retarget an image does it in source mode.
 	let alt = $state(untrack(() => fields.alt));
+	let seedAlt = untrack(() => fields.alt);
 	let fieldOpen = $state(false);
 	let rootEl: HTMLDivElement | undefined = $state();
 	let fieldInput: HTMLInputElement | undefined = $state();
@@ -72,13 +77,13 @@
 	// every render, so its identity says nothing about whether the image changed.
 	let seedBytes = $state(untrack(() => buildBytes(target, fields)));
 
-	// A write from outside the popover while it stays open (a find-bar replace) discards the
-	// draft, or an edit to it would put the earlier bytes back.
+	// A write from outside while the popover stays open (a find-bar replace, another person's) goes
+	// under the draft, or an edit to it would put the earlier bytes back.
 	$effect(() => {
-		const live = buildBytes(target, fields);
-		if (live === seedBytes) return;
-		seedBytes = live;
-		alt = fields.alt;
+		const live = fields.alt;
+		seedBytes = buildBytes(target, fields);
+		untrack(() => (alt = mergedText(seedAlt, alt, live)));
+		seedAlt = live;
 	});
 
 	$effect(() => {
@@ -101,7 +106,7 @@
 	$effect(() => {
 		return () => {
 			if (cropping) cancelCrop();
-			commitIfChanged();
+			onClose(commitIfChanged);
 		};
 	});
 
@@ -117,13 +122,14 @@
 		return { ...fields, alt };
 	}
 
-	function commitIfChanged() {
+	export function commitIfChanged(): void {
 		const next = draftFields();
 		const newBytes = buildBytes(target, next);
 		if (newBytes === seedBytes) return;
 		// Set now rather than when the write lands, so a blur and the unmount that follows
 		// it cannot commit the same draft twice.
 		seedBytes = newBytes;
+		seedAlt = alt;
 		onCommit(target, fields, next);
 	}
 

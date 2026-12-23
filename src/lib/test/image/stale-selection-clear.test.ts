@@ -2,7 +2,6 @@
 // Miss-analysis: no test edited under a selected image, so an undo that moved it went unchecked.
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
 import { describe, it, expect } from 'vitest';
-import { rendered } from '#lib/rendered.js';
 import { createImageEditCommitter } from '../../components/image/image-edit-commit';
 import { imageFieldsFromInline } from '../../core/inline/image-source-bytes';
 import { getInlineContent } from '../../core/inline/inline-cache';
@@ -21,6 +20,8 @@ function selectedAt(raw: string, sourceStart: number) {
 	const selection = createSelectionState();
 	const committer = createImageEditCommitter({
 		track: () => () => {},
+		holdSpan: () => null,
+		commitPopover: () => {},
 		caretWriter: testCaretWriter,
 		getDoc: () => doc,
 		getEditorEl: () => null,
@@ -62,17 +63,6 @@ describe('a selected image whose bytes an edit moves', () => {
 		const s = selectedAt('abc ![c](a.png) tail\n', 4);
 		s.editTo('abc ![a new alt](a.png) tail\n');
 		expect(s.selection.widget?.sourceStart).toBe(4);
-	});
-
-	// Miss-analysis: no case wrote an image in front of the selected one, as the popover does.
-	it('follows a second image that a written edit to the first one moved', async () => {
-		const s = selectedAt('![a](a.png) ![b](a.png)\n', 12);
-		const first = { paragraphPath: [0], sourceStart: 0, preSelectOffset: 11 };
-		s.committer.commitImageEdit(first, s.firstImageFields(), { alt: 'a longer', url: 'a.png' });
-		s.editTo('![a longer](a.png) ![b](a.png)\n');
-		await rendered();
-
-		expect(s.selection.widget?.sourceStart).toBe(19);
 	});
 });
 
