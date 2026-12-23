@@ -85,13 +85,14 @@ Over a grid the walk is per covered cell: a whole-table selection across a 180k-
 
 `src/lib/test/perf/baseline.json` holds the exact numbers and the machine spec, and when this doc and that file disagree, the file is right. The README's performance charts are drawn from that file by `scripts/docs/render-perf-chart.mjs`, and nothing runs it for you, so after a re-bless (recording fresh measurements as the accepted baseline) run `node scripts/docs/render-perf-chart.mjs` too.
 
-Three commands measure the editor over shared deterministic fixtures, and exactly one of them is a gate. Work out which one you're looking at before you panic about a number.
+Four commands measure the editor over shared deterministic fixtures, and two of them are gates. Work out which one you're looking at before you panic about a number.
 
 | Command | Layer | What it does |
 | --- | --- | --- |
 | `npm run perf:editor` | bench (Vitest) | parse / clone / ancestry-rebuild / snapshot-push timings, written to `perf-results/` |
 | `npm run perf:e2e` | browser | fixture load wall-time plus per-keystroke p50/p95 through real Chromium; report only |
-| `npm run perf:check` | **the gate** | builds the app, previews it, and gates keystroke p50 against `baseline.json` on that production build; fails on regression |
+| `npm run perf:check` | **a gate**, one desktop's numbers | builds the app, previews it, and gates keystroke p50 against `baseline.json` on that production build; fails on regression |
+| `npm run perf:compare` | **a gate**, any machine | builds the tip and the newest release side by side, times both, and fails when a row got slower than the release ([below](#the-ab-gate-on-any-machine)) |
 
 The browser and gate scripts arm their own env switches (`PERF`, plus `PERF_GATE` and `PERF_PROD` for the gate). Outside them, in the full `npm test` suite for instance, the `e2e-perf` specs self-skip in seconds.
 
@@ -99,6 +100,7 @@ The browser and gate scripts arm their own env switches (`PERF`, plus `PERF_GATE
 
 | Rows | Status | Enforced by |
 | --- | --- | --- |
+| The A/B probe's rows (`src/lib/e2e/perf-ab/gestures.spec.ts`, less its `OUT_OF_GATE` set), the tip against the newest release | **Gated** | `npm run perf:compare`, or `perf-ab.yml` with `gate` on GitHub; each row's limit is in `scripts/ci/perf-ab-limits.json` |
 | `e2e` keystroke p50 (`GATED_ROWS` and `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, over a production build; deliberate, not in `npm test`. Ceiling = baseline × 1.1 + 5 ms, × `PERF_RUNNER_SCALE` (1 locally, the tight gate; CI sets 2.5) |
 | `e2e` keystroke p95 on the ten 1MB rows (seven in `GATED_ROWS`, three in `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, a fixed ceiling of 100 ms × `PERF_RUNNER_SCALE`. It's a backstop, not the main guard: work that runs after a keystroke's sample ends shows up only when a later sample waits behind it, so a count test is what holds such work at zero (`src/lib/test/perf/caret-move-byte-reads.test.ts`) |
 | `flat-prose-10MB-structural` (a top-level Enter and Backspace) | **Gated** | `npm run perf:check`, the same ceiling formula over the p50 per edit. A top-level split or merge rebuilds the whole windowing model, which no typed character does, so a change that makes one read the whole document reds this row |
@@ -145,7 +147,23 @@ The gated set, precisely (23 rows): flat-prose, nested-containers, reference-hea
 
 Ceilings derive from baselines measured on the calibration machine (the pinned dev machine `baseline.json` names). A slower environment scales the whole ceiling via `PERF_RUNNER_SCALE` instead of re-blessing baselines per host. Local runs stay unscaled, which is the tight gate. CI sets the scale in the workflow from its measured slowdown, which makes the CI perf job a gross-regression net rather than a precision instrument. Both run the same command.
 
-**On any host that isn't the calibration machine, an unscaled `perf:check` reads red by design.** Measured 2.2-3.4x on pure JS on a laptop, and no single scale factor tracks that spread across rows. So when yours reads red, that's not you breaking the editor. Treat a non-pinned-host run as diagnostic, not as a regression signal.
+**On any host that isn't the calibration machine, an unscaled `perf:check` reads red by design.** Measured 2.2-3.4x on pure JS on a laptop, and no single scale factor tracks that spread across rows. So when yours reads red, that's not you breaking the editor. Treat a non-pinned-host run as diagnostic, not as a regression signal. For a check that holds on your machine, run `npm run perf:compare`.
+
+### The A/B gate, on any machine
+
+`npm run perf:compare` reads the tip against the newest release tag, or a ref you name (`npm run perf:compare -- v0.11.5`). Both get built and timed in the same run, each row on one build and then the other, back to back, so the machine's speed cancels out. On GitHub it's `gh workflow run perf-ab.yml --ref <branch> -f gate=true`.
+
+The gate times four rounds. Each round gives a row one ratio, the tip's p50 over the release's, and the gate judges the median of those ratios. It never pools samples across rounds, since a slow stretch of the runner tends to land on one build at a time and pooling reads that as a regression. A row fails when that median is past its limit in `scripts/ci/perf-ab-limits.json`: a ratio, plus a floor in milliseconds so a 2 ms row can't fail on 0.2 ms.
+
+A row is **unsure** when its rounds land on both sides of the limit, or when one build ran it at two speeds. The unsure rows whose median is past halfway to their limit get two more rounds on their own, since two more rounds seldom take a row from under halfway to past its limit. Every row is then judged on the median of all the rounds it has, and the table names the unsure ones.
+
+A row that got slower on purpose gets an allowance in `scripts/ci/perf-ab-allowances.json`, one entry each:
+
+```json
+{ "row": "tab-item", "refs": ["v0.12.0"], "ratio": 1.6, "why": "one edit for a run of items" }
+```
+
+`refs` are the refs compared with, by name or sha. When a row passes without its allowance, the table says so, and the entry goes.
 
 ### What `perf:check` actually gates
 

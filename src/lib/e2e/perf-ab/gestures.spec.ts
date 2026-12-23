@@ -16,7 +16,7 @@
  * once per content version, and a read there would hand the key a serialization already made.
  */
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EditorPage } from '../editor-page';
@@ -24,13 +24,25 @@ import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
 import { skipUnlessSupported } from '../browser-engine';
 import { findInput, openFind, openReplace, replaceInput } from '../tests/search/helpers';
-import { percentileMs } from '../tests/perf/latency-harness';
-import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
+import { middleSpace, percentileMs, typingFixture } from '../tests/perf/latency-harness';
+import {
+	generateFixture,
+	generateTriggerDense,
+	type FixtureShape
+} from '../../test/perf/fixtures/generate';
 
 declare const process: { env: Record<string, string | undefined> };
 
-const RESULTS = process.env.PERF_AB_RESULTS;
-test.skip(!process.env.PERF_AB_URL || !RESULTS, 'run through `node scripts/ci/perf-ab.mjs`');
+/** A compared build: its name, its preview's URL, and the folder its rows' results go to. */
+interface Build {
+	name: string;
+	url: string;
+	results: string;
+}
+
+const BUILDS: Build[] = JSON.parse(process.env.PERF_AB_BUILDS ?? '[]');
+const ROUND = Number(process.env.PERF_AB_ROUND ?? '1');
+test.skip(BUILDS.length === 0, 'run through `node scripts/ci/perf-ab.mjs`');
 
 /* ---- The rows ---- */
 
@@ -185,10 +197,163 @@ const ROWS = {
 		key: ['pause-letter-10mb']
 	},
 	'mount-plain': { label: 'the first mount of 392k blocks citing footnotes, footnotes not listed' },
-	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' }
+	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' },
+	'letter-flat-prose-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, flat prose'
+	},
+	'letter-nested-containers-1mb': {
+		label: 'main-thread ms: a letter in a paragraph over 1 MB of nested lists and quotes'
+	},
+	'letter-reference-heavy-1mb': {
+		label:
+			'main-thread ms: a letter at the end of the first block, 1 MB of links and their definitions'
+	},
+	'letter-table-heavy-1mb': {
+		label: 'main-thread ms: a letter in a paragraph over 1 MB of small tables'
+	},
+	'letter-many-small-blocks-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 1 MB of small blocks'
+	},
+	'letter-giant-single-list-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB list'
+	},
+	'letter-giant-single-blockquote-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB quote'
+	},
+	'letter-giant-single-table-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB table'
+	},
+	'letter-flat-prose-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of flat prose'
+	},
+	'letter-many-small-blocks-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of small blocks'
+	},
+	'letter-reference-heavy-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of links and definitions'
+	},
+	'letter-flat-prose-1mb-live': {
+		label: 'main-thread ms: a letter at the end of the first block, flat prose, live mode',
+		key: ['letter-flat-prose-1mb']
+	},
+	'letter-nested-containers-1mb-live': {
+		label: 'main-thread ms: a letter over 1 MB of nested lists and quotes, live mode',
+		key: ['letter-nested-containers-1mb']
+	},
+	'interior-giant-single-list-1mb': {
+		label: 'main-thread ms: a letter at the end of the first item of a 1 MB list'
+	},
+	'interior-giant-single-blockquote-1mb': {
+		label: 'main-thread ms: a letter at the end of the first paragraph of a 1 MB quote'
+	},
+	'interior-giant-single-table-1mb': {
+		label: 'main-thread ms: a letter at the end of the first cell of a 1 MB table'
+	},
+	'interior-giant-single-list-10mb': {
+		label: 'main-thread ms: a letter at the end of the first item of a 10 MB list'
+	},
+	'reading-many-small-blocks-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, a listener reading its place',
+		key: ['letter-many-small-blocks-1mb']
+	},
+	'reading-many-small-blocks-10mb': {
+		label: 'main-thread ms: the same in 10 MB of small blocks',
+		key: ['letter-many-small-blocks-10mb']
+	},
+	'reading-new-paragraph': {
+		label:
+			'main-thread ms: the first letter of a paragraph Enter opened, a listener reading its place'
+	},
+	'deep-quote-letter': {
+		label: 'main-thread ms: a letter in a paragraph of a quote six deep, over 1 MB of small blocks'
+	},
+	'prose-split-10mb': {
+		label: 'main-thread ms: Enter, then Backspace, at the end of the first block of 10 MB of prose'
+	},
+	'undo-letter': {
+		label:
+			'main-thread ms: Ctrl+Z on a letter typed at the end of the first block, 1 MB of small blocks'
+	},
+	'peer-write': {
+		label: "main-thread ms: a peer's letter written mid-document, 1 MB of small blocks"
+	},
+	'peer-write-list': {
+		label: "main-thread ms: a peer's letter written in an item mid-way down a 1 MB list"
+	},
+	'peer-letter': {
+		label: "main-thread ms: a letter at the end of the first block right after a peer's letter",
+		key: ['letter-many-small-blocks-1mb']
+	},
+	'peer-undo': {
+		label: 'main-thread ms: Ctrl+Z on that letter after 50 peer letters mid-document',
+		key: ['undo-letter']
+	},
+	'copy-first-many-small-blocks-1mb': {
+		label: 'main-thread ms: Ctrl+C over two paragraphs right after a write, 1 MB of small blocks'
+	},
+	'copy-first-giant-single-blockquote-1mb': {
+		label: 'main-thread ms: Ctrl+C over two paragraphs of a 1 MB quote right after a write'
+	},
+	'copy-first-giant-single-list-1mb': {
+		label: 'main-thread ms: Ctrl+C over two items of a 1 MB list right after a write'
+	},
+	'copy-first-giant-single-list-10mb': {
+		label: 'main-thread ms: Ctrl+C over two items of a 10 MB list right after a write'
+	},
+	'shift-tab-loose-item': {
+		label: 'main-thread ms: Shift+Tab on a nested item under a blank line, 5,000-item list'
+	}
 } as const;
 
 type RowId = keyof typeof ROWS;
+
+// What the release gate (`perf-ab.mjs --gate`) leaves out, to stay near 40 minutes on a runner:
+// variants of a row it keeps, and frame-timed rows a main-thread row reads better. A table runs all.
+const OUT_OF_GATE: ReadonlySet<RowId> = new Set<RowId>([
+	'range-backspace',
+	'range-paste-paragraphs',
+	'range-shift-enter',
+	'range-enter',
+	'drop-word',
+	'finger-backspace-word',
+	'tab-range-20',
+	'code-letter-10000',
+	'mount-plain',
+	'whole-delete',
+	'whole-letter',
+	'whole-enter',
+	'whole-paste-line',
+	'drop-across',
+	'range-drag',
+	'finger-cut-line',
+	'blocks-letter',
+	'blocks-letter-10mb',
+	'prose-letter',
+	'list-letter',
+	'table-flush-letter',
+	'code-letter-2000',
+	'code-letter-10000-start',
+	'code-colours-10000',
+	'list-paste-two-endings',
+	'ordered-paste-ending',
+	'search-open-letter-1mb',
+	'search-open-letter-10mb',
+	'search-backspace-10mb',
+	'search-first-letter-10mb',
+	'search-second-letter-10mb',
+	'notes-plain-letter',
+	'move-box',
+	'move-item',
+	'pause-letter-10mb',
+	'pause-run-letter-10mb',
+	'pause-reload-letter-10mb',
+	'mount-footnotes'
+]);
+
+test.beforeEach(() => {
+	const gated = process.env.PERF_AB_GATE === '1';
+	test.skip(gated && OUT_OF_GATE.has(test.info().title as RowId), 'left out of the release gate');
+});
 
 interface Row {
 	label: string;
@@ -200,14 +365,54 @@ interface Row {
 // row fails the type check here.
 const rows: Record<RowId, Row> = ROWS;
 
+/* ---- Each build in turn ---- */
+
+// The build the running half of a row times, which every result below is written for.
+let timing: Build = BUILDS[0];
+
+/** Thrown by `absent`: ends one build's half of a row, not the row. */
+class NotOnThisRef extends Error {}
+
+/** Opens a fresh page on the build a half of a row times, with the test's own context options. */
+type Open = () => Promise<BrowserContext>;
+
+/** Row `id`, run on each build back to back on a fresh context, so a pair sits seconds apart; the
+ *  build that goes first turns with the row and the round. */
+function row(id: RowId, body: (page: Page, open: Open) => Promise<void>): void {
+	test(id, async ({ browser, viewport, hasTouch, permissions }) => {
+		const turn = (Object.keys(rows).indexOf(id) + ROUND) % BUILDS.length;
+		let failed: unknown;
+		let ran = false;
+		for (const build of [...BUILDS.slice(turn), ...BUILDS.slice(0, turn)]) {
+			timing = build;
+			const open: Open = () =>
+				browser.newContext({ baseURL: build.url, viewport, hasTouch, permissions });
+			const context = await open();
+			try {
+				await body(await context.newPage(), open);
+				ran = true;
+			} catch (error) {
+				if (!(error instanceof NotOnThisRef)) {
+					failed ??= error;
+					write(id, { error: `${error}` });
+				}
+			} finally {
+				await context.close();
+			}
+		}
+		if (failed !== undefined) throw failed;
+		test.skip(!ran, 'not on any ref');
+	});
+}
+
 /* ---- Results ---- */
 
 function write(id: RowId, result: object): void {
-	mkdirSync(RESULTS!, { recursive: true });
+	mkdirSync(timing.results, { recursive: true });
 	const order = Object.keys(rows).indexOf(id);
 	const row = rows[id];
 	const line = JSON.stringify({ id, order, label: row.label, key: row.key ?? [], ...result });
-	writeFileSync(path.join(RESULTS!, `${id}.json`), line + '\n');
+	writeFileSync(path.join(timing.results, `${id}.json`), line + '\n');
 }
 
 /** `change` is what the last sample's edit did to the watched blocks, so a reader sees whether
@@ -242,11 +447,10 @@ function reportWork(id: RowId, work: Work[], frames: number[], change: Change): 
 	});
 }
 
-/** Records the row as one this build cannot run, and ends the test there. */
+/** Records the row as one this build cannot run, and ends this build's half of it. */
 function absent(id: RowId, reason: string): never {
 	write(id, { absent: reason });
-	test.skip(true, `not on this ref: ${reason}`);
-	throw new Error('unreachable');
+	throw new NotOnThisRef(reason);
 }
 
 /* ---- The page side ---- */
@@ -580,19 +784,22 @@ interface EditRow {
 	/** What is wrong with the edit, or null. */
 	check?: () => Promise<string | null>;
 	samples: number;
+	/** Reads each sample on the main thread too. */
+	meter?: Meter;
 }
 
 /** One unmeasured sample, then `samples` timed ones, each undone before the next. */
 async function editRow(editor: EditorPage, id: RowId, row: EditRow): Promise<void> {
 	const page = editor.page;
 	const samples: number[] = [];
+	const work: Work[] = [];
 	let change: Change = { blocks: 0, bytes: 0 };
 	for (let i = -1; i < row.samples; i++) {
 		const loaded = await snapshot(page, row.watch);
 		await row.place();
 		await editor.waitForRenderFlush();
 		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
-		const timed = await timedKey(page, row.key, row.watch, row.press, deadline);
+		const timed = await timedKey(page, row.key, row.watch, row.press, deadline, row.meter);
 		if ('unheard' in timed) throw new Error(`no ${row.key} keydown reached the page`);
 		if ('unchanged' in timed) {
 			if (i < 0) absent(id, `${row.key} changed nothing`);
@@ -604,22 +811,25 @@ async function editRow(editor: EditorPage, id: RowId, row: EditRow): Promise<voi
 			throw new Error(`the edit left ${wrong}`);
 		}
 		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
 		change = timed.change;
 		await undoTo(editor, row.watch, loaded);
 	}
 	await expectRestored(page);
-	report(id, samples, change);
+	if (row.meter) reportWork(id, work, samples, change);
+	else report(id, samples, change);
 }
 
 /** `keys` letters typed after one unmeasured letter, each after `before` and timed to the watched
- *  block growing (on the main thread too, given a `meter`); the source must hold just those letters. */
+ *  block growing (on the main thread too, given a `meter`); `check` says what's wrong with the source. */
 async function letterRow(
 	editor: EditorPage,
 	id: RowId,
 	watch: Watch,
 	keys: number,
 	meter?: Meter,
-	before?: () => Promise<void>
+	before?: () => Promise<void>,
+	check: () => Promise<string | null> = () => insertedOnly(editor.page, 'x'.repeat(keys + 1))
 ): Promise<void> {
 	const page = editor.page;
 	const samples: number[] = [];
@@ -639,7 +849,7 @@ async function letterRow(
 		if (i >= 0 && timed.work) work.push(timed.work);
 		change = timed.change;
 	}
-	const wrong = await insertedOnly(page, 'x'.repeat(keys + 1));
+	const wrong = await check();
 	if (wrong !== null) throw new Error(`the letters left ${wrong}`);
 	if (meter) reportWork(id, work, samples, change);
 	else report(id, samples, change);
@@ -885,11 +1095,11 @@ const pressing = (chord: string) => (editor: EditorPage) => editor.page.keyboard
 const pasting = (editor: EditorPage) => editor.paste();
 
 test.describe('perf a/b: over a range across three paragraphs, 1 MB of small blocks', () => {
-	test('range-delete', async ({ page }) => {
+	row('range-delete', async (page) => {
 		await rangeRow(page, 'range-delete', { key: 'delete', press: pressing('Delete'), inks: [''] });
 	});
 
-	test('range-backspace', async ({ page }) => {
+	row('range-backspace', async (page) => {
 		await rangeRow(page, 'range-backspace', {
 			key: 'backspace',
 			press: pressing('Backspace'),
@@ -897,11 +1107,11 @@ test.describe('perf a/b: over a range across three paragraphs, 1 MB of small blo
 		});
 	});
 
-	test('range-letter', async ({ page }) => {
+	row('range-letter', async (page) => {
 		await rangeRow(page, 'range-letter', { key: 'x', press: pressing('x'), inks: ['x'] });
 	});
 
-	test('range-paste-line', async ({ page }) => {
+	row('range-paste-line', async (page) => {
 		await rangeRow(page, 'range-paste-line', {
 			key: 'v',
 			press: pasting,
@@ -910,7 +1120,7 @@ test.describe('perf a/b: over a range across three paragraphs, 1 MB of small blo
 		});
 	});
 
-	test('range-paste-paragraphs', async ({ page }) => {
+	row('range-paste-paragraphs', async (page) => {
 		await rangeRow(page, 'range-paste-paragraphs', {
 			key: 'v',
 			press: pasting,
@@ -919,11 +1129,11 @@ test.describe('perf a/b: over a range across three paragraphs, 1 MB of small blo
 		});
 	});
 
-	test('range-enter', async ({ page }) => {
+	row('range-enter', async (page) => {
 		await rangeRow(page, 'range-enter', { key: 'enter', press: pressing('Enter'), inks: [''] });
 	});
 
-	test('range-shift-enter', async ({ page }) => {
+	row('range-shift-enter', async (page) => {
 		// A hard line break is written as a backslash or as trailing spaces, whichever the build uses.
 		await rangeRow(page, 'range-shift-enter', {
 			key: 'enter',
@@ -934,35 +1144,35 @@ test.describe('perf a/b: over a range across three paragraphs, 1 MB of small blo
 });
 
 test.describe('perf a/b: over a divider held whole and two paragraphs, 1 MB of small blocks', () => {
-	test('whole-delete', async ({ page }) => {
+	row('whole-delete', async (page) => {
 		const gesture = { key: 'delete', press: pressing('Delete'), inks: [''] };
 		await rangeRow(page, 'whole-delete', gesture, WHOLE);
 	});
 
-	test('whole-letter', async ({ page }) => {
+	row('whole-letter', async (page) => {
 		await rangeRow(page, 'whole-letter', { key: 'x', press: pressing('x'), inks: ['x'] }, WHOLE);
 	});
 
-	test('whole-enter', async ({ page }) => {
+	row('whole-enter', async (page) => {
 		const gesture = { key: 'enter', press: pressing('Enter'), inks: [''] };
 		await rangeRow(page, 'whole-enter', gesture, WHOLE);
 	});
 
-	test('whole-paste-line', async ({ page }) => {
+	row('whole-paste-line', async (page) => {
 		const gesture = { key: 'v', press: pasting, inks: ['one'], clip: 'one' };
 		await rangeRow(page, 'whole-paste-line', gesture, WHOLE);
 	});
 });
 
 test.describe('perf a/b: at a caret, 1 MB of small blocks', () => {
-	test('caret-letter', async ({ page }) => {
+	row('caret-letter', async (page) => {
 		const { editor, middle } = await loadMiddle(page, 'caret-letter');
 		const [length] = await bringIntoView(page, middle, middle);
 		await editor.focusBlockAtPath([middle], Math.floor(length / 2));
 		await letterRow(editor, 'caret-letter', { path: [middle] }, TYPED_KEYS);
 	});
 
-	test('caret-enter', async ({ page }) => {
+	row('caret-enter', async (page) => {
 		const { editor, middle } = await loadMiddle(page, 'caret-enter');
 		const [length] = await bringIntoView(page, middle, middle);
 		const at = await byteAt(page, middle, length);
@@ -979,7 +1189,7 @@ test.describe('perf a/b: at a caret, 1 MB of small blocks', () => {
 		});
 	});
 
-	test('caret-paste-paragraphs', async ({ page }) => {
+	row('caret-paste-paragraphs', async (page) => {
 		const { editor, middle } = await loadMiddle(page, 'caret-paste-paragraphs');
 		const [length] = await bringIntoView(page, middle, middle);
 		const offset = Math.floor(length / 2);
@@ -998,7 +1208,7 @@ test.describe('perf a/b: at a caret, 1 MB of small blocks', () => {
 		});
 	});
 
-	test('caret-paste-text', async ({ page }) => {
+	row('caret-paste-text', async (page) => {
 		const { editor, middle } = await loadMiddle(page, 'caret-paste-text');
 		const [length] = await bringIntoView(page, middle, middle);
 		const at = await byteAt(page, middle, length);
@@ -1200,23 +1410,23 @@ async function cutPasteRow(page: Page, id: RowId): Promise<void> {
 }
 
 test.describe('perf a/b: a word dragged, 1 MB of small blocks', () => {
-	test('drop-word', async ({ page }) => {
+	row('drop-word', async (page) => {
 		await dropRow(page, 'drop-word', false);
 	});
 
-	test('drop-across', async ({ page }) => {
+	row('drop-across', async (page) => {
 		await dropRow(page, 'drop-across', true);
 	});
 
-	test('cut-paste-word', async ({ page }) => {
+	row('cut-paste-word', async (page) => {
 		await cutPasteRow(page, 'cut-paste-word');
 	});
 
-	test('range-drag', async ({ page }) => {
+	row('range-drag', async (page) => {
 		await rangeDragRow(page, 'range-drag');
 	});
 
-	test('range-extend', async ({ page }) => {
+	row('range-extend', async (page) => {
 		await rangeExtendRow(page, 'range-extend');
 	});
 });
@@ -1299,11 +1509,11 @@ test.describe("perf a/b: a finger's range, 1 MB of small blocks", () => {
 	test.use({ hasTouch: true });
 	test.beforeEach(({ page }) => skipUnlessSupported(page, 'touch'));
 
-	test('finger-backspace-word', async ({ page }) => {
+	row('finger-backspace-word', async (page) => {
 		await fingerBackspaceRow(page, 'finger-backspace-word');
 	});
 
-	test('finger-cut-line', async ({ page }) => {
+	row('finger-cut-line', async (page) => {
 		await fingerCutLineRow(page, 'finger-cut-line');
 	});
 });
@@ -1327,27 +1537,27 @@ function footnoteDense(bytes: number): string {
 }
 
 test.describe('perf a/b: a letter typed into other documents', () => {
-	test('blocks-letter', async ({ page }) => {
+	row('blocks-letter', async (page) => {
 		const editor = await load(page, 'blocks-letter', smallBlocks());
 		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
 		await letterRow(editor, 'blocks-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('blocks-letter-10mb', async ({ page }) => {
+	row('blocks-letter-10mb', async (page) => {
 		const source = generateFixture('many-small-blocks', 10 * FIXTURE_BYTES);
 		const editor = await load(page, 'blocks-letter-10mb', source);
 		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
 		await letterRow(editor, 'blocks-letter-10mb', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('prose-letter', async ({ page }) => {
+	row('prose-letter', async (page) => {
 		const prose = generateFixture('flat-prose', FIXTURE_BYTES);
 		const editor = await load(page, 'prose-letter', prose);
 		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
 		await letterRow(editor, 'prose-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('list-letter', async ({ page }) => {
+	row('list-letter', async (page) => {
 		const list = generateFixture('giant-single-list', FIXTURE_BYTES);
 		const editor = await load(page, 'list-letter', list);
 		await editor.focusBlockAtPath([0, 0, 0], Number.MAX_SAFE_INTEGER);
@@ -1359,7 +1569,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		['table-gap-letter', '\n'],
 		['table-flush-letter', '']
 	] as const) {
-		test(id, async ({ page }) => {
+		row(id, async (page) => {
 			const rows = Array.from({ length: 5000 }, (_, i) => `| ${i} | x |\n`).join('');
 			const editor = await load(page, id, `foo\n${gap}| a | b |\n| - | - |\n${rows}`);
 			await editor.focusBlockAtPath([0], 'foo'.length);
@@ -1367,7 +1577,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		});
 	}
 
-	test('fence-letter', async ({ page }) => {
+	row('fence-letter', async (page) => {
 		const fence = codeFence(60);
 		const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
 		const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
@@ -1383,7 +1593,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 	// A letter at the end of the fence's last line, or at the start of its first, read on the main
 	// thread, since a frame-stopped timer reads a frame whatever the key costs below one.
 	const codeRow = (id: RowId, lines: number, at: 'end' | 'start') =>
-		test(id, async ({ page }) => {
+		row(id, async (page) => {
 			const fence = codeFence(lines);
 			const live = (editor: EditorPage) => editor.goto('?presentationMode=live');
 			const needs = [...BRIDGE, 'parkCaretInBlockComponent'];
@@ -1401,7 +1611,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 	codeRow('code-letter-10000-start', 10_000, 'start');
 
 	// The fence lines the editor draws around a plugin's body, against the code block's own.
-	test('fixed-fence-letter', async ({ page }) => {
+	row('fixed-fence-letter', async (page) => {
 		const fence = codeFence(500).replace('```js\n', '%%%\n').replace('\n```\n', '\n%%%\n');
 		const open = async (editor: EditorPage) => {
 			await gotoReady(page, '/test/plugins?seed=fence-lines');
@@ -1419,7 +1629,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'fixed-fence-letter', { path: [0] }, TYPED_KEYS);
 	});
 
-	test('footnote-letter', async ({ page }) => {
+	row('footnote-letter', async (page) => {
 		const editor = await load(page, 'footnote-letter', footnoteDense(FIXTURE_BYTES), () =>
 			gotoReady(page, '/test/plugins?seed=footnotes')
 		);
@@ -1434,7 +1644,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'footnote-letter', { path: [middle] }, TYPED_KEYS);
 	});
 
-	test('emoji-letter', async ({ page }) => {
+	row('emoji-letter', async (page) => {
 		const shortcodes = Array.from({ length: 50 }, () => ':smile:').join(' ');
 		const source = `lead\n\n${shortcodes} end\n\ntail\n`;
 		const editor = await load(page, 'emoji-letter', source, () =>
@@ -1447,7 +1657,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 		await letterRow(editor, 'emoji-letter', { path: [1] }, TYPED_KEYS);
 	});
 
-	test('occurrence-letter', async ({ page }) => {
+	row('occurrence-letter', async (page) => {
 		const paragraphs = Array.from({ length: 2000 }, (_, i) => `alpha beta gamma ${i}`);
 		const source = `${paragraphs.join('\n\n')}\n`;
 		const editor = await load(page, 'occurrence-letter', source, () =>
@@ -1471,7 +1681,7 @@ test.describe('perf a/b: a letter typed into other documents', () => {
 	});
 
 	// The outline reads each heading through `depends`, so a key asks the heading it typed in.
-	test('toc-heading-letter', async ({ page }) => {
+	row('toc-heading-letter', async (page) => {
 		const headings = Array.from({ length: 2000 }, (_, i) => `## Heading ${i}`);
 		const source = `[[toc]]\n\n${headings.join('\n\n')}\n`;
 		const editor = await load(page, 'toc-heading-letter', source, () =>
@@ -1550,51 +1760,51 @@ async function listRow(
 test.describe('perf a/b: at an item end in a 1 MB list', () => {
 	const bullets = () => generateFixture('giant-single-list', FIXTURE_BYTES);
 
-	test('list-enter', async ({ page }) => {
+	row('list-enter', async (page) => {
 		await listRow(page, 'list-enter', bullets(), { key: 'enter' });
 	});
 
-	test('list-enter-exit', async ({ page }) => {
+	row('list-enter-exit', async (page) => {
 		await listRow(page, 'list-enter-exit', bullets(), { key: 'enter', opened: true });
 	});
 
-	test('list-paste-ending', async ({ page }) => {
+	row('list-paste-ending', async (page) => {
 		await listRow(page, 'list-paste-ending', bullets(), { key: 'v', clip: 'x\n' });
 	});
 
-	test('list-paste-text', async ({ page }) => {
+	row('list-paste-text', async (page) => {
 		await listRow(page, 'list-paste-text', bullets(), { key: 'v', clip: 'one\ntwo' });
 	});
 
-	test('list-paste-blocks', async ({ page }) => {
+	row('list-paste-blocks', async (page) => {
 		await listRow(page, 'list-paste-blocks', bullets(), {
 			key: 'v',
 			clip: 'one\n\n# two\n\nthree'
 		});
 	});
 
-	test('list-paste-two-endings', async ({ page }) => {
+	row('list-paste-two-endings', async (page) => {
 		await listRow(page, 'list-paste-two-endings', bullets(), { key: 'v', clip: 'x\n\n' });
 	});
 
-	test('ordered-enter', async ({ page }) => {
+	row('ordered-enter', async (page) => {
 		await listRow(page, 'ordered-enter', orderedList(), { key: 'enter' });
 	});
 
-	test('ordered-paste-ending', async ({ page }) => {
+	row('ordered-paste-ending', async (page) => {
 		await listRow(page, 'ordered-paste-ending', orderedList(), { key: 'v', clip: 'x\n' });
 	});
 });
 
 test.describe('perf a/b: at the first item end of a loose list', () => {
-	test('ordered-loose-enter', async ({ page }) => {
+	row('ordered-loose-enter', async (page) => {
 		await listRow(page, 'ordered-loose-enter', looseOrderedList(), { key: 'enter' }, [0, 0, 0]);
 	});
 });
 
 /* ---- Tab on list items ---- */
 
-const TAB_PAIRS = 12;
+const KEY_PAIRS = 12;
 const RANGE_ITEMS = 20;
 const LIST_KINDS = ['list', 'paragraph', 'paragraph'];
 
@@ -1606,31 +1816,44 @@ function listAmidBlocks(items: number): string {
 	return blocks.join('\n\n');
 }
 
-/** `TAB_PAIRS` presses of Tab, then Shift+Tab, at a caret in the item paragraph at `leaf`, each key
- *  read on the main thread; every pair must put the bytes back. */
+/** Tab, then Shift+Tab, at a caret in the item paragraph at `leaf`. */
 async function caretTabRow(page: Page, id: RowId, leaf: readonly number[]): Promise<void> {
-	const editor = new EditorPage(page);
-	const watch = { path: leaf.slice(0, 1) };
 	await itemEnd(page, leaf);
-	await editor.focusBlockAtPath([...leaf], 1);
-	await editor.waitForRenderFlush();
+	await new EditorPage(page).focusBlockAtPath([...leaf], 1);
+	const tab: KeyPair = [
+		['Tab', 'tab'],
+		['Shift+Tab', 'tab']
+	];
+	await keyPairRow(page, id, { path: leaf.slice(0, 1) }, tab);
+}
+
+/** Two chords and the key each one's keydown names. */
+type KeyPair = readonly [
+	readonly [chord: string, key: string],
+	readonly [chord: string, key: string]
+];
+
+/** `KEY_PAIRS` presses of one chord, then the other, at the caret where they start, each key read on
+ *  the main thread; every pair must put the bytes back. */
+async function keyPairRow(page: Page, id: RowId, watch: Watch, pair: KeyPair): Promise<void> {
+	await new EditorPage(page).waitForRenderFlush();
 	const meter = await workMeter(page);
 	const samples: number[] = [];
 	const work: Work[] = [];
 	let change: Change = { blocks: 0, bytes: 0 };
-	for (let i = -1; i < TAB_PAIRS; i++) {
-		for (const chord of ['Tab', 'Shift+Tab']) {
+	for (let i = -1; i < KEY_PAIRS; i++) {
+		for (const [chord, key] of pair) {
 			const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
 			const press = () => page.keyboard.press(chord);
-			const timed = await timedKey(page, 'tab', watch, press, deadline, meter);
+			const timed = await timedKey(page, key, watch, press, deadline, meter);
 			if ('unheard' in timed) throw new Error(`no ${chord} keydown reached the page`);
 			if ('unchanged' in timed) {
 				if (i < 0) absent(id, `${chord} changed nothing`);
-				throw new Error(`${chord} left the list as it was`);
+				throw new Error(`${chord} left the watched blocks as they were`);
 			}
 			if (i >= 0) samples.push(timed.ms);
 			if (i >= 0 && timed.work) work.push(timed.work);
-			if (chord === 'Tab') change = timed.change;
+			if (chord === pair[0][0]) change = timed.change;
 		}
 	}
 	await expectRestored(page);
@@ -1706,19 +1929,19 @@ async function rangeTabRow(page: Page, id: RowId): Promise<void> {
 }
 
 test.describe('perf a/b, main thread: Tab on list items', () => {
-	test('tab-item', async ({ page }) => {
+	row('tab-item', async (page) => {
 		const { middle } = await loadMiddle(page, 'tab-item', listAmidBlocks(3), LIST_KINDS);
 		await bringIntoView(page, middle, middle);
 		await caretTabRow(page, 'tab-item', [middle, 1, 0]);
 	});
 
-	test('tab-item-long-list', async ({ page }) => {
+	row('tab-item-long-list', async (page) => {
 		const list = Array.from({ length: 5000 }, (_, i) => `- item ${i}`).join('\n') + '\n';
 		await load(page, 'tab-item-long-list', list);
 		await caretTabRow(page, 'tab-item-long-list', ITEM_LEAF);
 	});
 
-	test('tab-range-20', async ({ page }) => {
+	row('tab-range-20', async (page) => {
 		await rangeTabRow(page, 'tab-range-20');
 	});
 });
@@ -1832,19 +2055,19 @@ async function quotePasteRow(page: Page, id: RowId, clip: string, insert: string
 }
 
 test.describe('perf a/b: in a 1 MB quote', () => {
-	test('quote-range-removal', async ({ page }) => {
+	row('quote-range-removal', async (page) => {
 		await quoteRemovalRow(page, 'quote-range-removal');
 	});
 
-	test('quote-paste-text', async ({ page }) => {
+	row('quote-paste-text', async (page) => {
 		await quotePasteRow(page, 'quote-paste-text', 'one', 'one');
 	});
 
-	test('quote-paste-blocks', async ({ page }) => {
+	row('quote-paste-blocks', async (page) => {
 		await quotePasteRow(page, 'quote-paste-blocks', 'a\n\nb', 'a\n>\n> b');
 	});
 
-	test('quote-replace-all', async ({ page }) => {
+	row('quote-replace-all', async (page) => {
 		await quoteReplaceAllRow(page, 'quote-replace-all');
 	});
 });
@@ -1970,24 +2193,24 @@ async function quoteReplaceAllRow(page: Page, id: RowId): Promise<void> {
 }
 
 test.describe('perf a/b: the find bar open, small blocks', () => {
-	test('search-query-1mb', async ({ page }) => {
+	row('search-query-1mb', async (page) => {
 		await searchQueryRow(page, 'search-query-1mb', '1mb');
 	});
 
-	test('search-query-10mb', async ({ page }) => {
+	row('search-query-10mb', async (page) => {
 		await searchQueryRow(page, 'search-query-10mb', '10mb');
 	});
 
-	test('search-open-letter-1mb', async ({ page }) => {
+	row('search-open-letter-1mb', async (page) => {
 		await searchOpenLetterRow(page, 'search-open-letter-1mb', '1mb');
 	});
 
-	test('search-open-letter-10mb', async ({ page }) => {
+	row('search-open-letter-10mb', async (page) => {
 		await searchOpenLetterRow(page, 'search-open-letter-10mb', '10mb');
 	});
 
 	// Shortening the query matches the whole kept text again: the bar's widest pass.
-	test('search-backspace-10mb', async ({ page }) => {
+	row('search-backspace-10mb', async (page) => {
 		const { query, letter } = searchQueries['10mb'];
 		const from = query + letter;
 		await searchKeyRow(page, 'search-backspace-10mb', '10mb', {
@@ -1997,11 +2220,11 @@ test.describe('perf a/b: the find bar open, small blocks', () => {
 		});
 	});
 
-	test('search-first-letter-10mb', async ({ page }) => {
+	row('search-first-letter-10mb', async (page) => {
 		await searchKeyRow(page, 'search-first-letter-10mb', '10mb', { from: '', key: 'e', to: 'e' });
 	});
 
-	test('search-second-letter-10mb', async ({ page }) => {
+	row('search-second-letter-10mb', async (page) => {
 		await searchKeyRow(page, 'search-second-letter-10mb', '10mb', {
 			from: 'e',
 			key: 'l',
@@ -2036,7 +2259,7 @@ function calibrationInPage(): number {
 // The runner swings between speeds from one round to the next, the same for every row in a round;
 // each round's rows divide by this one to cancel it, since it costs the same on every build.
 test.describe('perf a/b, main thread: the runner', () => {
-	test('calibrate', async ({ page }) => {
+	row('calibrate', async (page) => {
 		await gotoReady(page, '/test/plugins');
 		const meter = await workMeter(page);
 		const work: Work[] = [];
@@ -2161,27 +2384,27 @@ async function pluginLetterRow(
 }
 
 test.describe('perf a/b, main thread: a letter typed in a document of plugin blocks', () => {
-	test('plain-letter', async ({ page }) => {
+	row('plain-letter', async (page) => {
 		await pluginLetterRow(page, 'plain-letter', 'plainbody');
 	});
 
-	test('box-letter', async ({ page }) => {
+	row('box-letter', async (page) => {
 		await pluginLetterRow(page, 'box-letter', 'boxbody', { nested: true });
 	});
 
-	test('alert-letter', async ({ page }) => {
+	row('alert-letter', async (page) => {
 		await pluginLetterRow(page, 'alert-letter', 'alertbody', { nested: true });
 	});
 
-	test('details-letter', async ({ page }) => {
+	row('details-letter', async (page) => {
 		await pluginLetterRow(page, 'details-letter', 'detailsbody', { nested: true });
 	});
 
-	test('notes-plain-letter', async ({ page }) => {
+	row('notes-plain-letter', async (page) => {
 		await pluginLetterRow(page, 'notes-plain-letter', 'plainbody', { seed: 'footnotes' });
 	});
 
-	test('notes-ref-letter', async ({ page }) => {
+	row('notes-ref-letter', async (page) => {
 		await pluginLetterRow(page, 'notes-ref-letter', 'notebody', { seed: 'footnotes' });
 	});
 });
@@ -2229,15 +2452,15 @@ async function moveRow(page: Page, id: RowId, marker: string, nested = false): P
 }
 
 test.describe('perf a/b, main thread: ArrowRight with occurrences marked', () => {
-	test('move-paragraph', async ({ page }) => {
+	row('move-paragraph', async (page) => {
 		await moveRow(page, 'move-paragraph', 'plainbody');
 	});
 
-	test('move-box', async ({ page }) => {
+	row('move-box', async (page) => {
 		await moveRow(page, 'move-box', 'boxbody', true);
 	});
 
-	test('move-item', async ({ page }) => {
+	row('move-item', async (page) => {
 		await moveRow(page, 'move-item', 'itembody', true);
 	});
 });
@@ -2325,25 +2548,25 @@ async function landingRow(page: Page, id: RowId): Promise<void> {
 }
 
 test.describe('perf a/b, main thread: the colours landing after a burst in a big fence', () => {
-	test('code-colours-10000', async ({ page }) => {
+	row('code-colours-10000', async (page) => {
 		await landingRow(page, 'code-colours-10000');
 	});
 });
 
 test.describe('perf a/b, main thread: a letter typed after a pause', () => {
-	test('pause-letter-10mb', async ({ page }) => {
+	row('pause-letter-10mb', async (page) => {
 		await pauseRow(page, 'pause-letter-10mb', 10 * FIXTURE_BYTES, true);
 	});
 
-	test('pause-run-letter-10mb', async ({ page }) => {
+	row('pause-run-letter-10mb', async (page) => {
 		await pauseRow(page, 'pause-run-letter-10mb', 10 * FIXTURE_BYTES, false);
 	});
 
-	test('pause-letter-1mb', async ({ page }) => {
+	row('pause-letter-1mb', async (page) => {
 		await pauseRow(page, 'pause-letter-1mb', FIXTURE_BYTES, true);
 	});
 
-	test('pause-reload-letter-10mb', async ({ page }) => {
+	row('pause-reload-letter-10mb', async (page) => {
 		await reloadRow(page, 'pause-reload-letter-10mb', 10);
 	});
 });
@@ -2382,12 +2605,11 @@ async function mountInPage(args: {
 
 /** The first mount timed on a fresh page each sample, since a load into an editor that has shown a
  *  document before is no first mount; `samples` are wall ms and `work` the main thread's share. */
-async function mountRow(browser: Browser, id: RowId, seed: string, notes: boolean): Promise<void> {
+async function mountRow(open: Open, id: RowId, seed: string, notes: boolean): Promise<void> {
 	const samples: number[] = [];
 	const work: Work[] = [];
-	const { baseURL, viewport } = test.info().project.use;
 	for (let i = -1; i < MOUNT_SAMPLES; i++) {
-		const context = await browser.newContext({ baseURL, viewport });
+		const context = await open();
 		try {
 			const page = await context.newPage();
 			await gotoReady(page, `/test/plugins?seed=${seed}`);
@@ -2414,11 +2636,400 @@ async function mountRow(browser: Browser, id: RowId, seed: string, notes: boolea
 }
 
 test.describe('perf a/b, main thread: the first mount of 392k blocks citing footnotes', () => {
-	test('mount-plain', async ({ browser }) => {
-		await mountRow(browser, 'mount-plain', 'callout', false);
+	row('mount-plain', async (_page, open) => {
+		await mountRow(open, 'mount-plain', 'callout', false);
 	});
 
-	test('mount-footnotes', async ({ browser }) => {
-		await mountRow(browser, 'mount-footnotes', 'footnotes-ref', true);
+	row('mount-footnotes', async (_page, open) => {
+		await mountRow(open, 'mount-footnotes', 'footnotes-ref', true);
+	});
+});
+
+/* ---- The keystroke gate's documents ---- */
+
+// The letters `perf-gate.perf.spec.ts` times, read on the main thread: its GATED_ROWS at the end of
+// block 0, its CONTAINER_INTERIOR_ROWS at a container's first leaf, and its READING_ROWS below.
+const GATE_SHAPES: Array<[id: RowId, shape: FixtureShape, bytes: number, live?: true]> = [
+	['letter-flat-prose-1mb', 'flat-prose', FIXTURE_BYTES],
+	['letter-nested-containers-1mb', 'nested-containers', FIXTURE_BYTES],
+	['letter-reference-heavy-1mb', 'reference-heavy', FIXTURE_BYTES],
+	['letter-table-heavy-1mb', 'table-heavy', FIXTURE_BYTES],
+	['letter-many-small-blocks-1mb', 'many-small-blocks', FIXTURE_BYTES],
+	['letter-giant-single-list-10mb', 'giant-single-list', 10 * FIXTURE_BYTES],
+	['letter-giant-single-blockquote-10mb', 'giant-single-blockquote', 10 * FIXTURE_BYTES],
+	['letter-giant-single-table-10mb', 'giant-single-table', 10 * FIXTURE_BYTES],
+	['letter-flat-prose-10mb', 'flat-prose', 10 * FIXTURE_BYTES],
+	['letter-many-small-blocks-10mb', 'many-small-blocks', 10 * FIXTURE_BYTES],
+	['letter-reference-heavy-10mb', 'reference-heavy', 10 * FIXTURE_BYTES],
+	['letter-flat-prose-1mb-live', 'flat-prose', FIXTURE_BYTES, true],
+	['letter-nested-containers-1mb-live', 'nested-containers', FIXTURE_BYTES, true]
+];
+
+const INTERIOR_SHAPES: Array<[id: RowId, shape: FixtureShape, leaf: number[], bytes: number]> = [
+	['interior-giant-single-list-1mb', 'giant-single-list', [0, 0, 0], FIXTURE_BYTES],
+	['interior-giant-single-blockquote-1mb', 'giant-single-blockquote', [0, 0], FIXTURE_BYTES],
+	['interior-giant-single-table-1mb', 'giant-single-table', [0, 0, 0], FIXTURE_BYTES],
+	['interior-giant-single-list-10mb', 'giant-single-list', [0, 0, 0], 10 * FIXTURE_BYTES]
+];
+
+const READS = [...BRIDGE, 'startPositionReads', 'stopPositionReads'];
+
+/** What is wrong with the listener's reads, if it didn't place a byte for each of `edits`. */
+async function readsWrong(page: Page, edits: number): Promise<string | null> {
+	const reads: (number | null)[] = await page.evaluate(() =>
+		(window as any).__test.stopPositionReads()
+	);
+	return reads.length >= edits && !reads.includes(null)
+		? null
+		: `the listener placed ${reads.filter((at) => at !== null).length} of ${edits} edits`;
+}
+
+test.describe("perf a/b, main thread: a letter typed in the keystroke gate's documents", () => {
+	for (const [id, shape, bytes, live] of GATE_SHAPES) {
+		row(id, async (page) => {
+			const open = (editor: EditorPage) => editor.goto(live ? '?presentationMode=live' : '');
+			const editor = await load(page, id, typingFixture(shape, bytes), open);
+			await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	}
+
+	for (const [id, shape, leaf, bytes] of INTERIOR_SHAPES) {
+		row(id, async (page) => {
+			const editor = await load(page, id, generateFixture(shape, bytes));
+			await editor.focusBlockAtPath(leaf, Number.MAX_SAFE_INTEGER);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	}
+
+	for (const [id, bytes] of [
+		['reading-many-small-blocks-1mb', FIXTURE_BYTES],
+		['reading-many-small-blocks-10mb', 10 * FIXTURE_BYTES]
+	] as const) {
+		row(id, async (page) => {
+			const source = generateFixture('many-small-blocks', bytes);
+			const editor = await load(page, id, source, undefined, READS);
+			await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+			await page.evaluate(() => (window as any).__test.startPositionReads());
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+			const wrong = await readsWrong(page, TYPED_KEYS + 1);
+			if (wrong !== null) throw new Error(wrong);
+		});
+	}
+
+	// Enter opens the paragraph untimed, and the letter that fills it is the timed key.
+	row('reading-new-paragraph', async (page) => {
+		const editor = await load(page, 'reading-new-paragraph', smallBlocks(), undefined, READS);
+		await page.evaluate(() => (window as any).__test.startPositionReads());
+		const blocks = (await snapshot(page, { path: [0] })).blocks;
+		await editRow(editor, 'reading-new-paragraph', {
+			place: async () => {
+				await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+				await page.keyboard.press('Enter');
+				await page.waitForFunction(
+					(n) => (window as any).__test.getDocument().children.length === n,
+					blocks + 1
+				);
+			},
+			key: 'x',
+			press: () => page.keyboard.press('x'),
+			watch: { path: [1] },
+			samples: LEAF_SAMPLES,
+			meter: await workMeter(page)
+		});
+		const reads: (number | null)[] = await page.evaluate(() =>
+			(window as any).__test.stopPositionReads()
+		);
+		// An undo's edit names no block, so only the letters' reads place a byte.
+		const placed = reads.filter((at) => at !== null && at > 0).length;
+		if (placed < LEAF_SAMPLES + 1) throw new Error(`the listener placed ${placed} new paragraphs`);
+	});
+});
+
+/* ---- A deep quote, a split, an undo ---- */
+
+const QUOTE_DEPTH = 6;
+
+/** A quote six deep holding 500 paragraphs, over 1 MB of small blocks. */
+function deepQuote(): string {
+	const marker = '> '.repeat(QUOTE_DEPTH);
+	const lines = Array.from({ length: 500 }, (_, i) => `${marker}deep paragraph ${i} of the quote`);
+	return lines.join(`\n${marker.trimEnd()}\n`) + '\n\n' + smallBlocks();
+}
+
+/** The bytes the source grew by since the load. */
+const grownSinceLoad = (page: Page): Promise<number> =>
+	page.evaluate(() => {
+		const w = window as any;
+		return w.__test.getSource().replace(/\s+$/, '').length - w.__abBefore.length;
+	});
+
+/** Ctrl+Z on a letter typed at the end of the first block, timed to the block losing it, with
+ *  `peers` peer letters written mid-document between the letter and the undo. */
+async function undoRow(page: Page, id: RowId, peers: number): Promise<void> {
+	const needs = peers > 0 ? [...BRIDGE, 'peerWrite'] : BRIDGE;
+	const editor = await load(page, id, smallBlocks(), undefined, needs);
+	const at = await middleSpace(page);
+	const watch = { path: [0] };
+	const loaded = await snapshot(page, watch);
+	await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+	const meter = await workMeter(page);
+	const samples: number[] = [];
+	const work: Work[] = [];
+	for (let i = -1; i < LEAF_SAMPLES; i++) {
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const typed = await timedKey(page, 'x', watch, () => page.keyboard.press('x'), deadline);
+		if (!('ms' in typed)) throw new Error('a typed letter left the first block as it was');
+		await page.evaluate(
+			({ at, peers }) => {
+				for (let k = 0; k < peers; k++) (window as any).__test.peerWrite(at, at, 'p');
+			},
+			{ at, peers }
+		);
+		await editor.waitForRenderFlush();
+		const press = () => page.keyboard.press('ControlOrMeta+z');
+		const timed = await timedKey(page, 'z', watch, press, deadline, meter, loaded);
+		if ('unheard' in timed) throw new Error('no Ctrl+Z keydown reached the page');
+		if ('unchanged' in timed) throw new Error('Ctrl+Z never took the letter back');
+		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
+	}
+	const grown = await grownSinceLoad(page);
+	const wanted = peers * (LEAF_SAMPLES + 1);
+	if (grown !== wanted) throw new Error(`the document grew ${grown} bytes, not ${wanted}`);
+	reportWork(id, work, samples, { blocks: 0, bytes: grown });
+}
+
+/** 5,000 items, the seventh holding a nested item under a blank line. */
+function looseNestedList(): string {
+	const items = Array.from({ length: 5000 }, (_, i) => `- item ${i}`);
+	items[LIST_ITEM] += '\n\n  - nested';
+	return items.join('\n') + '\n';
+}
+
+test.describe('perf a/b, main thread: a deep quote, a split, an undo', () => {
+	row('deep-quote-letter', async (page) => {
+		const editor = await load(page, 'deep-quote-letter', deepQuote());
+		const leaf = await page.evaluate(() => {
+			const path = [0];
+			let node = (window as any).__test.getDocument().children[0];
+			while (node.kind === 'blockquote') {
+				node = node.children[0];
+				path.push(0);
+			}
+			return path;
+		});
+		if (leaf.length !== QUOTE_DEPTH + 1) throw new Error(`the quote is ${leaf.length - 1} deep`);
+		await editor.focusBlockAtPath(leaf, Number.MAX_SAFE_INTEGER);
+		await letterRow(editor, 'deep-quote-letter', { path: [0] }, TYPED_KEYS, await workMeter(page));
+	});
+
+	row('prose-split-10mb', async (page) => {
+		const prose = generateFixture('flat-prose', 10 * FIXTURE_BYTES);
+		const editor = await load(page, 'prose-split-10mb', prose);
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		const split: KeyPair = [
+			['Enter', 'enter'],
+			['Backspace', 'backspace']
+		];
+		await keyPairRow(page, 'prose-split-10mb', { path: [0], span: 2 }, split);
+	});
+
+	row('undo-letter', async (page) => {
+		await undoRow(page, 'undo-letter', 0);
+	});
+
+	row('shift-tab-loose-item', async (page) => {
+		const editor = await load(page, 'shift-tab-loose-item', looseNestedList());
+		const leaf = [0, LIST_ITEM, 1, 0, 0];
+		await itemEnd(page, leaf);
+		await editRow(editor, 'shift-tab-loose-item', {
+			place: () => editor.focusBlockAtPath(leaf, 1),
+			key: 'tab',
+			press: () => page.keyboard.press('Shift+Tab'),
+			watch: { path: [0] },
+			samples: LEAF_SAMPLES,
+			meter: await workMeter(page)
+		});
+	});
+});
+
+/* ---- A copy right after a write ---- */
+
+// The shapes of `perf-gate.perf.spec.ts`'s first copies, and the text block of each one's child.
+const COPY_SHAPES: Array<
+	[id: RowId, shape: FixtureShape, bytes: number, leaf: (child: number) => number[]]
+> = [
+	['copy-first-many-small-blocks-1mb', 'many-small-blocks', FIXTURE_BYTES, (c) => [c]],
+	[
+		'copy-first-giant-single-blockquote-1mb',
+		'giant-single-blockquote',
+		FIXTURE_BYTES,
+		(c) => [0, c]
+	],
+	['copy-first-giant-single-list-1mb', 'giant-single-list', FIXTURE_BYTES, (c) => [0, c, 0]],
+	['copy-first-giant-single-list-10mb', 'giant-single-list', 10 * FIXTURE_BYTES, (c) => [0, c, 0]]
+];
+
+/** Ctrl+C, timed in the page from its keydown to the `copy` event's end and on the main thread to
+ *  the frame after; null when no copy came. */
+async function timedCopy(page: Page, meter: Meter, deadline: number) {
+	await page.evaluate((deadline) => {
+		const w = window as any;
+		w.__ab.copied = new Promise((done) => {
+			let start = 0;
+			const onKey = (e: KeyboardEvent) => {
+				if (e.key.toLowerCase() === 'c') start = performance.now();
+			};
+			const unheard = setTimeout(() => done(null), deadline);
+			window.addEventListener('keydown', onKey, true);
+			// Bubbling to the window, so it reads what the editor's own handler wrote.
+			const onCopy = (e: ClipboardEvent) => {
+				const ms = performance.now() - start;
+				const text = e.clipboardData?.getData('text/plain') ?? '';
+				clearTimeout(unheard);
+				window.removeEventListener('keydown', onKey, true);
+				requestAnimationFrame(() => done({ ms, text }));
+			};
+			window.addEventListener('copy', onCopy, { once: true });
+		});
+	}, deadline);
+	const before = await meter();
+	await page.keyboard.press('ControlOrMeta+c');
+	const copied: { ms: number; text: string } | null = await page.evaluate(
+		() => (window as any).__ab.copied
+	);
+	return copied && { ...copied, work: workBetween(before, await meter()) };
+}
+
+/** A letter typed at the end of child 0 and taken back by Backspace, then Ctrl+C over the middle
+ *  of child 3 to the middle of child 4: the first copy after a write. */
+async function copyFirstRow(
+	page: Page,
+	id: RowId,
+	source: string,
+	leaf: (child: number) => number[]
+): Promise<void> {
+	const editor = await load(page, id, source);
+	const middle = (path: number[]) =>
+		page.evaluate((path) => {
+			let node = (window as any).__test.getDocument();
+			for (const i of path) node = node.children[i];
+			return (node.raw.replace(/\r?\n$/, '').length as number) >> 1;
+		}, path);
+	const range = {
+		anchor: { path: leaf(3), offset: await middle(leaf(3)) },
+		focus: { path: leaf(4), offset: await middle(leaf(4)) }
+	};
+	const watch = { path: [0] };
+	const meter = await workMeter(page);
+	const frames: number[] = [];
+	const work: Work[] = [];
+	let copied = 0;
+	for (let i = -1; i < LEAF_SAMPLES; i++) {
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		await editor.focusBlockAtPath(leaf(0), Number.MAX_SAFE_INTEGER);
+		for (const key of ['x', 'Backspace']) {
+			const press = () => page.keyboard.press(key);
+			const typed = await timedKey(page, key.toLowerCase(), watch, press, deadline);
+			if (!('ms' in typed)) throw new Error(`${key} left the first block as it was`);
+		}
+		await editor.focusBlockAtPath(range.anchor.path, range.anchor.offset);
+		const held = await page.evaluate(async (range) => {
+			const t = (window as any).__test;
+			return (
+				(await t.setSelection(range)) &&
+				t.getSelection()?.focus.path.join() === range.focus.path.join()
+			);
+		}, range);
+		if (!held) {
+			if (i < 0) absent(id, 'no range held across children 3 and 4');
+			throw new Error('no range held across children 3 and 4');
+		}
+		await editor.waitForRenderFlush();
+		const timed = await timedCopy(page, meter, deadline);
+		if (timed === null || timed.text === '') throw new Error('Ctrl+C copied nothing');
+		if (i < 0) continue;
+		frames.push(timed.ms);
+		work.push(timed.work);
+		copied = timed.text.length;
+	}
+	await expectRestored(page);
+	reportWork(id, work, frames, { blocks: 0, bytes: copied });
+}
+
+test.describe('perf a/b, main thread: a copy right after a write', () => {
+	for (const [id, shape, bytes, leaf] of COPY_SHAPES) {
+		row(id, (page) => copyFirstRow(page, id, generateFixture(shape, bytes), leaf));
+	}
+});
+
+/* ---- Beside a peer ---- */
+
+/** A peer's letter written mid-document, by the bridge, timed from the write to the next frame. */
+async function peerWriteRow(page: Page, id: RowId, source: string): Promise<void> {
+	const editor = await load(page, id, source, undefined, [...BRIDGE, 'peerWrite']);
+	const at = await middleSpace(page);
+	const meter = await workMeter(page);
+	const frames: number[] = [];
+	const work: Work[] = [];
+	for (let i = -1; i < LEAF_SAMPLES; i++) {
+		await editor.waitForRenderFlush();
+		const before = await meter();
+		const ms = await page.evaluate(
+			(at) =>
+				new Promise<number>((done) => {
+					const start = performance.now();
+					(window as any).__test.peerWrite(at, at, 'p');
+					requestAnimationFrame(() => done(performance.now() - start));
+				}),
+			at
+		);
+		if (i < 0) continue;
+		work.push(workBetween(before, await meter()));
+		frames.push(ms);
+	}
+	const grown = await grownSinceLoad(page);
+	if (grown !== LEAF_SAMPLES + 1) throw new Error(`the peer's letters added ${grown} bytes`);
+	reportWork(id, work, frames, { blocks: 0, bytes: grown });
+}
+
+test.describe('perf a/b, main thread: beside a peer', () => {
+	row('peer-write', (page) => peerWriteRow(page, 'peer-write', smallBlocks()));
+
+	row('peer-write-list', (page) =>
+		peerWriteRow(page, 'peer-write-list', generateFixture('giant-single-list', FIXTURE_BYTES))
+	);
+
+	row('peer-letter', async (page) => {
+		const editor = await load(page, 'peer-letter', smallBlocks(), undefined, [
+			...BRIDGE,
+			'peerWrite'
+		]);
+		const at = await middleSpace(page);
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		const peer = async () => {
+			await page.evaluate((at) => (window as any).__test.peerWrite(at, at, 'p'), at);
+			await editor.waitForRenderFlush();
+		};
+		// A letter and a peer's letter for every key, the peer's a block the key doesn't watch.
+		const check = async () => {
+			const grown = await grownSinceLoad(page);
+			const wanted = 2 * (TYPED_KEYS + 1);
+			return grown === wanted ? null : `${grown} more bytes, not ${wanted}`;
+		};
+		await letterRow(
+			editor,
+			'peer-letter',
+			{ path: [0] },
+			TYPED_KEYS,
+			await workMeter(page),
+			peer,
+			check
+		);
+	});
+
+	row('peer-undo', async (page) => {
+		await undoRow(page, 'peer-undo', 50);
 	});
 });

@@ -1,0 +1,879 @@
+{
+	"refs": [
+		{
+			"name": "next",
+			"sha": "ff4bfbb08"
+		},
+		{
+			"name": "ci/a-block-gone-writes-nothing",
+			"sha": "abe9d6db8"
+		}
+	],
+	"rounds": 6,
+	"runs": [
+		{
+			"ref": "next",
+			"round": 1,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.757,
+					"p95Ms": 3.477,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.95,
+					"p95Ms": 6.999,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.471,
+					"p95Ms": 5.267,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 2.773,
+					"p95Ms": 3.134,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.216,
+					"p95Ms": 2.672,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.1,
+					"p95Ms": 53,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 1,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 4.362,
+					"p95Ms": 4.887,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.056,
+					"p95Ms": 5.809,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 2.628,
+					"p95Ms": 7.516,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.958,
+					"p95Ms": 4.624,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.627,
+					"p95Ms": 4.245,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.6,
+					"p95Ms": 45,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 2,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 5.258,
+					"p95Ms": 8.486,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.003,
+					"p95Ms": 6.169,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 2.975,
+					"p95Ms": 8.188,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 4.52,
+					"p95Ms": 5.121,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.082,
+					"p95Ms": 4.943,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 38.9,
+					"p95Ms": 47,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 2,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 4.559,
+					"p95Ms": 5.272,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.013,
+					"p95Ms": 5.906,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 2.803,
+					"p95Ms": 8.043,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 4.371,
+					"p95Ms": 5.125,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.574,
+					"p95Ms": 4.337,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 38.1,
+					"p95Ms": 40.2,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 3,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.663,
+					"p95Ms": 3.214,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.9,
+					"p95Ms": 5.876,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.455,
+					"p95Ms": 5.14,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 2.598,
+					"p95Ms": 2.936,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.174,
+					"p95Ms": 4.163,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 36.6,
+					"p95Ms": 40,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 3,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.713,
+					"p95Ms": 3.222,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.936,
+					"p95Ms": 5.755,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.452,
+					"p95Ms": 5.263,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 2.519,
+					"p95Ms": 3.001,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.275,
+					"p95Ms": 3.337,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 36.5,
+					"p95Ms": 39.7,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 4,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.759,
+					"p95Ms": 3.426,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.936,
+					"p95Ms": 6.12,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.549,
+					"p95Ms": 5.374,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.335,
+					"p95Ms": 4.131,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.583,
+					"p95Ms": 3.53,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.7,
+					"p95Ms": 41,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 4,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.861,
+					"p95Ms": 3.636,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.912,
+					"p95Ms": 6.169,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.601,
+					"p95Ms": 5.558,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.384,
+					"p95Ms": 4.597,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.416,
+					"p95Ms": 3.088,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37,
+					"p95Ms": 42.1,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 5,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.984,
+					"p95Ms": 4.078,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.962,
+					"p95Ms": 6.257,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.534,
+					"p95Ms": 5.527,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.6,
+					"p95Ms": 4.092,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.277,
+					"p95Ms": 3.201,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.8,
+					"p95Ms": 41.3,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 5,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 3.797,
+					"p95Ms": 4.719,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.058,
+					"p95Ms": 6.104,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 2.29,
+					"p95Ms": 6.44,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 4.04,
+					"p95Ms": 4.678,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.195,
+					"p95Ms": 4.237,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 38.3,
+					"p95Ms": 41.1,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 6,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 3.079,
+					"p95Ms": 4.567,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.895,
+					"p95Ms": 5.899,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.586,
+					"p95Ms": 5.416,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.302,
+					"p95Ms": 4.079,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.339,
+					"p95Ms": 3.278,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.1,
+					"p95Ms": 47.1,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/a-block-gone-writes-nothing",
+			"round": 6,
+			"rows": {
+				"box-letter": {
+					"order": 61,
+					"label": "main-thread ms: a letter typed in a :::note body",
+					"key": [],
+					"p50Ms": 2.811,
+					"p95Ms": 3.285,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.99,
+					"p95Ms": 5.689,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-paragraph": {
+					"order": 66,
+					"label": "main-thread ms: ArrowRight in a paragraph, occurrences marked",
+					"key": [],
+					"p50Ms": 1.517,
+					"p95Ms": 5.486,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"pause-letter-1mb": {
+					"order": 71,
+					"label": "main-thread ms: a letter typed after a pause, 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 3.646,
+					"p95Ms": 4.664,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.33,
+					"p95Ms": 3.098,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"range-delete": {
+					"order": 0,
+					"label": "Delete over three paragraphs, middle to middle",
+					"key": [],
+					"p50Ms": 37.3,
+					"p95Ms": 43.2,
+					"change": {
+						"blocks": -2,
+						"bytes": -1
+					}
+				}
+			}
+		}
+	]
+}
