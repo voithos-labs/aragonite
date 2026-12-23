@@ -30,9 +30,7 @@ const TEXT_READERS: Record<string, string> = {
 	'src/lib/editor-actions/reorder-action.ts':
 		'a move’s own changes for `edit`, which write no byte; what they leave is diffed against what the move wrote',
 	'src/lib/components/Editor.svelte':
-		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft',
-	'src/lib/components/editor-root/paste.ts':
-		'the text before and after a late landing, which maps the person’s caret past it; it writes none'
+		'the wiring: a draft vouches the blocks it names, and it and the test door land through the byte splice; the selection toolbar hands its text to a plugin, which writes through a draft'
 };
 
 /** Each file that hands the range-edit core the editor's own document. */
