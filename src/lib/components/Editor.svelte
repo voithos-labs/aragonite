@@ -849,6 +849,10 @@
 		getBlockElByPath,
 		getBlockBoxByPath,
 		getEditorRoot: () => editorEl ?? null,
+		focusInText: () => {
+			const at = document.activeElement;
+			return !!editorEl?.contains(at) && !isHostChrome(at) && !isFormField(at);
+		},
 		heldRangeInput,
 		scroll: scrollOwner,
 		isReading: () => reading.mode() === 'reading'

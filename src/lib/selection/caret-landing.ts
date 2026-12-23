@@ -21,7 +21,7 @@ import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
 import { caretTargetFor } from './caret-target';
-import { applySelectionToDom, type HeldRangeInput } from './native-bridge';
+import { applySelectionToDom, holdRestoredRange, type HeldRangeInput } from './native-bridge';
 import { readNativeSelection } from '../browser/selection-read';
 import type { CaretWriter } from '../browser/caret-writer';
 import { caretRectAt, caretRectAtRaw, lineHeightOf } from '../browser/visual-lines';
@@ -52,6 +52,9 @@ export interface LandOptions {
 	stamp?: number;
 	/** The caret goes where a removal left it, which caret memory records past its forget. */
 	removal?: true;
+	/** The person was away when a write they didn't make landed: no caret is put down, and a range
+	 *  goes back into the selection state alone, with nothing of the browser's touched. */
+	away?: boolean;
 }
 
 /** `'stale'`: an undo, redo or document swap happened while the landing waited, so it placed
@@ -91,6 +94,9 @@ export interface CaretLanding {
 	/** A key just moved the selection's moving end: its block mounts (a cell takes the caret) and
 	 *  the page scrolls the least distance that shows the end. */
 	showSelectionEnd(): Promise<void>;
+	/** Whether the person's focus is off this editor's text: in another editor, a field of a host's,
+	 *  a plugin's or the editor's own, or nowhere. */
+	away(): boolean;
 	/** Bumped by every undo, redo, document swap and the unmount: a landing that waited across one
 	 *  is stale. */
 	generation(): number;
@@ -111,6 +117,8 @@ export interface CaretLandingDeps {
 	getBlockBoxByPath: BlockElLookup;
 	/** The editor's own element. */
 	getEditorRoot(): HTMLElement | null;
+	/** Whether the focus is on the document, not in a form field or a host's content. */
+	focusInText(): boolean;
 	/** Where a restored range's parked caret goes when neither end holds text. */
 	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
@@ -270,7 +278,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		reveal: RevealPolicy,
 		opts: LandOptions = {}
 	): Promise<LandingOutcome> {
-		if (stilled) return 'stale';
+		if (stilled || opts.away) return 'stale';
 		const target = caretTargetFor(deps.getDoc(), pos);
 		if (!target) return 'unresolvable';
 		const component = await descendTo(deps.root, target.leafPath, { current: at(stamp) });
@@ -312,6 +320,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		const reveal = opts.reveal ?? 'into-view';
 		const stamp = opts.stamp ?? generation;
 		if (isGapSelection(selection)) {
+			if (opts.away) return 'unplaced';
 			return restoreGapCaret(selection.gapCaret, {
 				getDoc: deps.getDoc,
 				selectionState: deps.selectionState,
@@ -334,6 +343,10 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			return target ? { path: [...target.leafPath], offset: target.offset } : cell;
 		};
 		const route = deps.selectionState.restoreRoute(anchor, focus);
+		if (opts.away) {
+			holdRestoredRange(deps.selectionState, { anchor, focus }, route);
+			return 'applied';
+		}
 		const holdsCaret = route === 'collapsed' || route === 'custom';
 		const mountPath = holdsCaret ? caretAt(focus).path : focus.path;
 		if (route === 'collapsed') {
@@ -419,6 +432,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		},
 		showGap,
 		showSelectionEnd,
+		away: () => !deps.focusInText(),
 		generation: () => generation,
 		noteTreeSwap: () => {
 			generation++;

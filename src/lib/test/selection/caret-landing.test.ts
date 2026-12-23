@@ -96,6 +96,7 @@ function landingOver(source: string, over: Partial<CaretLandingDeps> = {}) {
 		getBlockElByPath: () => STAND_IN,
 		getBlockBoxByPath: () => STAND_IN,
 		getEditorRoot: () => null,
+		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false,
@@ -146,6 +147,7 @@ describe('landing a caret', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
@@ -221,6 +223,7 @@ describe('bringing a landing into view', () => {
 			getBlockElByPath: () => STAND_IN,
 			getBlockBoxByPath: () => STAND_IN,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: { ...scroll, port: () => port },
 			isReading: () => false
@@ -263,6 +266,7 @@ describe('the other entry points', () => {
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
@@ -358,6 +362,7 @@ describe('a landing in reading mode', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => document.body,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => true

@@ -127,6 +127,8 @@ export interface CommitArgs extends FrameWrite {
 	reveal?: RevealPolicy;
 	/** The landing is a removal's (`LandOptions.removal`). */
 	removal?: true;
+	/** The landing keeps a selection its person left (`LandOptions.away`), asked as it lands. */
+	away?(): boolean;
 	announce?: CommitAnnouncement;
 }
 
