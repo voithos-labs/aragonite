@@ -156,11 +156,19 @@ describe('perf-ab verdict: unsure rows', () => {
 			ownLimit: [
 				[10, 10, 10, 10],
 				[10.6, 13, 10.6, 10.6]
+			],
+			faster: [
+				[10, 10, 10, 10],
+				[9.4, 8, 9.4, 9.4]
+			],
+			sure: [
+				[10, 10, 10, 10],
+				[15, 15, 15, 15]
 			]
 		});
 		const limits = { ...LIMIT, rows: { ownLimit: { ratio: 1.2 } } };
 		const judged = judge(run, { limits });
-		expect(judged.unsure).toEqual(['near', 'far', 'ownLimit']);
+		expect(judged.unsure).toEqual(['near', 'far', 'ownLimit', 'faster']);
 		expect(judged.retime).toEqual(['near']);
 	});
 

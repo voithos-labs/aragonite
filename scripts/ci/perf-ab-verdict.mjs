@@ -1,6 +1,6 @@
 // The verdict on a saved perf A/B run (`scripts/ci/perf-ab.mjs`). A row's ratio between two builds
-// is the median of its per-round paired ratios, never a ratio of pooled samples, since the runner's
-// slow mode takes a whole round of one build at a time. The table prints the pairs the verdict
+// is the median of its per-round paired ratios, never a ratio of pooled samples, since a slow
+// stretch of the runner tends to land on one build at a time. The table prints the pairs the verdict
 // reads, so the two can't disagree. Pure: it reads a run and its limits and touches nothing else.
 
 /** @typedef {{ order: number, label: string, key: string[], absent?: string }} RowHead */
@@ -164,7 +164,8 @@ export function judge(run, { limits, allowances = [] }) {
 		verdicts,
 		slower: ids((verdict) => verdict.state === 'slower'),
 		unsure: ids((verdict) => verdict.unsure !== undefined),
-		// More rounds can only move a row whose median is past halfway to its limit.
+		// Two more rounds seldom carry a row under halfway past its limit, so only the rows past
+		// halfway get them.
 		retime: ids(
 			(verdict) =>
 				verdict.unsure !== undefined &&
