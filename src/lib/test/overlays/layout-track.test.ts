@@ -131,6 +131,28 @@ describe('a pass', () => {
 	});
 });
 
+describe('a host’s measure', () => {
+	// Miss-analysis: every measure drew over the editor, so none wrote a size the editor watches.
+	it('runs a frame after a size report, past the editor’s own, and in the pass after any other move', async () => {
+		const frames: (() => void)[] = [];
+		const p = parts();
+		const log: string[] = [];
+		p.layout.track(() => void log.push('own'));
+		p.layout.trackHost(() => void log.push('host'));
+		vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+		log.length = 0;
+		sizes.get(p.list)!();
+		sizes.get(p.widthProbe)!();
+		await settled();
+		expect([log.splice(0), frames.length]).toEqual([['own'], 1]);
+		frames[0]();
+		expect(log.splice(0)).toEqual(['host']);
+		p.textMoves.movedEverywhere();
+		await settled();
+		expect([log, frames.length]).toEqual([['own', 'host'], 1]);
+	});
+});
+
 it('watches nothing until something is tracked, and nothing once the last stops', () => {
 	const observed = vi.spyOn(MutationObserver.prototype, 'observe');
 	const disconnected = vi.spyOn(MutationObserver.prototype, 'disconnect');

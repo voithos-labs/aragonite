@@ -131,6 +131,7 @@ export const RUNTIME_EDGES: readonly string[] = [
 	'plugin.ts -> rendered.ts',
 	'plugin.ts -> scan-index.ts',
 	'plugin.ts -> schema',
+	'plugin.ts -> tree-operations',
 	'range-edit -> core',
 	'range-edit -> presentation-mode.ts',
 	'range-edit -> schema',

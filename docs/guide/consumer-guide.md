@@ -237,7 +237,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Pin`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ImageCrossOrigin`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
@@ -1267,6 +1267,34 @@ const unpin = editor.view.overlay(badge, block); // your element, at the block's
 ```
 
 An overlay moves with its block through scrolls and edits, hides while a scroller inside the document (a carousel, a long code line) has its place out of view, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+
+`pin` holds an element at a byte instead, where the caret would be, and typing beside it doesn't take it off. It's made for somebody else's caret:
+
+```ts
+const caret = document.createElement('div');
+caret.className = 'their-caret'; // width: 2px; height: var(--editor-pin-height); pointer-events: none
+const pin = editor.view.pin(caret, 131);
+pin.move(140); // they moved
+pin.off(); // they left
+```
+
+- Give it an element you made yourself: the editor moves it into a layer of its own, which a framework that owns the node won't like. It's placed before the next paint, and `--editor-pin-height` on it is the caret's height there.
+- Text typed right at the byte goes before the pin. So the end of a selection needs your own [`mapPos`](#events) with the side it leans to, then `move`.
+- An undo doesn't put a pin back inside text it restores, and a block that moves (Alt+Arrow, a drag) leaves its pin where it was. `move` it from what you know.
+- A byte past the end of the document is held hidden until the next `move`, so a caret may arrive ahead of its text.
+- `load` and a new `source` take it off. The third argument is a function that hears it come off, whatever took it.
+
+For notes in a margin of your own, `track` tells you when to look again:
+
+```ts
+const stop = editor.view.track(() => {
+	const line = editor.view.boxesOf({ from: 120, to: 180 })[0];
+	const top = line && line.top - column.getBoundingClientRect().top;
+	return () => (note.style.top = `${top ?? -999}px`);
+});
+```
+
+Your function runs right away, and again after anything that moves the text: a write, a block scrolling in or out, a resize, a picture or a font landing late. Read boxes in it and write in the function it returns, so ten notes don't lay the page out ten times. The editor's own scroll doesn't run it, since a note that scrolls with the text needs nothing. A column outside an editor that scrolls itself does, so listen for `scroll` on `editor.element` too.
 
 To take the reader somewhere, `select(block.from)` lands the caret at the block's start and scrolls it into view, and `view.reveal(block)` scrolls it into view without moving the caret. `reveal` opens a closed `<details>` on the way; `select` leaves it closed ([Restoring a selection](#restoring-a-selection)).
 

@@ -456,7 +456,7 @@ const RULES: FileRule[] = [
 		allowed: {
 			'src/lib/selection/autoscroll.ts': 'rAF autoscroll loop: an animation cadence, not ordering',
 			'src/lib/windowing/observe-resize.ts':
-				'rAF start of a size observation: one begun while a frame delivers resize notifications is skipped and reported as a loop error',
+				'rAF start of a size observation, and of a host’s measure after a report: either done while a frame delivers resize notifications is reported as a loop error',
 			'src/lib/components/drag-handle.ts':
 				'rAF placement of the drag handle once its block has laid out; the handle is its own hit target before any hover',
 			'src/lib/caret/drawn-caret.svelte.ts':

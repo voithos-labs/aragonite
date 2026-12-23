@@ -98,6 +98,7 @@ function swapDoor(write: (swap: DocumentSwap, source: string) => void, draftThro
 		layout: { forgetMeasuredHeights() {} },
 		undoManager: { clear() {} },
 		caretMemory: { forget() {} },
+		view: { takePins: () => () => {} },
 		menus: { closeAll() {} },
 		selection,
 		adoptLinkReferences() {},

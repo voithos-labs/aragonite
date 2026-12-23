@@ -17,6 +17,7 @@ import {
 	measureStructuralRebuild,
 	measureTypingLatency,
 	measureTypingWithPositionReads,
+	measureTypingWithPins,
 	measureUndoAfterPeers,
 	type FirstCopyShape,
 	type GiantContainer,
@@ -171,6 +172,32 @@ test.describe('perf gate: the first letter of a new paragraph, with a listener r
 			ceilingMs
 		);
 	});
+});
+
+// Other people's carets, which every letter moves: a pass that laid the page out once a pin, or
+// grew with the document, reds the row against the same letters typed with none.
+test.describe('perf gate: keystroke p50 with pins held on screen', () => {
+	for (const pins of [5, 200]) {
+		const key = `many-small-blocks-1MB-key-with-${pins}-pins`;
+		test(key.replace(/-/g, ' '), async ({ page }) => {
+			const { alone, pinned } = await measureTypingWithPins(
+				page,
+				new EditorPage(page),
+				SIZE_BYTES['1MB'],
+				SIZE_KEYSTROKES['1MB'],
+				pins
+			);
+			// The twin ran on this machine, so the runner's scale widens the millisecond floor alone.
+			const ceilingMs = alone.p50Ms * TOLERANCE + FLOOR_MS * RUNNER_SCALE;
+			console.log(
+				`PERF-GATE ${key} p50=${pinned.p50Ms.toFixed(1)}ms ceiling=${ceilingMs.toFixed(1)}ms ` +
+					`(alone ${alone.p50Ms.toFixed(1)}ms) p95=${pinned.p95Ms.toFixed(1)}ms`
+			);
+			expect(pinned.p50Ms, `${key} p50 past the same letters with no pin`).toBeLessThanOrEqual(
+				ceilingMs
+			);
+		});
+	}
 });
 
 // Typing inside a container, which no row above reaches. The caret sits on the first child, always

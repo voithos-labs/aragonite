@@ -16,11 +16,11 @@ import { expectShown, openCarousel } from '../plugins/carousel-helpers';
 
 /**
  * What the editor draws over its blocks from outside them stays on what it marks, whatever moves
- * it (requirements/decorations/placed-over-text.md): a `view.overlay` at a byte, the link card and
- * the picture's ring, each through every way the text under it moves.
+ * it (requirements/decorations/placed-over-text.md): a `view.overlay` and a `view.pin` at a byte, the
+ * link card and the picture's ring, each through every way the text under it moves.
  */
 
-type Drawn = 'overlay' | 'card' | 'ring';
+type Drawn = 'overlay' | 'pin' | 'card' | 'ring';
 
 const LINK = '[spot](https://example.com)';
 const LINE = `a **bold** then ${LINK} or ![cat|80](/test-fixtures/sample.png) mark end`;
@@ -55,8 +55,8 @@ const places = (page: Page, what: Drawn): Promise<Places> =>
 			const source: string = t.getSource();
 			const from = source.indexOf(what === 'card' ? link : 'mark end');
 			const to = from + (what === 'card' ? link.length : 1);
-			const box = t.view.boxesOf(from, to)[0];
-			const el = what === 'card' ? '.md-link-card-anchor' : '[data-testid="view-overlay"]';
+			const box = what === 'pin' ? t.view.caretBoxAt(from) : t.view.boxesOf(from, to)[0];
+			const el = what === 'card' ? '.md-link-card-anchor' : `[data-testid="view-${what}"]`;
 			// The card hangs under its link, the overlay sits on its character's corner.
 			const marked = box && {
 				left: box.left,
@@ -84,10 +84,10 @@ async function draw(editor: EditorPage, what: Drawn): Promise<void> {
 		await clickInPlace(page.locator('.editor [data-image-widget]').last());
 		await page.locator('.md-image-properties').waitFor({ state: 'visible' });
 	} else {
-		await page.evaluate(() => {
+		await page.evaluate((what) => {
 			const t = (window as any).__test;
-			t.view.overlay(t.getSource().indexOf('mark end'), '<i>o</i>');
-		});
+			t.view[what](t.getSource().indexOf('mark end'));
+		}, what);
 	}
 	await onItsMark(page, what);
 	// Past the first size report, which places everything again and would hide a missed move.
@@ -131,7 +131,7 @@ const FACE = createRequire(import.meta.url).resolve(
 	'@fontsource/inter/files/inter-latin-400-normal.woff2'
 );
 
-for (const what of ['overlay', 'card', 'ring'] as const) {
+for (const what of ['overlay', 'pin', 'card', 'ring'] as const) {
 	test.describe(`the ${what}`, () => {
 		test('goes along when a box inside the document scrolls', async ({ page }) => {
 			const editor = new EditorPage(page);
@@ -261,69 +261,72 @@ for (const what of ['overlay', 'card', 'ring'] as const) {
 	});
 }
 
-test.describe('an overlay on text scrolled out of a box inside the document', () => {
-	const scrolledBox = async (page: Page, selector: string, by: { left?: number; top?: number }) =>
-		page.evaluate(
-			({ selector, by }) => document.querySelector(selector)!.scrollTo({ left: 0, top: 0, ...by }),
-			{ selector, by }
-		);
-	const drawnAt = async (page: Page) => (await places(page, 'overlay')).drawn;
+for (const what of ['overlay', 'pin'] as const)
+	test.describe(`the ${what} on text scrolled out of a box inside the document`, () => {
+		const scrolledBox = async (page: Page, selector: string, by: { left?: number; top?: number }) =>
+			page.evaluate(
+				({ selector, by }) =>
+					document.querySelector(selector)!.scrollTo({ left: 0, top: 0, ...by }),
+				{ selector, by }
+			);
+		const drawnAt = async (page: Page) => (await places(page, what)).drawn;
 
-	const BOXES = {
-		'a quote with a height': {
-			source: `> ${LINE}\n${'>\n> more\n'.repeat(8)}`,
-			box: '.editor .blockquote-block',
-			by: { top: 120 }
-		},
-		'a code block with a long line': {
-			source: `\`\`\`\n${'long '.repeat(20)}mark end ${'long '.repeat(80)}\n\`\`\`\n`,
-			box: '.editor .code-block',
-			by: { left: 1400 }
-		}
-	};
-	for (const [name, { source, box, by }] of Object.entries(BOXES)) {
-		test(`hides in ${name}, and is back once the text is`, async ({ page }) => {
-			const editor = new EditorPage(page);
-			await editor.goto();
-			await page.addStyleTag({
-				content: '.editor .blockquote-block { max-height: 90px; overflow-y: auto; }'
+		const BOXES = {
+			'a quote with a height': {
+				source: `> ${LINE}\n${'>\n> more\n'.repeat(8)}`,
+				box: '.editor .blockquote-block',
+				by: { top: 120 }
+			},
+			'a code block with a long line': {
+				source: `\`\`\`\n${'long '.repeat(20)}mark end ${'long '.repeat(80)}\n\`\`\`\n`,
+				box: '.editor .code-block',
+				by: { left: 1400 }
+			}
+		};
+		for (const [name, { source, box, by }] of Object.entries(BOXES)) {
+			test(`hides in ${name}, and is back once the text is`, async ({ page }) => {
+				const editor = new EditorPage(page);
+				await editor.goto();
+				await page.addStyleTag({
+					content: '.editor .blockquote-block { max-height: 90px; overflow-y: auto; }'
+				});
+				await editor.loadContent(source);
+				await waitForAllImagesLoaded(page);
+				await draw(editor, what);
+				await scrolledBox(page, box, by);
+				await expect.poll(() => drawnAt(page)).toBeNull();
+				await scrolledBox(page, box, {});
+				await expect.poll(() => drawnAt(page)).not.toBeNull();
+				await onItsMark(page, what);
 			});
-			await editor.loadContent(source);
-			await waitForAllImagesLoaded(page);
-			await draw(editor, 'overlay');
-			await scrolledBox(page, box, by);
-			await expect.poll(() => drawnAt(page)).toBeNull();
-			await scrolledBox(page, box, {});
-			await expect.poll(() => drawnAt(page)).not.toBeNull();
-			await onItsMark(page, 'overlay');
-		});
-	}
+		}
 
-	test('hides with its slide as a carousel steps on, and is back with it', async ({ page }) => {
-		await openCarousel(page);
-		await page.evaluate(() => {
-			const t = (window as any).__test;
-			t.view.overlay(t.getSource().indexOf('![The ridge]'), '<i>o</i>');
+		test('hides with its slide as a carousel steps on, and is back with it', async ({ page }) => {
+			await openCarousel(page);
+			await page.evaluate((what) => {
+				const t = (window as any).__test;
+				t.view[what](t.getSource().indexOf('![The ridge]'));
+			}, what);
+			await expect.poll(() => drawnAt(page)).not.toBeNull();
+			await clickInPlace(page.locator('.carousel-dot').nth(1));
+			await expectShown(page, 1);
+			await expect.poll(() => drawnAt(page)).toBeNull();
+			await clickInPlace(page.locator('.carousel-dot').nth(0));
+			await expectShown(page, 0);
+			await expect.poll(() => drawnAt(page)).not.toBeNull();
 		});
-		await expect.poll(() => drawnAt(page)).not.toBeNull();
-		await clickInPlace(page.locator('.carousel-dot').nth(1));
-		await expectShown(page, 1);
-		await expect.poll(() => drawnAt(page)).toBeNull();
-		await clickInPlace(page.locator('.carousel-dot').nth(0));
-		await expectShown(page, 0);
-		await expect.poll(() => drawnAt(page)).not.toBeNull();
 	});
-});
 
 test.describe('markers and sources showing on its line', () => {
-	test('the overlay goes along when the caret shows the markers before it', async ({ page }) => {
-		const editor = new EditorPage(page);
-		await editor.goto('?presentationMode=preview-inline');
-		await editor.loadContent(`first\n\n${LINE}\n`);
-		await waitForAllImagesLoaded(page);
-		const bold = await textRunCenter(page, 'bold');
-		await goesAlong(editor, 'overlay', () => page.mouse.click(bold.x, bold.y));
-	});
+	for (const what of ['overlay', 'pin'] as const)
+		test(`the ${what} goes along when the caret shows the markers before it`, async ({ page }) => {
+			const editor = new EditorPage(page);
+			await editor.goto('?presentationMode=preview-inline');
+			await editor.loadContent(`first\n\n${LINE}\n`);
+			await waitForAllImagesLoaded(page);
+			const bold = await textRunCenter(page, 'bold');
+			await goesAlong(editor, what, () => page.mouse.click(bold.x, bold.y));
+		});
 
 	test('the ring goes along when its alt field takes the focus and the markers hide', async ({
 		page

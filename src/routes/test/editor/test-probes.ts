@@ -17,6 +17,7 @@ import { spliceChildren } from '#lib/tree-operations/children.js';
 import { getStateForNode, isUnmountedBlockListState } from '#lib/block-lists/state-registry.js';
 import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
 import type { Block } from '#lib/schema/doc-view.js';
+import type { Pin } from '#lib/schema/view.js';
 import type { ImportTicket } from '#lib/schema/plugin-unit.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
@@ -388,7 +389,12 @@ async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 }
 
 let capturedBlockRef: ReturnType<EditorInstance['__test']['getBlockComponent']> = null;
-const viewProbe: { held: Block | null; drop: (() => void) | null } = { held: null, drop: null };
+const viewProbe: {
+	held: Block | null;
+	drop: (() => void) | null;
+	pin: Pin | null;
+	stopNotes: (() => void) | null;
+} = { held: null, drop: null, pin: null, stopNotes: null };
 type KeyRead = { anchor: number | null; head: number | null };
 const keyProbe: {
 	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
@@ -816,7 +822,68 @@ export function installTestProbes({
 				el.innerHTML = html;
 				viewProbe.drop = editor.view.overlay(el, at ?? viewProbe.held!);
 			},
-			dropOverlay: (): void => viewProbe.drop?.()
+			dropOverlay: (): void => viewProbe.drop?.(),
+			// A line two px wide and as tall as the caret it stands for.
+			pin: (at: number): void => {
+				const el = document.createElement('div');
+				el.dataset.testid = 'view-pin';
+				el.style.cssText =
+					'width: 2px; height: var(--editor-pin-height); background: magenta; pointer-events: none';
+				viewProbe.pin = editor.view.pin(el, at);
+			},
+			// `count` pins spread over the first `span` bytes.
+			pins: (count: number, span: number): void => {
+				for (let i = 0; i < count; i++) {
+					const el = document.createElement('div');
+					el.dataset.testid = 'many-pins';
+					editor.view.pin(el, Math.floor((i * span) / count));
+				}
+			},
+			pinsShown: (): number =>
+				[...editor.element.querySelectorAll<HTMLElement>('[data-testid="many-pins"]')].filter(
+					(el) => el.style.visibility !== 'hidden'
+				).length,
+			// Notes in a column of the page's own, each level with its range's first line and pushed
+			// down by the one above it, `tall` px each.
+			notes: (ranges: { from: number; to: number }[], tall: number): void => {
+				const column = document.createElement('div');
+				column.dataset.testid = 'notes';
+				column.style.cssText = 'position: absolute; top: 0; right: 0; width: 80px';
+				const parent = editor.element.parentElement!;
+				parent.style.position = 'relative';
+				parent.append(column);
+				const notes = ranges.map((_, i) => {
+					const el = column.appendChild(document.createElement('div'));
+					el.textContent = `note ${i}`;
+					el.style.cssText = `position: absolute; height: ${tall}px`;
+					return el;
+				});
+				viewProbe.stopNotes = editor.view.track(() => {
+					const top = column.getBoundingClientRect().top;
+					const lines = ranges.map((range) => editor.view.boxesOf(range)[0]?.top);
+					return () => {
+						let floor = 0;
+						notes.forEach((note, i) => {
+							const line = lines[i];
+							note.style.visibility = line === undefined ? 'hidden' : '';
+							if (line === undefined) return;
+							const y = Math.max(line - top, floor);
+							note.style.top = `${y}px`;
+							floor = y + tall;
+						});
+					};
+				});
+			},
+			// A host whose measure narrows the editor's text by a tenth of the text's height, so its
+			// own write changes the sizes the editor watches.
+			narrowByHeight: (): void => {
+				const root = editor.element;
+				const list = root.querySelector(':scope > .block-list')!;
+				viewProbe.stopNotes = editor.view.track(() => {
+					const { height } = list.getBoundingClientRect();
+					return () => void (root.style.paddingRight = `${Math.round(height / 10)}px`);
+				});
+			}
 		},
 		// ── Cross-block caretRect timing probe ─────────────────────────────
 		// Read inside the synchronous handler, before the data-painted-range attribute updates, so

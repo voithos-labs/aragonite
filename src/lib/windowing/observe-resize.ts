@@ -26,6 +26,13 @@ export function observeResizeNow(el: Element, onResize: ResizeObserverCallback):
 	return () => observer.disconnect();
 }
 
+/** Runs `run` on the next frame, for what a size report asks for and may change a watched size
+ *  itself: done while the browser still delivers, that is a loop error. Returns the canceller. */
+export function afterReports(run: () => void): () => void {
+	const frame = requestAnimationFrame(run);
+	return () => cancelAnimationFrame(frame);
+}
+
 export interface SharedResizeWatch {
 	/** Watches `el`'s laid-out height from the next frame on; returns the disposer. */
 	watch(el: Element, onHeight: (height: number) => void): () => void;

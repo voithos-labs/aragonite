@@ -66,6 +66,8 @@
 		type BlockSpan
 	} from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
+	import { followChanges } from '../editor-actions/commit/edit-changes';
+	import { createFollowedBytes } from '../editor-actions/commit/followed-bytes';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
 	import { EDITOR_LABEL, blockAccessibleName } from '../a11y-strings';
@@ -213,6 +215,7 @@
 	import { serialize } from '../core/serializer';
 	import { createEditorPluginContexts, mintEditorId } from '../schema/plugin-editor-context';
 	import { insertRows } from '../schema/insert-catalogue';
+	import { isWholeBlockUnit } from '../schema/whole-block-unit';
 	import { createEditorGrammar } from '../schema/editor-grammar';
 	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
@@ -703,6 +706,7 @@
 		undoManager,
 		caretMemory,
 		menus: menuPresence,
+		view: { takePins: () => editorView.takePins() },
 		stamps,
 		drafts,
 		// Built below; a swap runs post-init.
@@ -990,7 +994,17 @@
 			const inner = of === 'text' ? el : el?.parentElement;
 			return !!inner && !!editorEl && clippedBetween(inner, editorEl, box);
 		},
-		track: layoutTrack.track
+		standsWhole(path) {
+			const node = blockNodeAt(doc, [...path]);
+			return !!node && isWholeBlockUnit(node);
+		},
+		track: layoutTrack.track,
+		trackHost: layoutTrack.trackHost,
+		moved: () => layoutTrack.moved(),
+		bytes: createFollowedBytes((heard) =>
+			followChanges({ starts, doc: getDoc, after: bytes.source }, heard)
+		),
+		report: (error) => events.emit('error', { origin: 'subscriber', error })
 	});
 	onDestroy(editorView.dispose);
 
@@ -1649,7 +1663,7 @@
 	// that came late, and one that goes reports on the way out.
 	$effect(() => {
 		if (!headerEl) return;
-		const stop = observeResize(headerEl, layoutTrack.moved);
+		const stop = observeResize(headerEl, () => layoutTrack.moved('resize'));
 		return () => {
 			stop();
 			layoutTrack.moved();
@@ -2317,7 +2331,7 @@
 		window={topWindowing.window}
 		reordersFrom={0}
 	/>
-	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
+	<!-- Where `view.overlay` and `view.pin` put a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
 	<SelectionGapFill getEditorEl={() => editorEl ?? null} />
 	{#if effectiveMode !== 'reading'}

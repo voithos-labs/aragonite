@@ -223,7 +223,9 @@ const OFF_SCREEN: View = {
 	caretBoxAt: () => null,
 	posAt: () => null,
 	reveal: async () => false,
-	overlay: () => () => {}
+	overlay: () => () => {},
+	pin: () => ({ move() {}, off() {} }),
+	track: () => () => {}
 };
 
 /** `answer`, noting `member` in `screen` each time it's asked. */
@@ -350,7 +352,9 @@ function standIn(
 			caretBoxAt: asked('view.caretBoxAt', OFF_SCREEN.caretBoxAt),
 			posAt: asked('view.posAt', OFF_SCREEN.posAt),
 			reveal: asked('view.reveal', OFF_SCREEN.reveal),
-			overlay: asked('view.overlay', OFF_SCREEN.overlay)
+			overlay: asked('view.overlay', OFF_SCREEN.overlay),
+			pin: asked('view.pin', OFF_SCREEN.pin),
+			track: asked('view.track', OFF_SCREEN.track)
 		},
 		on: () => () => {},
 		run: (command: Command<unknown, never> | string, arg?: unknown) => {

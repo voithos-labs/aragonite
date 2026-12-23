@@ -152,7 +152,9 @@ export function createKeptStarts(
 		view = joined = null;
 		if (!kept && !tops && followers.length === 0) return;
 		const runs = runsOf?.() ?? null;
-		for (const follower of followers) follower.heard({ runs, before: kept, was, exact, typedEnd });
+		// One object for every follower, so what one works out of a write the next needn't.
+		const write: HeardWrite = { runs, before: kept, was, exact, typedEnd };
+		for (const follower of followers) follower.heard(write);
 		if (tops) keepTops(tops, runs);
 		if (!kept) return;
 		if (!runs || runs.some((run) => run.inserted > WIDEST_RUN)) {

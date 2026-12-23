@@ -15,7 +15,7 @@ import {
 } from '../../tree-operations/byte-changes';
 import { lineKey } from '../../schema/line-keys';
 import type { Change } from '../../core/change';
-import type { HeardWrite } from './kept-starts';
+import type { HeardWrite, KeptStarts } from './kept-starts';
 
 export interface EditChanges {
 	/** Counts a listener in; what it returns counts it out. */
@@ -56,15 +56,48 @@ export function createEditChanges(): EditChanges {
 	};
 }
 
-/** One write, read as it announces, as a call that works out its smallest changes in the bytes
- *  before it and the write that undoes them. */
-export function writeAndUndo(
+/** One write's smallest changes, in the bytes before it, and the write that undoes them. */
+export interface WriteAndUndo {
+	changes: ByteChange[];
+	undo: ByteChange[];
+}
+
+/** Hands `heard` each write ahead of every `edit` listener, as a call that works its changes out,
+ *  once for all who follow it, and is good until the next write. Returns the way out. */
+export function followChanges(
+	of: {
+		starts: Pick<KeptStarts, 'follow'>;
+		doc(): DocumentView;
+		/** The text the write left. */
+		after(): string;
+	},
+	heard: (read: () => WriteAndUndo) => void
+): () => void {
+	return of.starts.follow({
+		heard(write) {
+			let read = reads.get(write);
+			if (!read) reads.set(write, (read = writeAndUndo(write, of.doc(), of.after)));
+			heard(read);
+		},
+		readsBefore: () => true,
+		readsChanges: () => true
+	});
+}
+
+// ── Internal ─────────────────────────────────────────────────────────────────
+
+const reads = new WeakMap<HeardWrite, () => WriteAndUndo>();
+
+function writeAndUndo(
 	write: HeardWrite,
 	doc: DocumentView,
 	after: () => string
-): () => { changes: ByteChange[]; undo: ByteChange[] } {
+): () => WriteAndUndo {
 	const heard = capture(write, doc);
-	return () => {
+	let made: WriteAndUndo | null = null;
+	return () => (made ??= workOut());
+
+	function workOut(): WriteAndUndo {
 		const changes = smallestOf(heard, after);
 		// Each change sits inside one run, so the bytes it replaced are that run's.
 		const slice = (from: number, to: number) => {
@@ -72,10 +105,8 @@ export function writeAndUndo(
 			return run ? run.old.slice(from - run.from, to - run.from) : heard.old.slice(from, to);
 		};
 		return { changes, undo: invertChanges(changes, { slice }) };
-	};
+	}
 }
-
-// ── Internal ─────────────────────────────────────────────────────────────────
 
 /** One write: each run it changed with the bytes the run replaced, or, where it couldn't say, the
  *  whole text before it. */

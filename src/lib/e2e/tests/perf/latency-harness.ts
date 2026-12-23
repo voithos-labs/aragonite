@@ -266,6 +266,33 @@ export async function measureTypingWithPositionReads(
 }
 
 /**
+ * Letters typed at the end of block 0 alone, then with `pins` elements held over the blocks on
+ * screen (`view.pin`), each moved past every letter. A row with none of them showing fails.
+ */
+export async function measureTypingWithPins(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	keystrokes: number,
+	pins: number
+): Promise<{ alone: LatencyMeasurement; pinned: LatencyMeasurement }> {
+	await editor.goto('');
+	const loadMs = await loadFixture(page, editor, generateFixture('many-small-blocks', bytes));
+	await editor.focusBlockEnd(0);
+	await assertMounted(page, [0], 'perf target block');
+	const typed = async (): Promise<LatencyMeasurement> => {
+		const samples = await sampleKeystrokes(page, editor, await block0Length(page), keystrokes);
+		return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+	};
+	const alone = await typed();
+	await page.evaluate((count) => (window as any).__test.view.pins(count, 600), pins);
+	const pinned = await typed();
+	const shown = await page.evaluate(() => (window as any).__test.view.pinsShown());
+	if (shown !== pins) throw new Error(`${shown} of ${pins} pins showed after the keystrokes`);
+	return { alone, pinned };
+}
+
+/**
  * The first letter of a paragraph Enter just opened under block 0, timed alone and then with the
  * position listener of {@link measureTypingWithPositionReads}; each sample's Enter and letter are undone.
  */
