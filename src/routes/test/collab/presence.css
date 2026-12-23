@@ -1,0 +1,41 @@
+/* What the presence plugin draws. `--person` is one person's color; `--presence-ink` is the page's
+   color for a name written on it. */
+
+.presence-caret {
+	width: 2px;
+	height: var(--editor-pin-height);
+	/* Centered on the place between two letters. */
+	margin-left: -1px;
+	border-radius: 1px;
+	background: var(--person);
+	pointer-events: none;
+}
+
+.presence-name {
+	position: absolute;
+	bottom: 100%;
+	left: 0;
+	padding: 0 6px;
+	border-radius: 4px 4px 4px 0;
+	background: var(--person);
+	color: var(--presence-ink, #fff);
+	font: 500 11px/16px var(--font-ui, system-ui, sans-serif);
+	white-space: nowrap;
+	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+.presence-caret[data-turned] .presence-name {
+	left: auto;
+	right: 0;
+	border-radius: 4px 4px 0 4px;
+}
+
+.presence-caret[data-near] .presence-name {
+	opacity: 1;
+}
+
+.decoration-overlay.presence-selection {
+	background: color-mix(in srgb, var(--person) 24%, transparent);
+	border-radius: 2px;
+}

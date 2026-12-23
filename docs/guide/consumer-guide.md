@@ -629,6 +629,49 @@ a.on('edit', ({ changes, origin }) => {
 
 So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
 
+**Showing the other people** is yours to draw, and a small plugin does it: [`view.pin`](#screen-geometry) holds each caret, and [`paint`](plugin-guide/decorations.md#decorations) tints what they selected. Between their messages it moves everyone past each write:
+
+```ts
+import { definePlugin, mapPos, type Pin } from '@voithos-labs/aragonite/plugin';
+
+interface Person { anchor: number; head: number; color: string; pin: Pin }
+const people = new Map<string, Person>();
+
+const presence = definePlugin({
+	name: 'presence',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		paint: (block) =>
+			[...people.values()].flatMap(({ anchor, head, color }) => {
+				const from = Math.max(block.from, Math.min(anchor, head));
+				const to = Math.min(block.to, Math.max(anchor, head));
+				const attrs = { style: `background: ${color}` };
+				return from < to ? [{ type: 'mark', from, to, class: 'their-text', attrs }] : [];
+			}),
+		setup(editor) {
+			editor.on('edit', ({ changes }) => {
+				for (const person of people.values()) {
+					const way = Math.sign(person.head - person.anchor);
+					if (way === 0) continue; // its pin follows by itself
+					// Text typed at either end of a selection stays outside it.
+					person.anchor = mapPos(person.anchor, changes, way < 0 ? -1 : 1);
+					person.head = mapPos(person.head, changes, way > 0 ? -1 : 1);
+					person.pin.move(person.head);
+				}
+				editor.repaint();
+			});
+		}
+	})
+});
+```
+
+- Send a person's place after the changes it counts in. A `selection` can fire before its own write's `edit`, so hold it until that `edit` has gone out.
+- On their message: store the bytes, call `pin.move`, then `editor.repaint()` if they have, or had, text selected.
+- A mark ends with its line, so paint one for each line of a block with several.
+- Give the caret line `pointer-events: none`, or it eats clicks on the text under it.
+- `selection` is `null` with the caret between two blocks, and once the editor loses focus. Send nothing then, and they stay where they were.
+
 If a CRDT such as Automerge holds the text between your editors:
 
 - All of a call's changes count in the text before the call, as an `edit`'s do. Automerge's patches each count in the text the last one left, so take off what the earlier ones added.

@@ -157,6 +157,7 @@ export const SOURCE = {
 	mathShape: 'packages/latex/src/math-shape.ts',
 	mermaidBlock: 'packages/mermaid/src/MermaidBlock.svelte',
 	noteRefsHarness: 'src/routes/test/plugins/note-refs/note-refs-plugin.ts',
+	presencePlugin: 'src/routes/test/collab/presence-plugin.ts',
 	editorCss: 'src/lib/styles/editor.css',
 	themeTokens: 'src/lib/styles/editor-theme.css',
 
@@ -335,6 +336,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	mathShape: 'export const DOLLAR_FENCE',
 	mermaidBlock: 'function focusSurfaceEl(',
 	noteRefsHarness: 'export const seeAlso',
+	presencePlugin: 'export function presence(',
 	editorCss: '.code-tok-keyword {',
 	themeTokens: ':where(.aragonite-editor-theme) {',
 
