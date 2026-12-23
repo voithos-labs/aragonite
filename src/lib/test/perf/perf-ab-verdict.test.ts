@@ -1,6 +1,11 @@
 /** The perf A/B verdict over saved runs: paired rounds, unsure rows, the floor and allowances. */
 import { describe, it, expect } from 'vitest';
-import { abTable, judge, roundsOf } from '../../../../scripts/ci/perf-ab-verdict.mjs';
+import {
+	abTable,
+	judge,
+	measuredNothing,
+	roundsOf
+} from '../../../../scripts/ci/perf-ab-verdict.mjs';
 import limits from '../../../../scripts/ci/perf-ab-limits.json';
 import pooledSlowRounds from './fixtures/perf-ab/pooled-slow-rounds.json';
 import clean from './fixtures/perf-ab/clean.json';
@@ -107,6 +112,34 @@ describe('perf-ab verdict: the paired median, on saved runs', () => {
 		expect(verdictOf(judged, 'tab-item').unsure).toBeUndefined();
 		expect(verdictOf(judged, 'tab-item').ratio).toBeCloseTo(1.55, 2);
 	});
+
+	it('holds the floor to the paired ms differences, not the pooled ones', () => {
+		// Pooled, the medians differ by 0.2 ms, under the floor; paired, by 0.4 ms.
+		const run = runOf({
+			row: [
+				[2, 2.2, 3],
+				[2.4, 4, 2.4]
+			]
+		});
+		const verdict = verdictOf(judge(run, { limits: LIMIT }), 'row');
+		expect(verdict).toMatchObject({ state: 'slower' });
+		expect(verdict.diffMs).toBeCloseTo(0.4, 5);
+	});
+
+	it('judges a row on its own limit when the file names one', () => {
+		const run = runOf({
+			wide: [
+				[10, 10, 10],
+				[13, 13, 13]
+			],
+			plain: [
+				[10, 10, 10],
+				[13, 13, 13]
+			]
+		});
+		const judged = judge(run, { limits: { ...LIMIT, rows: { wide: { ratio: 1.5 } } } });
+		expect(judged.slower).toEqual(['plain']);
+	});
 });
 
 describe('perf-ab verdict: unsure rows', () => {
@@ -136,6 +169,29 @@ describe('perf-ab verdict: unsure rows', () => {
 			state: 'pass',
 			unsure: 'two speeds on a and b'
 		});
+	});
+
+	it('calls a row unsure when one round reads faster past the limit', () => {
+		const run = runOf({
+			row: [
+				[10, 11, 10.5],
+				[10, 9.9, 10.5]
+			]
+		});
+		expect(verdictOf(judge(run, { limits: LIMIT }), 'row')).toMatchObject({
+			state: 'pass',
+			unsure: 'its rounds fall either side of the limit'
+		});
+	});
+
+	it('reads a steady drift across rounds as one speed', () => {
+		const run = runOf({
+			drift: [
+				[2, 2.1, 2.2, 2.3, 2.4],
+				[2, 2.1, 2.2, 2.3, 2.4]
+			]
+		});
+		expect(verdictOf(judge(run, { limits: LIMIT }), 'drift').unsure).toBeUndefined();
 	});
 
 	it('adds the rounds a row was timed again in, and asks no other row for them', () => {
@@ -183,6 +239,30 @@ describe('perf-ab verdict: rows one ref lacks', () => {
 			/^\*\*Fail:\*\* the run measured nothing/
 		);
 	});
+
+	it('fails a run where a row ran on some rounds only, or on no ref', () => {
+		const run = runOf({
+			flaky: [
+				['the bridge has no peerWrite', 3, 3],
+				[3, 3, 3]
+			],
+			nowhere: [
+				['no outline', 'no outline', 'no outline'],
+				['no outline', 'no outline', 'no outline']
+			]
+		});
+		expect(measuredNothing(run)).toEqual([
+			'a: flaky ran on some rounds only',
+			'nowhere: not on any ref'
+		]);
+	});
+
+	it('fails a run where a ref failed to build or a round failed', () => {
+		const run = runOf({ row: [[3], [3]] });
+		run.refs.push({ name: 'c', error: 'npm ci exited 1' });
+		run.runs[1].error = 'playwright exited 1';
+		expect(measuredNothing(run)).toEqual(['c: npm ci exited 1', 'b round 1: playwright exited 1']);
+	});
 });
 
 describe('perf-ab verdict: allowances', () => {
@@ -208,6 +288,7 @@ describe('perf-ab verdict: allowances', () => {
 			const judged = judge(run, { limits: LIMIT, allowances: [allowance('ruled', 1.35, refs)] });
 			expect(verdictOf(judged, 'ruled').state).toBe('allowed');
 			expect(judged.slower).toEqual([]);
+			expect(judged.unused).toEqual([]);
 		}
 		const past = judge(run, { limits: LIMIT, allowances: [allowance('ruled', 1.25)] });
 		expect(past.slower).toEqual(['ruled']);

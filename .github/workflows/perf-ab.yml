@@ -13,7 +13,7 @@ on:
         default: ''
         type: string
       gate:
-        description: Read the branch run on against a release, and fail when a row got slower
+        description: Read the branch the workflow runs on against a release, and fail when a row got slower
         default: false
         type: boolean
       rounds:

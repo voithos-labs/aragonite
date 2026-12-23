@@ -213,6 +213,10 @@ function parseArgs(argv) {
 		if (options.refs.length > 2) throw new Error('--gate compares two refs: a ref and the tip');
 	}
 	if (!options.table && options.refs.length === 0) throw new Error('name at least one ref');
+	// A run finds each ref's rounds by its name.
+	const named = options.refs.map((ref) => ref.name);
+	const twice = named.find((name, i) => named.indexOf(name) !== i);
+	if (twice !== undefined) throw new Error(`two refs are named ${twice}`);
 	return options;
 }
 
@@ -286,14 +290,14 @@ async function main() {
 				ref.error = error.message;
 			}
 		}
+		// A gate that lost a build has nothing to compare, so it fails before timing the other.
+		if (options.gate && run.refs.some((ref) => ref.error)) return;
 		timeRounds(1, options.rounds, options);
 		const { unsure } = options.gate ? judged(run) : { unsure: [] };
 		if (unsure.length > 0) {
 			run.retime = { ids: unsure, rounds: RETIME_ROUNDS };
-			timeRounds(options.rounds + 1, RETIME_ROUNDS, {
-				...options,
-				grep: ` (?:${unsure.join('|')})$`
-			});
+			const ids = unsure.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+			timeRounds(options.rounds + 1, RETIME_ROUNDS, { ...options, grep: ` (?:${ids.join('|')})$` });
 		}
 	} finally {
 		for (const server of servers) stop(server);

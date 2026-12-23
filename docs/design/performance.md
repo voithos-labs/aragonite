@@ -100,7 +100,7 @@ The browser and gate scripts arm their own env switches (`PERF`, plus `PERF_GATE
 
 | Rows | Status | Enforced by |
 | --- | --- | --- |
-| The A/B probe's rows (`src/lib/e2e/perf-ab/gestures.spec.ts`), the tip against the newest release | **Gated** | `npm run perf:compare`, or `perf-ab.yml` with `gate` on GitHub; each row's limit is in `scripts/ci/perf-ab-limits.json` |
+| The A/B probe's rows (`src/lib/e2e/perf-ab/gestures.spec.ts`) but the ones its `OUT_OF_GATE` leaves out for time, the tip against the newest release | **Gated** | `npm run perf:compare`, or `perf-ab.yml` with `gate` on GitHub; each row's limit is in `scripts/ci/perf-ab-limits.json` |
 | `e2e` keystroke p50 (`GATED_ROWS` and `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, over a production build; deliberate, not in `npm test`. Ceiling = baseline × 1.1 + 5 ms, × `PERF_RUNNER_SCALE` (1 locally, the tight gate; CI sets 2.5) |
 | `e2e` keystroke p95 on the ten 1MB rows (seven in `GATED_ROWS`, three in `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, a fixed ceiling of 100 ms × `PERF_RUNNER_SCALE`. It's a backstop, not the main guard: work that runs after a keystroke's sample ends shows up only when a later sample waits behind it, so a count test is what holds such work at zero (`src/lib/test/perf/caret-move-byte-reads.test.ts`) |
 | `flat-prose-10MB-structural` (a top-level Enter and Backspace) | **Gated** | `npm run perf:check`, the same ceiling formula over the p50 per edit. A top-level split or merge rebuilds the whole windowing model, which no typed character does, so a change that makes one read the whole document reds this row |
