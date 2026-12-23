@@ -14,7 +14,7 @@ const CLIPBOARD_WRITES: FileRule = {
 		'src/lib/browser/clipboard.ts': 'the reader and writer every route calls'
 	},
 	reason:
-		'a webview without clipboard access refuses the call, a call with no catch is an unhandled rejection, and a read made while a menu still shows gets Safari’s Paste prompt drawn over it: call readClipboardText, writeClipboardPayload or copyBlockToClipboard from browser/clipboard.ts',
+		'a webview without clipboard access refuses the call, a call with no catch is an unhandled rejection, and a read made while a menu still shows gets Safari’s Paste prompt drawn over it: call readClipboard, writeClipboardPayload or copyBlockToClipboard from browser/clipboard.ts',
 	hits: [
 		'await navigator.clipboard.writeText(text);',
 		'navigator.clipboard!.writeText(raw)',
