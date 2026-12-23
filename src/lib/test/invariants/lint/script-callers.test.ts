@@ -102,7 +102,7 @@ const HAND_RUN: Record<string, string> = {
 	'scripts/ci/ci-time.mjs': 'a report of the last dev push, run by hand; its header says how',
 	'scripts/vendor/extract-spec-examples.mjs': 'regenerates the CommonMark examples on a spec bump',
 	'scripts/ci/refresh-shard-timings.mjs': 'release prep rewrites the shard table; its test says so',
-	'scripts/docs/render-perf-chart.mjs': 'redraws the README charts after a perf re-bless',
+	'scripts/docs/render-perf-chart.mjs': 'redraws the README charts after a new recording',
 	'scripts/release/apply-branch-protection.mjs': 'an admin runs it; a test only reads its text'
 };
 
