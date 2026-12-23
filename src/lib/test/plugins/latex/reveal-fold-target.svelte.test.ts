@@ -44,10 +44,7 @@ function mountEditorWithLiveSource(initial: string) {
 	};
 }
 
-async function revealWithDraft(
-	editor: ReturnType<typeof mountEditorWithLiveSource>,
-	draft: string
-) {
+async function reveal(editor: ReturnType<typeof mountEditorWithLiveSource>) {
 	const probe = instance as unknown as {
 		__test: { getBlockComponent(path: number[]): { parkCaret?(o: number): void } | null };
 	};
@@ -55,8 +52,16 @@ async function revealWithDraft(
 	await editor.settle();
 	const el = editor.sourceEl();
 	expect(el, 'the reveal mounted no source element').not.toBeNull();
-	el!.textContent = draft;
 	return el!;
+}
+
+async function revealWithDraft(
+	editor: ReturnType<typeof mountEditorWithLiveSource>,
+	draft: string
+) {
+	const el = await reveal(editor);
+	el.textContent = draft;
+	return el;
 }
 
 describe('a render-primary fold writes back only what its reveal measured', () => {
@@ -104,5 +109,55 @@ describe('a render-primary block answers chords in either half of the swap', () 
 		await editor.settle();
 
 		expect(instance!.doc.text).toBe(OPENED);
+	});
+});
+
+// Miss-analysis: each case under an open source changed that block's own bytes, and none wrote
+// elsewhere, which redraws the block too.
+describe('what refills an open source', () => {
+	const DOC = `${OPENED}\nafter\n`;
+	const HALF = '$$\nhalf typed\n$$';
+
+	it('is not a write elsewhere, which leaves its block’s bytes as they were', async () => {
+		const editor = mountEditorWithLiveSource(DOC);
+		await revealWithDraft(editor, HALF);
+		instance!.applyChanges([{ from: DOC.length - 1, to: DOC.length - 1, insert: '!' }]);
+		await editor.settle();
+		expect(editor.sourceEl()!.textContent).toBe(HALF);
+	});
+
+	it('is a write to its own bytes, an undo of the person’s own among them', async () => {
+		const editor = mountEditorWithLiveSource(DOC);
+		await instance!.edit().replace({ from: 3, to: 6 }, 'new').commit();
+		await editor.settle();
+		await revealWithDraft(editor, '$$\nnew\n$$');
+		instance!.applyChanges([{ from: 3, to: 3, insert: 'their ' }]);
+		await editor.settle();
+		expect(editor.sourceEl()!.textContent).toBe('$$\ntheir new\n$$');
+		instance!.run('history.undo');
+		await editor.settle();
+		expect(editor.sourceEl()!.textContent).toBe('$$\ntheir old\n$$');
+	});
+
+	it.each([
+		[
+			'a blur',
+			(el: HTMLElement) => el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+		],
+		[
+			'a mode change',
+			() => {
+				instance!.setMode('reading');
+				instance!.setMode('live');
+			}
+		]
+	])('is opening it again after %s wrote it and a peer wrote in it', async (_, leave) => {
+		const editor = mountEditorWithLiveSource(DOC);
+		leave(await revealWithDraft(editor, HALF));
+		await editor.settle();
+		expect(instance!.doc.text).toBe(`${HALF}\n\nafter\n`);
+		instance!.applyChanges([{ from: 3, to: 3, insert: 'their ' }]);
+		await editor.settle();
+		expect((await reveal(editor)).textContent).toBe('$$\ntheir half typed\n$$');
 	});
 });

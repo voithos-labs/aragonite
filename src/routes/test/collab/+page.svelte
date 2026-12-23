@@ -3,7 +3,7 @@
 	// written into the other with `applyChanges`, and the write that comes back is dropped by its
 	// origin. `window.__test.peer` writes as a third person would, into either editor,
 	// `window.__test.editor` hands a spec either editor's handle, and `source` loads both.
-	// `?people=on` puts two people side by side, each seeing the other through `presence-plugin.ts`.
+	// `?math=on` gives both the math blocks. `?people=on` puts two people side by side, each seeing the other through `presence-plugin.ts`.
 
 	import { untrack } from 'svelte';
 
@@ -29,6 +29,7 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 
 <script lang="ts">
 	import { Editor } from '#lib/svelte.js';
+	import { latex } from '@voithos-labs/aragonite-latex';
 	import type { Change } from '#lib/core/change.js';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import { presence, type Presence } from './presence-plugin';
@@ -45,6 +46,8 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 						(_, i) => `${NAMES[i] ?? `Line ${i}`} paragraph\n`
 					).join('\n')
 	);
+	// svelte-ignore state_referenced_locally
+	const plugins = data.math ? [latex({})] : [];
 	const RELAY = { relay: true };
 	const PEER = { peer: true };
 
@@ -163,8 +166,8 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 	<!-- The fixture for the `e2e-collab` specs: editor A above, editor B below. -->
 	<div class="collab-harness aragonite-editor-theme">
 		<input data-testid="outside-input" aria-label="outside field" />
-		<div data-testid="editor-a"><Editor bind:this={a} source={SOURCE} /></div>
-		<div data-testid="editor-b"><Editor bind:this={b} source={SOURCE} /></div>
+		<div data-testid="editor-a"><Editor bind:this={a} source={SOURCE} {plugins} /></div>
+		<div data-testid="editor-b"><Editor bind:this={b} source={SOURCE} {plugins} /></div>
 	</div>
 {/if}
 
