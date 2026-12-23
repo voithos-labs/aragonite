@@ -16,7 +16,11 @@ import {
 	type ReorderUnit
 } from '../tree-operations/reorder-unit';
 import { blockNodeAt, documentBody } from '../tree-operations/node-primitives';
-import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
+import {
+	numberingOfList,
+	renumberOrderedList,
+	standMovedItem
+} from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
 import { containerScopeState } from '../tree-operations/parent-scope';
 import { readCurrentSelection } from '../selection/native-bridge';
@@ -131,6 +135,7 @@ export function createReorderAction(
 					deps.reading.grammar
 				);
 				landedAt = moved.landing;
+				standMovedItem(scope.node, landedAt, scope.place, scope.sharing, deps.reading.grammar);
 				settled = scope.describeEdit({ moved: { to: landedAt, uncovered: moved.uncovered } });
 				// Only an ordered list renumbers, from the first place the move touched.
 				const from = Math.min(unit.index, landedAt);
@@ -220,23 +225,30 @@ export function createReorderAction(
 		const rides = !caret || itemPath.every((index, depth) => caret.path[depth] === index);
 		const tail = caret ? caret.path.slice(itemPath.length) : [];
 		const facingPath = [...facing.listPath, facing.index];
+		const down = item.listPath.at(-1)! < facing.listPath.at(-1)!;
+		const [upper, lower] = down ? [item, facing] : [facing, item];
 		return controller.commitMultiScope({
-			scopes: [scopeAt(item.listPath), scopeAt(facing.listPath)],
+			// The lower run goes first, so the upper run's fix-up reads the bytes the trade left below it.
+			scopes: [scopeAt(lower.listPath), scopeAt(upper.listPath)],
 			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
 			exact: () => movedBytes(itemPath, facingPath, facingPath),
-			mutate: ([own, other]) => {
+			mutate: ([low, up]) => {
+				const [own, other] = down ? [up, low] : [low, up];
 				// Read before the trade, which changes the numbers both runs show.
 				const ownNumbering = own.place && numberingOfList(own.place);
 				const otherNumbering = other.place && numberingOfList(other.place);
 				const [moving] = own.children.splice(item.index, 1, other.children[facing.index]);
 				other.children.splice(facing.index, 1, moving);
 				const { grammar } = deps.reading;
+				// The upper item stands first, so the lower one stands at its new indent.
+				standMovedItem(up.node, upper.index, up.place, up.sharing, grammar);
+				standMovedItem(low.node, lower.index, low.place, low.sharing, grammar);
 				if (ownNumbering)
 					renumberOrderedList(own.node, item.index, ownNumbering, own.sharing, grammar);
 				if (otherNumbering)
 					renumberOrderedList(other.node, facing.index, otherNumbering, other.sharing, grammar);
 				const traded = (at: number) => ({ op: 'replace', at, count: 1, newCount: 1 }) as const;
-				return [traded(item.index), traded(facing.index)];
+				return [traded(lower.index), traded(upper.index)];
 			},
 			op: {
 				kind: 'reorder',

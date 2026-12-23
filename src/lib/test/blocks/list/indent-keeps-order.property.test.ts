@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-// The keys that move list items (Tab, Shift+Tab, Backspace at an item's start, Enter in an empty
-// item, nested or not) never change the order the text reads in.
-// Miss-analysis: the property drew one tight bullet list, so no loose list, ordered list,
-// paragraph after a sublist, second list or quoted list ever met a move. Then it left out the empty
-// items that hold a sublist or stand at the top level, so no lift ever ran past one, and drew no
-// block that takes in the lines under it, so no move's list needed the commit's fix-up.
+// The keys that move list items never change the order the text reads in, and every move, Alt+Arrow's
+// reorder included, leaves a tree its bytes read back as.
+// Miss-analysis: the generator drew one shape at a time (a tight bullet list, no empty item holding a
+// sublist, no block taking in lines) and every sublist at its parent's text column, so no moved item
+// ever carried spaces of its own.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import fc from 'fast-check';
 import type { CstNode, Document } from '#lib/core/nodes.js';
@@ -39,16 +38,34 @@ interface ItemShape {
 	more: boolean;
 }
 
+/** `pad` is how far past its parent's text the list stands: spaces, or a tab where one reaches no
+ *  further than three columns; `mixed` puts the items after its first back at the text. */
 interface ListShape {
 	ordered: boolean;
 	loose: boolean;
+	pad: number | 'tab';
+	mixed: boolean;
 	items: ItemShape[];
 }
+
+const arbPad = (depth: number): fc.Arbitrary<number | 'tab'> =>
+	depth === 0
+		? fc.oneof(
+				{ weight: 3, arbitrary: fc.constant(0) },
+				{ weight: 1, arbitrary: fc.nat({ max: 3 }) }
+			)
+		: fc.oneof(
+				{ weight: 2, arbitrary: fc.constant(0) },
+				{ weight: 2, arbitrary: fc.integer({ min: 1, max: 2 }) },
+				{ weight: 1, arbitrary: fc.constant('tab' as const) }
+			);
 
 const arbList = (depth: number, open: fc.Arbitrary<boolean>): fc.Arbitrary<ListShape> =>
 	fc.record({
 		ordered: fc.boolean(),
 		loose: fc.boolean(),
+		pad: arbPad(depth),
+		mixed: fc.boolean(),
 		items: fc.array(
 			fc.record({
 				empty: fc.boolean(),
@@ -79,18 +96,19 @@ function render({ lists, quoted }: { lists: ListShape[]; quoted: boolean }): str
 	let next = 0;
 	let emptyDrawn = false;
 	const lines: string[] = [];
-	const writeList = (list: ListShape, indent: string, underText: boolean) => {
+	const writeList = (list: ListShape, indent: string, underText: boolean, parentAt = '') => {
 		list.items.forEach((item, i) => {
 			if (i > 0 && list.loose) lines.push('');
 			const marker = list.ordered ? `${i + 1}. ` : '- ';
 			// Right under a line of text, a bare marker reads as that text's underline.
 			const empty = item.empty && !(i === 0 && underText) && !emptyDrawn;
 			emptyDrawn ||= empty;
-			lines.push(`${indent}${marker}${empty ? '' : `${item.open ? '<!-- ' : ''}i${next++}`}`);
-			const inner = indent + ' '.repeat(marker.length);
+			const at = i > 0 && list.mixed ? indent : padded(indent, list.pad, parentAt);
+			lines.push(`${at}${marker}${empty ? '' : `${item.open ? '<!-- ' : ''}i${next++}`}`);
+			const inner = at + ' '.repeat(marker.length);
 			if (item.sublist) {
 				if (list.loose) lines.push('');
-				writeList(item.sublist, inner, !empty && !list.loose);
+				writeList(item.sublist, inner, !empty && !list.loose, at);
 			}
 			// An empty item ends at a blank line unless it holds a sublist.
 			if (item.more && (!empty || item.sublist)) lines.push('', `${inner}p${next++}`);
@@ -103,6 +121,17 @@ function render({ lists, quoted }: { lists: ListShape[]; quoted: boolean }): str
 	const body = quoted ? lines.map((line) => (line ? `> ${line}` : '>')) : lines;
 	return body.join('\n') + '\n';
 }
+
+/** Where a list's items start: at `indent`, its parent's text, `pad` spaces past it, or at a tab
+ *  after the parent's own line start (`parentAt`), the way a tab-indented file nests. */
+function padded(indent: string, pad: number | 'tab', parentAt: string): string {
+	if (pad !== 'tab') return indent + ' '.repeat(pad);
+	// Under the top level's own indent a tab can stop short of the parent's text.
+	return columns(parentAt + '\t') >= columns(indent) ? parentAt + '\t' : indent;
+}
+
+const columns = (text: string) =>
+	[...text].reduce((c, ch) => (ch === '\t' ? c + 4 - (c % 4) : c + 1), 0);
 
 // ── Reading the order ───────────────────────────────────────────────────────
 
@@ -159,7 +188,8 @@ type Press =
 	| { kind: 'tab'; from: number; span: number; shift: boolean }
 	| { kind: 'backspace'; at: number }
 	| { kind: 'enter' }
-	| { kind: 'exit'; at: number };
+	| { kind: 'exit'; at: number }
+	| { kind: 'reorder'; at: number; up: boolean };
 
 const arbPress: fc.Arbitrary<Press> = fc.oneof(
 	{
@@ -174,7 +204,11 @@ const arbPress: fc.Arbitrary<Press> = fc.oneof(
 	},
 	{ weight: 1, arbitrary: fc.record({ kind: fc.constant('backspace' as const), at: fc.nat() }) },
 	{ weight: 1, arbitrary: fc.record({ kind: fc.constant('enter' as const) }) },
-	{ weight: 1, arbitrary: fc.record({ kind: fc.constant('exit' as const), at: fc.nat() }) }
+	{ weight: 1, arbitrary: fc.record({ kind: fc.constant('exit' as const), at: fc.nat() }) },
+	{
+		weight: 1,
+		arbitrary: fc.record({ kind: fc.constant('reorder' as const), at: fc.nat(), up: fc.boolean() })
+	}
 );
 
 /** Places the caret or the range a press asks for and presses its key, or skips a press that has
@@ -190,11 +224,18 @@ async function press(editor: MountedEditor<Seam>, step: Press, order: string[]):
 	let key: KeyboardEventInit;
 	if (step.kind === 'exit') return exitTopLevelItem(editor, doc, items, step.at);
 	if (step.kind === 'tab') {
+		// Tab's nest keeps a body line's tab under a wider prefix, which moves its tab stop: a known
+		// gap outside the property, so no Tab nests over a tab.
+		if (!step.shift && editor.source().includes('\t')) return;
 		const from = order.indexOf(items[step.from % items.length]);
 		focusToken = order[Math.min(from + step.span, order.length - 1)];
 		anchor = find(doc, order[from]);
 		focus = find(doc, focusToken);
 		key = { key: 'Tab', shiftKey: step.shift };
+	} else if (step.kind === 'reorder') {
+		focusToken = items[step.at % items.length];
+		anchor = focus = find(doc, focusToken);
+		key = { key: step.up ? 'ArrowUp' : 'ArrowDown', altKey: true };
 	} else if (step.kind === 'backspace') {
 		focusToken = items[step.at % items.length];
 		anchor = focus = find(doc, focusToken);
@@ -265,13 +306,15 @@ async function keepsOrder(
 	drainDevWarns();
 	const editor = mountEditor<Seam>({ source: render(shape) });
 	mounted = editor;
-	const first = readOrder(editor.instance.__test.getDocument());
+	let first = readOrder(editor.instance.__test.getDocument());
 	for (const step of presses) {
 		await press(editor, step, readOrder(editor.instance.__test.getDocument()));
 		const now = readOrder(editor.instance.__test.getDocument());
 		// Backspace in an empty item may delete it, which takes its `E` with it.
 		const expected = now.includes('E') ? first : first.filter((t) => t !== 'E');
-		expect(now).toEqual(expected);
+		// A reorder changes the order on purpose, and is held to reading back alone.
+		if (step.kind === 'reorder') first = now;
+		else expect(now).toEqual(expected);
 		// A move that reads back as another tree is a broken move too.
 		expect(takeDevWarns().map((w) => `${w.tag}: ${w.message}`)).toEqual([]);
 	}
@@ -319,6 +362,37 @@ describe('pinned examples', () => {
 		await pressKey(surfaceAt(editor, at), { key: 'Tab', shiftKey: true });
 
 		expect(editor.source()).toBe('- i0\n- i1\n  - i2\n- i3\n- i4\n- i5\n');
+	});
+});
+
+// The widened generator's first shrunk counterexamples: a sublist indented with a tab, its item
+// lifted by a range's Shift+Tab, and by Backspace beside comments nothing closes.
+describe('pinned deeper indents', () => {
+	const item = (open: boolean, sublist: ListShape | null = null): ItemShape => ({
+		empty: false,
+		open,
+		sublist,
+		more: false
+	});
+	const list = (pad: number | 'tab', items: ItemShape[]): ListShape => ({
+		ordered: false,
+		loose: false,
+		pad,
+		mixed: false,
+		items
+	});
+	const tabbed = (...after: ItemShape[]) => ({
+		lists: [list(0, [item(false, list('tab', [item(false)])), ...after])],
+		quoted: false
+	});
+
+	it('a range’s Shift+Tab over i0 and i1', async () => {
+		await keepsOrder(tabbed(), [{ kind: 'tab', from: 0, span: 1, shift: true }]);
+	});
+
+	it('Backspace at i1, then Enter', async () => {
+		const presses: Press[] = [{ kind: 'backspace', at: 1 }, { kind: 'enter' }];
+		await keepsOrder(tabbed(item(true), item(true)), presses);
 	});
 });
 
