@@ -199,6 +199,7 @@ async function landOnB4(f: Fixture): Promise<void> {
 		},
 		getBlockBoxByPath: (path) => f.blockEl(path),
 		getEditorRoot: () => null,
+		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: f.owner,
 		isReading: () => false
@@ -462,6 +463,7 @@ const NON_WRITES = [
 	'shows',
 	'visibleBand',
 	'release',
+	'scrolled',
 	'watchSize',
 	'roundOpen',
 	'onRoundClosed',
@@ -628,6 +630,7 @@ describe('scroll owner: the edges', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: f.owner,
 			isReading: () => false

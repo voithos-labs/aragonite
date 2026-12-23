@@ -114,30 +114,6 @@ describe('wireOverlayRemeasure', () => {
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
 
-	it('an overlay over the editor measures for a scroller holding its anchor, and no other', () => {
-		const parts = mountParts();
-		const strip = document.createElement('div');
-		const picture = document.createElement('span');
-		const elsewhere = document.createElement('div');
-		strip.appendChild(picture);
-		parts.editorRoot.append(strip, elsewhere);
-		const measure = vi.fn();
-		const { measureSoon, drain } = queue();
-		wireOverlayRemeasure({
-			...parts,
-			blockRef: undefined,
-			measure,
-			measureSoon,
-			anchor: () => picture
-		});
-		drain();
-
-		elsewhere.dispatchEvent(new Event('scroll'));
-		expect(measure).toHaveBeenCalledTimes(1);
-		strip.dispatchEvent(new Event('scroll'));
-		expect(measure).toHaveBeenCalledTimes(2);
-	});
-
 	it('measures again when the block’s box resizes', () => {
 		const { measure, drain } = wire(mountParts());
 		drain();

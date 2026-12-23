@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Miss-analysis: the overlay rows covered marks and the selection paint, never the link card,
-// which shares their measure wiring but was left off the moved-text reports.
+// which was left off the moved-text reports.
 import { describe, it, expect, afterEach } from 'vitest';
 import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { createLinkCardCommitter } from '#lib/components/link-card/link-card-commit.js';
+import { createLayoutTrack } from '#lib/components/overlays/layout-track.js';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '../harness/fixture-grammar';
@@ -33,10 +34,15 @@ describe('link card position', () => {
 				deps: harness.deps,
 				controller: createUndoController(harness.deps)
 			}),
-			events: harness.events,
 			measureRange: () => [new DOMRect(linkLeft, 10, 30, 16)],
 			reading: fixtureReading(),
-			textMoves
+			track: createLayoutTrack({
+				root: () => editorEl,
+				list: () => null,
+				widthProbe: () => null,
+				events: harness.events,
+				textMoves
+			}).track
 		});
 
 		const stop = committer.syncCardToLink(() => cardEl);

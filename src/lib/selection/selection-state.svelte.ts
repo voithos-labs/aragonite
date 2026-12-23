@@ -14,7 +14,7 @@ import type {
 	SelectionPoint,
 	WidgetTarget
 } from './primitives';
-import { isWholeBlockEndpoint, normalize } from './primitives';
+import { isWholeBlockEndpoint, normalize, widgetMovedTo, widgetOpener } from './primitives';
 import {
 	cellEndpointDeepPath,
 	normalizeTableEndpoint,
@@ -29,6 +29,7 @@ import { checkOwnedRangeFromFinger } from '../invariants/owned-range-from-finger
 import { checkCellTextEndpoint } from '../invariants/cell-text-endpoint';
 import { isFingerPress, type FingerPress } from './pointer-gesture';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
+import type { BlockSpan, HeldPlace } from './range-bytes';
 
 // ── Public factory ──────────────────────────────────────────────────────────
 
@@ -42,6 +43,9 @@ export interface SelectionStateOptions {
 	/** The live span of the widget a selection holds, or null once none starts there. Absent, a
 	 *  selected widget has no range and reports the offset it was entered at. */
 	widgetSpan?: (target: WidgetTarget) => { start: number; end: number } | null;
+	/** Holds a selected widget's place, so it moves with its bytes through every write. Absent, it
+	 *  stays where it was selected. */
+	holdSpan?: (span: BlockSpan) => HeldPlace<BlockSpan> | null;
 }
 
 export function createSelectionState(options?: SelectionStateOptions): SelectionState {
@@ -50,7 +54,7 @@ export function createSelectionState(options?: SelectionStateOptions): Selection
 
 // ── Interface ───────────────────────────────────────────────────────────────
 
-type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
+export type RestoreRoute = 'collapsed' | 'single-block' | 'whole-block' | 'custom';
 
 export interface SelectionState {
 	readonly anchor: SelectionPoint | null;
@@ -74,6 +78,11 @@ export interface SelectionState {
 	readonly wholeUnitPath: number[] | null;
 	/** The inline widget selected whole, or null. Copied out, like `gapCaret`. */
 	readonly widget: WidgetTarget | null;
+	/** Moves the selected widget with its bytes, silently, or ends it once a write took them. Called
+	 *  as each write announces: a place read during a teardown would read the tree before it. */
+	followWidget(): void;
+	/** A fresh number for each widget selected, the same while one stays selected. */
+	readonly widgetEntry: number;
 	/** The selected widget's span read from the live document, since its own commits move its
 	 *  end; null with no widget selected, or once no widget starts at its byte. */
 	widgetRange(): SelectedWidgetRange | null;
@@ -99,9 +108,6 @@ export interface SelectionState {
 	/** Selects a widget whole and announces it. A widget ending by itself announces nothing: the
 	 *  caret that replaces it announces itself. */
 	selectWidget(target: WidgetTarget): void;
-	/** Moves a selected widget by `delta` bytes when it sits in `path` at or past `editEnd`: an
-	 *  edit to another widget earlier in the block moved its bytes, not its identity. Silent. */
-	followWidgetEdit(path: readonly number[], editEnd: number, delta: number): void;
 	/** Ends a selected widget as `clear` does; with none selected, ends nothing else. */
 	clearWidget(): void;
 	incrementSelectAllCount(): void;
@@ -140,7 +146,7 @@ function isCellPair(a: SelectionPoint, f: SelectionPoint): boolean {
 type Claim =
 	| { range: { anchor: SelectionPoint; focus: SelectionPoint; wholeUnit: number[] | null } }
 	| { gap: GapCaretPosition }
-	| { widget: WidgetTarget }
+	| { widget: HeldWidget }
 	| null;
 
 class SelectionStateImpl implements SelectionState {
@@ -150,11 +156,13 @@ class SelectionStateImpl implements SelectionState {
 	#focus: SelectionPoint | null = $state(null);
 	#gapCaret: GapCaretPosition | null = $state(null);
 	#wholeUnit: number[] | null = $state(null);
-	#widget: WidgetTarget | null = $state(null);
+	#widget: HeldWidget | null = $state.raw(null);
+	#widgetEntries = 0;
 	#selectAllCount: number = $state(0);
 	#onChange?: (change: { placementOnly: boolean }) => void;
 	#getDoc?: () => DocumentView;
-	#widgetSpan?: (target: WidgetTarget) => { start: number; end: number } | null;
+	#widgetSpan?: SelectionStateOptions['widgetSpan'];
+	#holdSpan?: SelectionStateOptions['holdSpan'];
 	#batchDepth = 0;
 	#notifyPending = false;
 	// False once a notification that is not a caret placement joins the pending flush.
@@ -164,6 +172,7 @@ class SelectionStateImpl implements SelectionState {
 		this.#onChange = options?.onChange;
 		this.#getDoc = options?.getDoc;
 		this.#widgetSpan = options?.widgetSpan;
+		this.#holdSpan = options?.holdSpan;
 	}
 
 	// The only writer of the five cells, so no mutator can set one kind without ending the others.
@@ -173,6 +182,7 @@ class SelectionStateImpl implements SelectionState {
 		this.#focus = range?.focus ?? null;
 		this.#wholeUnit = range?.wholeUnit ?? null;
 		this.#gapCaret = next && 'gap' in next ? next.gap : null;
+		this.#widget?.place?.release();
 		this.#widget = next && 'widget' in next ? next.widget : null;
 	}
 
@@ -233,12 +243,15 @@ class SelectionStateImpl implements SelectionState {
 	}
 
 	get widget(): WidgetTarget | null {
-		const widget = this.#widget;
-		return widget && copyWidget(widget);
+		return this.#widget && copyWidget(this.#widget.target);
+	}
+
+	get widgetEntry(): number {
+		return this.#widget?.entry ?? 0;
 	}
 
 	widgetRange(): SelectedWidgetRange | null {
-		const widget = this.#widget;
+		const widget = this.#widget?.target;
 		const span = widget && this.#widgetSpan?.(copyWidget(widget));
 		return widget && span
 			? { path: widget.paragraphPath.slice(), start: span.start, end: span.end }
@@ -246,7 +259,7 @@ class SelectionStateImpl implements SelectionState {
 	}
 
 	widgetCaret(): SelectionPoint | null {
-		const widget = this.#widget;
+		const widget = this.#widget?.target;
 		if (!widget) return null;
 		const live = this.widgetRange();
 		const fromStart = widget.preSelectOffset === widget.sourceStart;
@@ -255,7 +268,7 @@ class SelectionStateImpl implements SelectionState {
 	}
 
 	widgetIn(path: readonly number[]): WidgetTarget | null {
-		const widget = this.#widget;
+		const widget = this.#widget?.target;
 		return widget && pathsEqual(widget.paragraphPath, path) ? copyWidget(widget) : null;
 	}
 
@@ -429,20 +442,21 @@ class SelectionStateImpl implements SelectionState {
 	}
 
 	selectWidget(target: WidgetTarget): void {
-		this.#claim({ widget: copyWidget(target) });
+		const again = this.widgetIn(target.paragraphPath)?.sourceStart === target.sourceStart;
+		const entry = again ? this.widgetEntry : ++this.#widgetEntries;
+		const place = this.#holdSpan?.(widgetOpener(target)) ?? null;
+		this.#claim({ widget: { target: copyWidget(target), place, entry } });
 		this.#notify();
 	}
 
-	followWidgetEdit(path: readonly number[], editEnd: number, delta: number): void {
-		const widget = this.#widget;
-		if (!widget || widget.sourceStart < editEnd || !pathsEqual(widget.paragraphPath, path)) return;
-		this.#claim({
-			widget: {
-				paragraphPath: widget.paragraphPath.slice(),
-				sourceStart: widget.sourceStart + delta,
-				preSelectOffset: widget.preSelectOffset + delta
-			}
-		});
+	followWidget(): void {
+		const held = this.#widget;
+		if (!held?.place) return;
+		const now = held.place.now();
+		if (!now) return this.clear();
+		const { target } = held;
+		if (now.start === target.sourceStart && pathsEqual(now.path, target.paragraphPath)) return;
+		this.#widget = { ...held, target: widgetMovedTo(target, now) };
 	}
 
 	clearWidget(): void {
@@ -488,6 +502,13 @@ class SelectionStateImpl implements SelectionState {
 function copyGap(pos: GapCaretPosition): GapCaretPosition {
 	const { parentPath, index } = pos;
 	return { parentPath: parentPath.slice(), index, ...(pos.held && { held: true }) };
+}
+
+interface HeldWidget {
+	/** Where it stands. */
+	target: WidgetTarget;
+	place: HeldPlace<BlockSpan> | null;
+	entry: number;
 }
 
 // Copied at both ends, as the gap caret is: neither a caller's object nor a reader's copy can

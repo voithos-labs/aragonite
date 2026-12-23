@@ -147,7 +147,7 @@ It goes through the same commit frame as everything else (reading-mode gate, und
 
 A range edit reads its own answer this way too. Before it commits, the range-edit core asks what its new bytes hold (where the caret lands, what a paste over a range then lands on), and the editor's host answers with this read over the tree it holds instead of parsing the document (`src/lib/range-edit/host.ts` :: `rangeHost`). That read installs nothing; the bytes still reach the tree through `commitSource`.
 
-`caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all.
+`caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all: a range left selected in it stays selected, moved the same way, and the focus stays wherever the person took it (`selection/caret-landing.ts` :: `LandOptions`, its `away`).
 
 ## Remote writes
 

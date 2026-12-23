@@ -14,11 +14,6 @@ import { commitLeafText } from './block-edit-core';
 import type { EditorRoot } from './deps';
 
 export interface InlineRangeCommit {
-	/**
-	 * The length change the same splice would store once the leaf's kind and its container rewrite
-	 * it, read before committing; 0 when it would store nothing.
-	 */
-	writtenDelta(path: number[], start: number, end: number, bytes: string): number;
 	/** Splice `bytes` over `[start, end)` of the leaf at `path`; the undo entry restores the caret
 	 *  to `caretAfter`. Resolves whether the leaf holds the bytes (true for a no-change splice). */
 	commitInlineRange(
@@ -64,12 +59,6 @@ export function createInlineRangeCommit(root: EditorRoot): InlineRangeCommit {
 		return { scope, index, write, moved };
 	}
 
-	function writtenDelta(path: number[], start: number, end: number, bytes: string): number {
-		const plan = planSplice(path, start, end, bytes);
-		if (!plan) return 0;
-		return plan.write.text.length - plan.scope.children()[plan.index].raw.length;
-	}
-
 	async function commitInlineRange(
 		path: number[],
 		start: number,
@@ -98,7 +87,7 @@ export function createInlineRangeCommit(root: EditorRoot): InlineRangeCommit {
 		return landed.wrote;
 	}
 
-	return { writtenDelta, commitInlineRange };
+	return { commitInlineRange };
 }
 
 /** An offset among the `length` bytes written at `start`, or at either end of them, moved to where

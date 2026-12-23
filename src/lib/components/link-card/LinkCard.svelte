@@ -2,6 +2,7 @@
 	import { neverACommand } from '../../browser/composition';
 	import { untrack } from 'svelte';
 	import { rendered } from '../../rendered';
+	import { mergedText } from '../../tree-operations/byte-changes';
 	import {
 		LINK_CARD_LABEL,
 		LINK_CARD_OPEN,
@@ -50,8 +51,8 @@
 	// Open hands a typed URL to the host's opener, so it gets the render path's scheme check;
 	// an empty draft would resolve as a relative URL, so it is refused too.
 	const openable = $derived(draft.trim() === '' ? undefined : resolveHref(draft));
-	let seed = $state(untrack(() => url));
-	let textSeed = $state(untrack(() => text));
+	let seed = untrack(() => url);
+	let textSeed = untrack(() => text);
 	let cardEl: HTMLDivElement | undefined = $state();
 	let urlInput: HTMLInputElement | undefined = $state();
 	// Starts at the click's zero rather than at the prop: a card mounted by the chord already
@@ -69,14 +70,16 @@
 		});
 	});
 
-	// A write from outside the card (an undo) discards the draft, or Enter would put the earlier
-	// bytes back.
+	// A write from outside the card (an undo, another person's) goes under the drafts, or Enter would
+	// put the earlier bytes back.
 	$effect(() => {
-		if (url === seed && text === textSeed) return;
-		seed = url;
-		draft = url;
-		textSeed = text;
-		textDraft = text;
+		const [liveUrl, liveText] = [url, text];
+		untrack(() => {
+			draft = mergedText(seed, draft, liveUrl);
+			textDraft = mergedText(textSeed, textDraft, liveText);
+		});
+		seed = liveUrl;
+		textSeed = liveText;
 	});
 
 	function focusStops(): HTMLElement[] {

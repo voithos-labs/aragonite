@@ -1,20 +1,22 @@
 /**
  * Where the document sits on screen, in document bytes: a block's box, a range's boxes, the
- * caret's box, the byte under a point, a scroll that brings a block into view, and an element
- * pinned over a block. What `editor.view` hands a plugin and a host. The geometry comes from the
- * same rect reads the editor's own menus measure with, so the two never disagree.
+ * caret's box, the byte under a point, a scroll that brings a block into view, and elements kept
+ * over a block, at a byte, or wherever a host's own measure puts them: what `editor.view` hands a
+ * plugin and a host. The geometry comes from the same rect reads the editor's own menus measure
+ * with, so the two never disagree.
  *
- * An overlay lives in a layer inside the editor's scroll content, so it scrolls with the document
- * and wears its theme, and the editor treats what's in it as the host's, as it does the header. It
- * holds its block as a plugin holds one: once a write replaces the block, it comes off.
+ * An overlay and a pin live in a layer inside the editor's scroll content, so they scroll with the
+ * document and wear its theme, and the editor treats what's in it as the host's, as it does the
+ * header. An overlay holds its block as a plugin holds one, and comes off once a write replaces it;
+ * a pin holds a byte, and stays through every write but a new document. While a scroller inside
+ * the document (a carousel, a long code line) has their place out of view, they hide.
  */
-import { rendered } from './rendered';
 import type { Block } from './schema/doc-view';
-import type { EditorView, View } from './schema/view';
+import type { EditorView, Pin, View } from './schema/view';
 import type { EditorRects } from './editor-rects';
 import type { DocumentRead } from './editor-actions/commit/document-read';
+import type { FollowedByte, FollowedBytes } from './editor-actions/commit/followed-bytes';
 import type { CaretTarget } from './schema/block-kind-descriptor';
-import type { EditorEvents } from './editor-events';
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
@@ -26,89 +28,160 @@ export function createEditorView(deps: {
 	layer(): HTMLElement | null;
 	/** Where a click at a viewport point would land, placing nothing. */
 	caretTargetAt(root: HTMLElement, x: number, y: number): CaretTarget | null;
-	/** Tells `listen` when the blocks' own box changes size (a picture loads, the editor narrows),
-	 *  which moves blocks with no write and no node mounted; returns the way out. */
-	resized(listen: () => void): () => void;
-	events: Pick<EditorEvents, 'on'>;
+	/** Whether a scroller inside the document has scrolled `box` out of view: a character's box in
+	 *  the text at `path`, or, for `block`, a point of the block's own box. */
+	scrolledOut(path: readonly number[], box: Extent, of: 'text' | 'block'): boolean;
+	/** Whether the block at `path` is one unit with no caret in it (a divider). */
+	standsWhole(path: readonly number[]): boolean;
+	/** Runs a measure now and whenever the blocks may have moved (`overlays/layout-track.ts`). */
+	track: View['track'];
+	/** The same for a host's measure, whose write may resize the editor. */
+	trackHost: View['track'];
+	/** Asks for one more run of every measure, after the next render. */
+	moved(): void;
+	bytes: FollowedBytes;
+	/** Hears what a host's own callback threw, so the rest still run. */
+	report(cause: unknown): void;
 }): EditorView {
 	const { rects, read } = deps;
-	const overlays = new Map<() => void, Measure>();
-	let unwatch: (() => void) | null = null;
-	let pending = false;
+	const placed = new Set<Placed>();
+	const hostTracks = new Set<() => void>();
+	let stopTracking: (() => void) | null = null;
+	let unmounted = false;
 
-	// Every box is read before any place is written, so a pass lays the page out once.
-	function placeAll(): void {
-		const layer = deps.layer();
-		if (!layer || overlays.size === 0) return;
-		const origin = layer.getBoundingClientRect();
-		const writes = [...overlays.values()].map((measure) => measure(origin));
-		for (const write of writes) write();
+	function safely<T>(run: () => T): T | undefined {
+		try {
+			return run();
+		} catch (cause) {
+			deps.report(cause);
+			return undefined;
+		}
 	}
 
-	// A write lays the blocks out once it renders; a scroll moves the layer with them, unless it
-	// windows a block in or out, which the observer hears. One pass follows however many ask.
-	function settle(): void {
-		if (pending) return;
-		pending = true;
-		void rendered().then(() => {
-			pending = false;
-			placeAll();
-		});
-	}
+	// ── What goes in the layer ─────────────────────────────────────────────────
 
-	function watch(root: HTMLElement): () => void {
-		const unhear = [deps.events.on('edit', settle), deps.events.on('sourceSwap', settle)];
-		const mounts = new MutationObserver(settle);
-		mounts.observe(root, { childList: true, subtree: true });
-		unhear.push(deps.resized(settle));
+	/** Reads where `each` goes against the layer's box; the returned call writes it there. */
+	function place(each: Placed, origin: DOMRect): () => void {
+		const box = each.spot();
+		if (box === 'gone') return each.off;
 		return () => {
-			for (const stop of unhear) stop();
-			mounts.disconnect();
+			const { style } = each.el;
+			style.visibility = box ? '' : 'hidden';
+			if (!box) return;
+			style.left = `${box.left - origin.left}px`;
+			style.top = `${box.top - origin.top}px`;
+			if (each.byte) style.setProperty('--editor-pin-height', `${box.height}px`);
 		};
+	}
+
+	/** Puts `el` in the layer at `spot`, and keeps it there until it's detached. */
+	function attach(
+		el: HTMLElement,
+		spot: Placed['spot'],
+		gone?: () => void,
+		byte?: FollowedByte
+	): Placed {
+		const each: Placed = {
+			el,
+			spot,
+			byte,
+			detach() {
+				if (!placed.delete(each)) return false;
+				byte?.release();
+				if (placed.size === 0) {
+					stopTracking?.();
+					stopTracking = null;
+				}
+				el.remove();
+				return true;
+			},
+			tell: () => void (gone && safely(gone)),
+			off: () => void (each.detach() && each.tell())
+		};
+		placed.add(each);
+		el.style.position = 'absolute';
+		deps.layer()?.append(el);
+		return each;
+	}
+
+	const placeAll = () => {
+		const layer = deps.layer();
+		if (!layer) return;
+		const origin = layer.getBoundingClientRect();
+		const writes = [...placed].map((each) => place(each, origin));
+		return () => writes.forEach((write) => write());
+	};
+
+	/** A place the caret's or a character's box gives in the text at `path`, else the block's own
+	 *  corner; null while it isn't in view. */
+	function spotOf(path: readonly number[], text: DOMRect | null): DOMRect | null {
+		if (text) return deps.scrolledOut(path, text, 'text') ? null : text;
+		const box = rects.blockRect([...path]);
+		// Just inside its corner: the next slide's own corner is the frame's far edge.
+		const corner = box && { left: box.left + 2, top: box.top + 2, bottom: box.top + 2 };
+		return corner && deps.scrolledOut(path, corner, 'block') ? null : box;
 	}
 
 	function overlay(el: HTMLElement, at: Block | number, gone?: () => void): () => void {
 		const block = typeof at === 'number' ? read.blockAt(at) : at;
 		const offset = typeof at === 'number' ? (block?.offsetAt(at) ?? null) : null;
-		const layer = deps.layer();
-		const root = deps.root();
-		if (!block || !layer || !root || !read.pathOf(block)) {
-			gone?.();
+		if (!block || unmounted || !read.pathOf(block)) {
+			if (gone) safely(gone);
 			return () => {};
 		}
-
-		const measure: Measure = (origin) => {
+		const spot = () => {
 			const path = read.pathOf(block);
-			if (!path) return off;
+			if (!path) return 'gone';
+			if (offset === null) return spotOf(path, null);
 			// A byte with no character of its own (a list item's end) sits where the caret would.
-			const char =
-				offset === null
-					? null
-					: (rects.rangeRects([...path], offset, offset + 1)[0] ?? rects.caretRectAt(path, offset));
-			const box = char ?? rects.blockRect([...path]);
-			return () => {
-				el.style.visibility = box ? '' : 'hidden';
-				if (!box) return;
-				el.style.left = `${box.left - origin.left}px`;
-				el.style.top = `${box.top - origin.top}px`;
-			};
+			const [char] = rects.rangeRects([...path], offset, offset + 1);
+			return spotOf(path, char ?? rects.caretRectAt(path, offset));
 		};
+		const each = attach(el, spot, gone);
+		const layer = deps.layer();
+		if (!stopTracking) stopTracking = deps.track(placeAll);
+		else if (layer) place(each, layer.getBoundingClientRect())();
+		return each.off;
+	}
 
-		function off(): void {
-			if (!overlays.delete(off)) return;
-			if (overlays.size === 0) {
-				unwatch?.();
-				unwatch = null;
-			}
-			el.remove();
-			gone?.();
+	function pin(el: HTMLElement, at: number, gone?: () => void): Pin {
+		if (unmounted) {
+			if (gone) safely(gone);
+			return { move() {}, off() {} };
 		}
-		overlays.set(off, measure);
-		unwatch ??= watch(root);
-		el.style.position = 'absolute';
-		layer.append(el);
-		measure(layer.getBoundingClientRect())();
-		return off;
+		const byte = deps.bytes.hold(at);
+		const spot = () => {
+			const leaf = read.leafAt(byte.at);
+			if (!leaf) return null;
+			const { path, offset } = leaf;
+			return spotOf(path, deps.standsWhole(path) ? null : rects.caretRectAt(path, offset));
+		};
+		const each = attach(el, spot, gone, byte);
+		el.style.visibility = 'hidden';
+		// Placed by the next pass, so two hundred at once lay the page out once.
+		if (stopTracking) deps.moved();
+		else stopTracking = deps.track(placeAll);
+		return {
+			move(to) {
+				if (!placed.has(each)) return;
+				byte.at = to;
+				deps.moved();
+			},
+			off: each.off
+		};
+	}
+
+	function track(measure: () => (() => void) | void): () => void {
+		if (unmounted) return () => {};
+		const stop = deps.trackHost(() => {
+			const write = safely(measure);
+			return write && (() => safely(write));
+		});
+		hostTracks.add(stop);
+		return () => {
+			hostTracks.delete(stop);
+			stop();
+		};
 	}
 
 	const view: View = {
@@ -144,18 +217,44 @@ export function createEditorView(deps: {
 			const at = leaf && { path: leaf.path, start: leaf.offset, end: leaf.offset + 1 };
 			return rects.scrollTo(path, { block: options?.align ?? 'nearest', at: at ?? undefined });
 		},
-		overlay
+		overlay,
+		pin,
+		track
 	};
 
 	return {
 		view,
+		begin() {
+			for (const { el } of placed) deps.layer()?.append(el);
+		},
+		takePins() {
+			const taken = [...placed].filter((each) => each.byte && each.detach());
+			return () => taken.forEach((each) => each.tell());
+		},
 		dispose() {
-			for (const off of [...overlays.keys()]) off();
+			unmounted = true;
+			for (const each of [...placed]) each.off();
+			for (const stop of [...hostTracks]) stop();
+			hostTracks.clear();
 		}
 	};
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
-/** Reads where one overlay goes, against the layer's box; the returned call writes it there. */
-type Measure = (origin: DOMRect) => () => void;
+/** An element in the layer. */
+interface Placed {
+	el: HTMLElement;
+	/** The byte a pin holds; an overlay has none. */
+	byte?: FollowedByte;
+	/** Where it goes now: null while its place isn't in view, `'gone'` once it has none. */
+	spot(): DOMRect | null | 'gone';
+	/** Takes it out, saying whether it was there. */
+	detach(): boolean;
+	/** Tells its host it came off. */
+	tell(): void;
+	off(): void;
+}
+
+/** The part of a box a scroller's frame is read against. */
+type Extent = Pick<DOMRect, 'left' | 'top' | 'bottom'>;

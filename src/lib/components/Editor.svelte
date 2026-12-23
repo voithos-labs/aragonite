@@ -36,6 +36,7 @@
 	import { createCaretMemory } from '../caret/caret-memory';
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
+	import { clippedBetween } from '../caret/drawn-caret-measure';
 	import { createCompositionTracker } from '../browser/composition';
 	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
@@ -65,6 +66,8 @@
 		type BlockSpan
 	} from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
+	import { followChanges } from '../editor-actions/commit/edit-changes';
+	import { createFollowedBytes } from '../editor-actions/commit/followed-bytes';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
 	import { EDITOR_LABEL, blockAccessibleName } from '../a11y-strings';
@@ -151,6 +154,7 @@
 	import { createKindCue } from './kind-cue.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
+	import { createLayoutTrack } from './overlays/layout-track';
 	import {
 		installEditorFocusAnnouncer,
 		installModActiveTracker,
@@ -211,6 +215,7 @@
 	import { serialize } from '../core/serializer';
 	import { createEditorPluginContexts, mintEditorId } from '../schema/plugin-editor-context';
 	import { insertRows } from '../schema/insert-catalogue';
+	import { isWholeBlockUnit } from '../schema/whole-block-unit';
 	import { createEditorGrammar } from '../schema/editor-grammar';
 	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
@@ -511,7 +516,8 @@
 		},
 		getDoc: () => doc,
 		// Read off the live document, since a widget's own commits move its end byte.
-		widgetSpan: (target) => widgetSpanAt(doc, target, reading)
+		widgetSpan: (target) => widgetSpanAt(doc, target, reading),
+		holdSpan: (span) => holdBytes(span)
 	});
 	const composition = createCompositionTracker();
 	// `scrollOwner` is built further down; the drawn caret watches sizes only after init.
@@ -701,6 +707,7 @@
 		undoManager,
 		caretMemory,
 		menus: menuPresence,
+		view: { takePins: () => editorView.takePins() },
 		stamps,
 		drafts,
 		// Built below; a swap runs post-init.
@@ -742,7 +749,10 @@
 	rootEffect(() => {
 		const target = getScrollHost();
 		if (!target) return;
-		return installRevealAnchorRelease(target, scrollOwner.release);
+		return removeAll(
+			installRevealAnchorRelease(target, scrollOwner.release),
+			onRoot(target, 'scroll', scrollOwner.scrolled, { passive: true })
+		);
 	});
 
 	rootEffect((root) => {
@@ -843,6 +853,10 @@
 		getBlockElByPath,
 		getBlockBoxByPath,
 		getEditorRoot: () => editorEl ?? null,
+		focusInText: () => {
+			const at = document.activeElement;
+			return !!editorEl?.contains(at) && !isHostChrome(at) && !isFormField(at);
+		},
 		heldRangeInput,
 		scroll: scrollOwner,
 		isReading: () => reading.mode() === 'reading'
@@ -968,19 +982,43 @@
 		readSelection: readNativeSelection
 	});
 
+	const textMoves = createTextMoves();
+	const layoutTrack = createLayoutTrack({
+		root: () => editorEl ?? null,
+		list: () => editorEl?.querySelector(':scope > .block-list') ?? null,
+		widthProbe: () => widthProbeEl ?? null,
+		events,
+		textMoves
+	});
+
 	const editorView = createEditorView({
 		rects,
 		read: documentRead,
 		root: () => editorEl ?? null,
 		layer: () => overlayLayerEl ?? null,
 		caretTargetAt: (root, x, y) => rootGestures.caretTargetAtPoint(root, x, y),
-		resized(listen) {
-			const list = editorEl?.querySelector(':scope > .block-list');
-			return list ? observeResize(list, listen) : () => {};
+		scrolledOut(path, box, of) {
+			const el = of === 'text' ? getBlockElByPath([...path]) : getBlockBoxByPath([...path]);
+			const inner = of === 'text' ? el : el?.parentElement;
+			return !!inner && !!editorEl && clippedBetween(inner, editorEl, box);
 		},
-		events
+		standsWhole(path) {
+			const node = blockNodeAt(doc, [...path]);
+			return !!node && isWholeBlockUnit(node);
+		},
+		track: layoutTrack.track,
+		trackHost: layoutTrack.trackHost,
+		moved: () => layoutTrack.moved(),
+		bytes: createFollowedBytes((heard) =>
+			followChanges({ starts, doc: getDoc, after: bytes.source }, heard)
+		),
+		report: (error) => events.emit('error', { origin: 'subscriber', error })
 	});
 	onDestroy(editorView.dispose);
+	rootEffect(() => {
+		editorView.begin();
+		layoutTrack.begin();
+	});
 
 	const editorId = mintEditorId();
 	/** The id a plugin's `Editor.id` reads, the same value. */
@@ -1126,8 +1164,6 @@
 			kindAnnouncement = label;
 		}
 	});
-
-	const textMoves = createTextMoves();
 
 	/* --------------------------- Context provision ---------------------------- */
 
@@ -1635,6 +1671,17 @@
 		});
 	});
 
+	// Its size moves every block and no box the track watches; its first report covers a header
+	// that came late, and one that goes reports on the way out.
+	$effect(() => {
+		if (!headerEl) return;
+		const stop = observeResize(headerEl, () => layoutTrack.moved('resize'));
+		return () => {
+			stop();
+			layoutTrack.moved();
+		};
+	});
+
 	/* --------------------------- Focus attribution ---------------------------- */
 
 	const focusAttribution = createFocusAttribution({
@@ -1649,6 +1696,8 @@
 	});
 	rootEffect((root) => focusAttribution.install(root));
 	rootEffect((root) => textMoves.install(root));
+	// At the frame, since every key beside a picture reloads the picture and reports here.
+	rootEffect((root) => textMoves.watch(root, drawnCaret.repaintAtFrame));
 
 	/* -------------------------- Top-level windowing --------------------------- */
 
@@ -2294,7 +2343,7 @@
 		window={topWindowing.window}
 		reordersFrom={0}
 	/>
-	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
+	<!-- Where `view.overlay` and `view.pin` put a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
 	<SelectionGapFill getEditorEl={() => editorEl ?? null} />
 	{#if effectiveMode !== 'reading'}
@@ -2343,14 +2392,14 @@
 		getEditorEl={() => editorEl ?? null}
 		lifetime={lifetimeController.signal}
 		{menuPresence}
+		holdSpan={holdBytes}
 		fieldCaret={imageFieldCaret}
 		editorTakesChord={claimsChord}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<LinkCardHost
 		card={linkCard}
 		{inlineRange}
-		{events}
 		{getDoc}
 		getEditorEl={() => editorEl ?? null}
 		measureRange={rects.rangeRects}
@@ -2360,7 +2409,7 @@
 		{reading}
 		{menuPresence}
 		{commands}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<InlineMenuHost
 		menu={inlineMenu}

@@ -32,7 +32,7 @@ export type {
 	ThematicBreakData
 } from './schema/builtin-data';
 export type { Selection, SelectionInput } from './schema/selection-read';
-export type { View } from './schema/view';
+export type { Pin, View } from './schema/view';
 export type { Mode } from './presentation-mode';
 export type { Change } from './core/change';
 export type { EditInfo, EditorError, Events } from './editor-events';

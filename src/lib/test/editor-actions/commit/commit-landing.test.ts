@@ -120,6 +120,7 @@ describe.each(COMMIT_ROUTES)('a landing across an undo, through %s', (_route, co
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false

@@ -81,6 +81,7 @@ describe('the swap commit sequence', () => {
 			layout: { forgetMeasuredHeights: step('heights') },
 			undoManager: { clear: step('undo') },
 			caretMemory: { forget: step('caret') },
+			view: { takePins: () => () => {} },
 			menus: { closeAll: (cause) => void order.push(`menus:${cause}`) },
 			selection,
 			adoptLinkReferences: (resolver, signature) => {

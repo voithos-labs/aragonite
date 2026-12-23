@@ -237,7 +237,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Pin`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ImageCrossOrigin`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
@@ -619,7 +619,7 @@ a.on('edit', ({ changes, origin }) => {
 });
 ```
 
-- The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text.
+- The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text, and if they've gone to another field or another editor, their focus stays there.
 - Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way, except on what its `insert` or `insertBelow` adds.
 - A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
 - Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
@@ -628,6 +628,48 @@ a.on('edit', ({ changes, origin }) => {
 - Undo and redo take back only what the person wrote in this editor. A peer's text stays, even text written in the middle of theirs, so you don't need an undo of your own beside a peer.
 
 So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
+
+**Showing the other people** is yours to draw, and a small plugin does it: [`view.pin`](#screen-geometry) holds each caret, and [`paint`](plugin-guide/decorations.md#decorations) tints what they selected. Between their messages it moves everyone past each write:
+
+```ts
+import { definePlugin, mapPos, type Pin } from '@voithos-labs/aragonite/plugin';
+
+interface Person { anchor: number; head: number; color: string; pin: Pin }
+const people = new Map<string, Person>();
+
+const presence = definePlugin({
+	name: 'presence',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		paint: (block) =>
+			[...people.values()].flatMap(({ anchor, head, color }) => {
+				const from = Math.max(block.from, Math.min(anchor, head));
+				const to = Math.min(block.to, Math.max(anchor, head));
+				const attrs = { style: `background: ${color}` };
+				return from < to ? [{ type: 'mark', from, to, class: 'their-text', attrs }] : [];
+			}),
+		setup(editor) {
+			editor.on('edit', ({ changes }) => {
+				for (const person of people.values()) {
+					const way = Math.sign(person.head - person.anchor);
+					if (way === 0) continue; // its pin follows by itself
+					// Text typed at either end of a selection stays outside it.
+					person.anchor = mapPos(person.anchor, changes, way < 0 ? -1 : 1);
+					person.head = mapPos(person.head, changes, way > 0 ? -1 : 1);
+					person.pin.move(person.head);
+				}
+				editor.repaint();
+			});
+		}
+	})
+});
+```
+
+- Send a person's place after the changes it counts in. A `selection` can fire before its own write's `edit`, so hold it until that `edit` has gone out.
+- On their message: store the bytes, call `pin.move`, then `editor.repaint()` if they have, or had, text selected.
+- Give the caret line `pointer-events: none`, or it eats clicks on the text under it.
+- `selection` is `null` with the caret between two blocks, and once the editor loses focus. Send nothing then, and they stay where they were.
 
 If a CRDT such as Automerge holds the text between your editors:
 
@@ -862,7 +904,7 @@ const plugins = [toc({ maxDepth: 3 })];
 
 Two editors in one process can list different depths this way. At runtime anything that isn't a level from 1 to 6 lists every level.
 
-**Footnotes.** A reference jumps to its definition on the click a link follows: a plain click in reading mode, Ctrl/Cmd+click while editing, or a plain click in live mode too if you set `linkClick: 'plain'`. Any other plain click opens the reference's source to edit. The definition's own `[^label]` marker is the way back, on the same gesture, and it lands the caret right after the first citation. In reading mode both are links a keyboard reaches with Tab and follows with Enter or Space, and the way back focuses that first citation, so Tab carries on from it; the editing modes give them no tab stop.
+**Footnotes.** A reference jumps to its definition on the click a link follows: a plain click in reading mode, Ctrl/Cmd+click while editing, or a plain click in live mode too if you set `linkClick: 'plain'`. Any other plain click opens the reference's source to edit. The definition's own `[^label]` marker is the way back, on the same gesture, and it lands the caret right after the first citation. Reading mode shows that marker as the reference's number, so the two match. In reading mode both are links a keyboard reaches with Tab and follows with Enter or Space, and the way back focuses that first citation, so Tab carries on from it; the editing modes give them no tab stop.
 
 **Slash commands.** Type `/` at the start of a line or after a space and a list opens under the caret: every block the right-click "Insert block" menu offers (your plugins' blocks included), then Heading 1 to 3. Typing narrows it by label or keyword (`/td` finds the to-do list), Enter picks, and Escape closes it and leaves what you typed. On an empty line the block replaces the line. On a line with text, the `/query` goes and the block lands below it, except a heading row, which turns the line itself into a heading. It never opens in a table cell. Two built-in rows take a word after a space: `/code js` opens a fence tagged `js`, and `/table 3x4` makes three columns by four rows. A plugin's block can take one too, if its [insert row](plugin-api.md#insert-catalogue)'s `insert` is a function of the word. `Mod+/` types the `/` for you, and `run('slash-commands/open', 'table')` opens the list already narrowed, which is how a toolbar button or a touch UI gets there.
 
@@ -1266,7 +1308,35 @@ await editor.view.reveal(block, { align: 'center' }); // true once it's on scree
 const unpin = editor.view.overlay(badge, block); // your element, at the block's top-left corner
 ```
 
-An overlay moves with its block through scrolls and edits, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+An overlay moves with its block through scrolls and edits, hides while a scroller inside the document (a carousel, a long code line) has its place out of view, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+
+`pin` holds an element at a byte instead, where the caret would be, and typing beside it doesn't take it off. It's made for somebody else's caret:
+
+```ts
+const caret = document.createElement('div');
+caret.className = 'their-caret'; // width: 2px; height: var(--editor-pin-height); pointer-events: none
+const pin = editor.view.pin(caret, 131);
+pin.move(140); // they moved
+pin.off(); // they left
+```
+
+- Give it an element you made yourself: the editor moves it into a layer of its own, which a framework that owns the node won't like. It's placed before the next paint, and `--editor-pin-height` on it is the caret's height there.
+- Text typed right at the byte goes before the pin. So the end of a selection needs your own [`mapPos`](#events) with the side it leans to, then `move`.
+- An undo doesn't put a pin back inside text it restores, and a block that moves (Alt+Arrow, a drag) leaves its pin where it was. `move` it from what you know.
+- A byte past the end of the document is held hidden until the next `move`, so a caret may arrive ahead of its text.
+- `load` and a new `source` take it off. The third argument is a function that hears it come off, whatever took it.
+
+For notes in a margin of your own, `track` tells you when to look again:
+
+```ts
+const stop = editor.view.track(() => {
+	const line = editor.view.boxesOf({ from: 120, to: 180 })[0];
+	const top = line && line.top - column.getBoundingClientRect().top;
+	return () => (note.style.top = `${top ?? -999}px`);
+});
+```
+
+Your function runs right away, and again after anything that moves the text: a write, a block scrolling in or out, a resize, a picture or a font landing late. Read boxes in it and write in the function it returns, so ten notes don't lay the page out ten times. The editor's own scroll doesn't run it, since a note that scrolls with the text needs nothing. A column outside an editor that scrolls itself does, so listen for `scroll` on `editor.element` too.
 
 To take the reader somewhere, `select(block.from)` lands the caret at the block's start and scrolls it into view, and `view.reveal(block)` scrolls it into view without moving the caret. `reveal` opens a closed `<details>` on the way; `select` leaves it closed ([Restoring a selection](#restoring-a-selection)).
 

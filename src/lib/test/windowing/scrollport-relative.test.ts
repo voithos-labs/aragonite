@@ -15,6 +15,7 @@ function snappingScroller(
 		setScrollTop: (value) => {
 			top = Math.round(Math.max(0, Math.min(value, max)));
 		},
+		endTop: () => max,
 		jumpTo: (value: number) => {
 			top = value;
 		},

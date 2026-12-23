@@ -74,12 +74,8 @@ test.describe('image popover anchoring', () => {
 					})
 				)
 		);
-		const stale = await page.evaluate(() => {
-			const overlay = document.querySelector('[data-image-overlay]') as HTMLElement;
-			const w2 = document.querySelectorAll('[data-image-widget]')[1] as HTMLElement;
-			return overlay.getBoundingClientRect().top - w2.getBoundingClientRect().top;
-		});
-		expect(Math.abs(stale)).toBeGreaterThan(20);
+		const moved = (await page.locator('[data-image-widget]').nth(1).boundingBox())!.y - w2Box.y;
+		expect(Math.abs(moved), 'the picture moved').toBeGreaterThan(20);
 
 		await page.evaluate(() => {
 			const img = document.querySelectorAll('[data-image-widget] img')[0] as HTMLImageElement;
@@ -98,8 +94,8 @@ test.describe('image popover anchoring', () => {
 			.toBeLessThanOrEqual(1);
 	});
 
-	// A web font's swap moves the text above the image without resizing anything the overlay
-	// watched, and the font set's `loadingdone` is the one sign of it.
+	// A web font's swap moves the text above the image; where it resizes nothing, the font set's
+	// `loading` and `ready` are the one sign of it in every engine.
 	test('overlay re-anchors when a font load moves the text above it', async ({ page }) => {
 		await editor.loadContent(
 			'# heading\n\nfiller paragraph one.\n\n![cat|200](/test-fixtures/sample.png)\n'
@@ -116,16 +112,18 @@ test.describe('image popover anchoring', () => {
 				return overlay.getBoundingClientRect().top - image.getBoundingClientRect().top;
 			});
 		expect(Math.abs(await gap())).toBeLessThanOrEqual(1);
+		const before = (await widget.boundingBox())!.y;
 
-		// The swapped face is taller: the heading grows, and nothing the overlay watched resized.
+		// The swapped face is taller: the heading grows and pushes the image down.
 		await page.evaluate(() => {
 			const heading = document.querySelector('.editor [data-block-path="[0]"]') as HTMLElement;
 			heading.style.fontSize = '64px';
 		});
 		await editor.waitForResizeObserverFlush();
-		expect(Math.abs(await gap())).toBeGreaterThan(20);
+		const moved = (await widget.boundingBox())!.y - before;
+		expect(Math.abs(moved), 'the picture moved').toBeGreaterThan(20);
 
-		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loading')));
 		await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
 	});
 

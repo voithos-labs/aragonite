@@ -373,7 +373,8 @@ export function createUndoController(
 		landing: Landing | GapCaretSelection,
 		stamp: number
 	): HeldLanding {
-		const opts: LandOptions = { stamp, reveal: args.reveal, removal: args.removal };
+		const { reveal, removal } = args;
+		const opts: LandOptions = { stamp, reveal, removal, away: args.away?.() };
 		return {
 			async place() {
 				try {

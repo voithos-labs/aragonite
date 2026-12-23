@@ -280,10 +280,13 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
+| G4.537 | What is drawn over the blocks from outside them follows the layout track | L |
+| G4.538 | Each capture of every scroller's scroll is a listed file | L |
 | G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
 | G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
 | G4.601 | The host's image hook is called through one function, which lists the import in the box it lands in | L |
+| G4.610 | An item's marker is written only in the file where a join also sets its indent | L |
 
 ### The entries
 
@@ -407,7 +410,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 
-**G4.63 · Bundled-plugin test boundary.** Every file under `src/lib/test/plugins/<plugin>/` imports only a published entry point (any the exports map lists, `#lib/svelte.js` included), its own plugin's source, another plugin's published subpath, the copyable test support, a relative path outside library code, or an npm package. A deep `#lib` import names something the testing entry point is missing; each allowlist entry names it, and a dead entry fails. `lint/bundled-plugin-test-boundary.test.ts`.
+**G4.63 · Bundled-plugin test boundary.** Every file under `src/lib/test/plugins/<plugin>/` imports only a published entry point (any the exports map lists, `#lib/svelte.js` included), its own plugin's source, another plugin's published subpath, the copyable test support, a relative path outside library code, or an npm package. A deep `#lib` import names something the testing entry point is missing; each allowlist entry says what. The collaboration page's presence plugin is held to the entries too. `lint/bundled-plugin-test-boundary.test.ts`.
 
 **G4.64 · The tree-ops layering.** `node-primitives.ts`, `unshare.ts`, `separator-writes.ts`, `content-write.ts`, `stored-as.ts`, `leaf-range.ts`, `node-ops.ts` and `chain-rebuild.ts` import only downward, in that order. An import cycle passes every behavior test and `svelte-check`, so only a source scan holds it. `lint/tree-op-ladder.test.ts`.
 
@@ -756,7 +759,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.347 · A window covers a wait.** Given a tree that is the parse of its bytes, a byte splice reads from the highest block waiting at the change under a reading no line closes, until no block it read waits past it, and at the top level where the wait runs into a container (`schema/block-openers.ts :: waitingAboveThrough`). A tree wrong outside the window stays so. In a run with no blank line it parses the same bytes at N lines as at 4N, and its asks grow as the run does. `test/tree-operations/byte-splice.test.ts`, `splice-window-declared-reach.test.ts`, `test/perf/splice-look-cost.test.ts`.
 
-**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` the system clipboard's text. A second read sees less, or another clipboard. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
+**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData`, `clipboard.read` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` takes every text type and picture of the system clipboard in one `read` (`readText` only where a browser has no `read`). A second read sees less, or another clipboard, and Safari and Firefox ask the person again. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
 
 **G4.349 · A container line costs its child.** The range-edit layout lays out a container's lines one at a time (`ContainerMap.lineAt`), from the child holding the byte, each the line the whole pairing gives at every byte, spans dropped or just spliced. A range gesture lays out as many lines among 2,000 children as among 500, save what its cost rows declare, and a keystroke or a held range lays out none. `test/range-edit/layout-lines.property.test.ts`, `test/range-edit/cost.test.ts`, `test/perf/range-edit-window-cost.test.ts`.
 
@@ -826,8 +829,14 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
 
+**G4.537 · Over the blocks, on the track.** An element drawn beside the blocks (a plugin's overlay, the link card, a picture's ring) stays put when they move, and a list per element of what moves them always missed something. `components/overlays/layout-track.ts :: createLayoutTrack` keeps the one list. A file that writes a measured `top` calls its `track` or is allowed with what moves it instead: the selection handles and the paint between blocks still keep their own. `lint/drawn-over-blocks.test.ts` · `placed-over-text.spec.ts`.
+
+**G4.538 · Who hears every scroll.** A captured `scroll` runs each frame of any scroller's scroll. What follows its text goes through the layout track, which leaves the editor's own scroll out; a new capture says in the list why it can't. `lint/drawn-over-blocks.test.ts`.
+
 **G4.558 · Retired upward.** No flush runs on an update's stack, where Svelte's `flushSync` can drop the host app's own `{#if}` branches (Svelte 5.58.1 on). It runs only in `src/lib/rendered.ts`, from the wait's own microtask, and G4.4's import row holds that. What must be in place when a call returns is placed while the component renders (`components/drawn-block/DrawnSlot.svelte`). React's `flushSync` flushes only React, so it passes. `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
 
 **G4.569 · Only a chord pends a format.** A key that empties a run takes its format with it, whichever route emptied it (`live-mode.md` § 4.3), so a call that toggles a pending mark outside the chord's command and the caret memory fails. The edge delete can't reach one at all: its dispatch is handed no pending marks. `lint/file-rules.test.ts`.
 
 **G4.601 · A picture import starts in one place.** A paste's, a drop's and an `importImages` call's pictures go to the host's import through `components/editor-root/paste.ts :: imported`, which lists the import in the box it will land in, so the box's drawing can draw the wait (`ctx.imports`). The hook (`onPasteImage`) read anywhere but the image arm, or the arm made or run anywhere else, fails it; asking whether there is a hook passes. `lint/file-rules.test.ts`.
+
+**G4.610 · One home for an item's style in its list.** Tab, a lift, an unwrap, a reorder and the items a lifted item takes in all join a list through `tree-operations/list/ordered-markers.ts`, where the item takes the list's marker and the indent of the item above it (the one below, if it lands first). A `.marker =` write anywhere else fails it. `lint/item-style-home.test.ts`.

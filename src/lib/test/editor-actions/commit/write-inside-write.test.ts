@@ -122,6 +122,7 @@ async function doors(onSelectionChange?: () => void): Promise<Doors> {
 		layout: { forgetMeasuredHeights() {} },
 		undoManager: h.deps.undoManager,
 		caretMemory: h.deps.caretMemory,
+		view: { takePins: () => () => {} },
 		menus: { closeAll() {} },
 		selection: h.deps.selectionState,
 		adoptLinkReferences() {},

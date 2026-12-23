@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { blockNodeAt } from '#lib/tree-operations/node-primitives.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import {
@@ -10,8 +10,7 @@ import { rangeSelectionOf } from '#lib/test/harness/undo-entry.js';
 import type { EditEvent } from '#lib/editor-events.js';
 import { allowDevWarns } from '#lib/test/support/warn-gate.js';
 import { serialize } from '#lib/core/serializer.js';
-import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
-import { details } from '#packages/details/src/index.js';
+import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
 
 // The container fixtures are hand-built, not parser output, so the dev-mode stale-raw and
 // read-back checks read them as stale.
@@ -169,28 +168,5 @@ describe('inline-range commit: the caret it lands', () => {
 		const land = vi.spyOn(h.deps.caretLanding, 'land');
 		await h.commit.commitInlineRange([0], 6, 14, bytes, 6, { landCaret: true });
 		expect(land.mock.calls.map(([, opts]) => opts?.reveal)).toEqual(['into-view']);
-	});
-});
-
-// Miss-analysis: every length check ran at the top level, where no container rewrites the bytes.
-describe('inline-range commit: the length it reports is the length it stores', () => {
-	beforeEach(() => {
-		useFixturePlugins([details]);
-	});
-
-	it('counts the escape a details body gives a closing tag', async () => {
-		const h = makeTopHarness('<details>\n<summary>T</summary>\n\nbody\n\n</details>\n');
-		registerStubBlockListState(h.doc.children[0]);
-		const commit = createInlineRangeCommit({ deps: h.deps, controller: h.controller });
-		const path = [0, h.doc.children[0].children!.length - 1];
-		const before = blockNodeAt(h.doc, path)!.raw;
-		expect(before).toBe('body\n');
-
-		const delta = commit.writtenDelta(path, 0, 4, '</details>');
-		await commit.commitInlineRange(path, 0, 4, '</details>', 10);
-
-		const stored = blockNodeAt(h.doc, path)!.raw;
-		expect(stored).not.toBe('</details>\n');
-		expect(delta).toBe(stored.length - before.length);
 	});
 });

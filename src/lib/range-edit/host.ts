@@ -7,7 +7,7 @@
 import type { DocumentView, NodeView } from '../core/node-views';
 import { getContentRange } from '../core/inline';
 import { serialize } from '../core/serializer';
-import { cutOutsideWhole } from '../core/inline/live-edit/live-split';
+import { cutOutsideWhole, cutPastHiddenOpeners } from '../core/inline/live-edit/live-split';
 import {
 	documentLineEnding,
 	ownTrailingLineEnding,
@@ -149,6 +149,9 @@ export interface RangeHost {
 		/** The block with a line break at `at`, as its last line ending ends text pasted there: a
 		 *  split's cut where a run closes at `at`, so the run closes before the break; else as written. */
 		broken(doc: DocumentView, path: readonly number[], at: number, mode: Mode): LeafWrite;
+		/** Where a cut at `at` of the block stands, as `cut` and a split read it: at the text start
+		 *  where only hidden opening runs stand before `at`. */
+		textCut(doc: DocumentView, path: readonly number[], at: number, mode: Mode): number;
 		/** The block holding `raw`, its caret at `caret`, as its write rule stores text typed there,
 		 *  as a shown source's draft lands: a one-line `$$` given a line break takes fence lines. */
 		typed(doc: DocumentView, path: readonly number[], raw: string, caret: number): LeafWrite;
@@ -375,6 +378,8 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 				const line = brokenAt(doc, path, node, at, storedAsAt(doc, path, readingIn(mode)));
 				return { bytes: line.raw, caret: line.caret, after: line.caret };
 			},
+			textCut: (doc, path, at, mode) =>
+				cutPastHiddenOpeners(leafAt(doc, path), at, readingIn(mode)),
 			typed: (doc, path, raw, caret) =>
 				stored(doc, path, { raw, caret, afterRange: caret }, 'authored'),
 			carried(doc, path, from, to, mode, alone) {
@@ -512,8 +517,11 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		const node = leafAt(doc, path);
 		const reading = readingIn(mode);
 		// Plain text either side is typed as one run and cut in the middle, so both halves take
-		// the caret's format; text that brings format characters joins the second half after the cut.
-		const together = after !== '' && !/[*_~`[\]<\\]/.test(before + after);
+		// the caret's format; text with format characters, or after a cut at the text start, joins after.
+		const together =
+			after !== '' &&
+			!/[*_~`[\]<\\]/.test(before + after) &&
+			!(before === '' && cutPastHiddenOpeners(node, from, reading) !== from);
 		const text = together ? before + after : before;
 		const last = together ? after.length : 0;
 		const { write, cutIn } = joinedWrite(doc, path, from, to, text, last, reading);
@@ -521,10 +529,10 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 		const content = getContentRange(written);
 		const { owner, lineEnding } = slotAt(doc, path);
 		const inBody = (cut: LeafCut) => inContainerBody(owner, lineEnding, cut);
-		const [head, tail] = halvesAt(doc, path, written, write.caret, after, lead, cutIn);
+		const [head, tail, cut] = halvesAt(doc, path, written, write.caret, after, lead, cutIn);
 		if (after === '') return inBody({ head, tail, at: 0, empty: content.start === content.end });
 		// The second half ends on the block's text from the cut on, wherever it reopened.
-		const kept = trimTrailingLineEnding(write.bytes).slice(write.caret, content.end);
+		const kept = trimTrailingLineEnding(write.bytes).slice(cut, content.end);
 		const seam = kept === '' ? tail.length : Math.max(tail.lastIndexOf(kept), 0);
 		if (together) return inBody({ head, tail, at: seam + write.after - write.caret, empty: false });
 		const joined = afterJoined(doc, path, node, head === '', tail, seam, after, reading);
@@ -630,8 +638,8 @@ function slotAt(doc: DocumentView, path: readonly number[]) {
 	return { holder, index, owner, lineEnding };
 }
 
-/** The block's bytes `written` cut at `caret`, its structure kept: a line ending there stays the
- *  first half's unless `after` joins in front of it, and in `cutIn` a run the cut tears reopens. */
+/** The block's bytes `written` cut at `caret`, and where in its text the cut stood: a line ending
+ *  there stays the first half's unless `after` joins before it; a torn run reopens in `cutIn`. */
 function halvesAt(
 	doc: DocumentView,
 	path: readonly number[],
@@ -640,19 +648,19 @@ function halvesAt(
 	after: string,
 	lead: string,
 	cutIn: Reading
-): [string, string] {
-	const cut = cutKeepingStructure(written, caret);
+): [head: string, tail: string, at: number] {
+	const cut = cutKeepingStructure(written, caret, cutIn);
 	const tail = after === '' ? cut.rest.replace(/^\r?\n/, '') : cut.rest;
-	if (!cutIn.hidesDelimitersAtCaret()) return [cut.head, tail];
+	if (!cutIn.hidesDelimitersAtCaret()) return [cut.head, tail, cut.at];
 	const { holder, index, owner, lineEnding } = slotAt(doc, path);
 	const halves = splitHalves(written, caret, owner, lineEnding, {
 		first: storedAsAt(doc, path, cutIn),
 		second: storedAsIn(holder, index + 1, cutIn, written.kind),
 		behind: lead
 	});
-	if (!halves.reopened) return [cut.head, tail];
+	if (!halves.reopened) return [cut.head, tail, cut.at];
 	const [head, reopened] = [halves.firstRaw, halves.secondRaw].map(trimTrailingLineEnding);
-	return [head, reopened];
+	return [head, reopened, halves.at];
 }
 
 /** `after` joined to the second half `tail` at `seam`, read where that half lands: the block's own

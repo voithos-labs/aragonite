@@ -21,6 +21,8 @@ export interface ScrollportReader {
 /** The writable scroll container, which only the scroll owner holds. */
 export interface Scrollport extends ScrollportReader {
 	setScrollTop(value: number): void;
+	/** The scroll position that shows the content's end, as laid out now. */
+	endTop(): number;
 	/** Move by `delta`. The only relative write: see {@link withRelativeScroll}. */
 	scrollBy(delta: number): void;
 }
@@ -68,6 +70,7 @@ function elementScrollport(el: HTMLElement): Omit<Scrollport, 'scrollBy'> {
 		setScrollTop: (value) => {
 			el.scrollTop = value;
 		},
+		endTop: () => el.scrollHeight - el.clientHeight,
 		subscribe(onScroll) {
 			el.addEventListener('scroll', onScroll, { passive: true });
 			return () => el.removeEventListener('scroll', onScroll);
@@ -88,6 +91,7 @@ function pageScrollport(): Omit<Scrollport, 'scrollBy'> {
 			const el = scroller();
 			if (el) el.scrollTop = value;
 		},
+		endTop: () => (scroller()?.scrollHeight ?? 0) - document.documentElement.clientHeight,
 		subscribe(onScroll) {
 			window.addEventListener('scroll', onScroll, { passive: true });
 			return () => window.removeEventListener('scroll', onScroll);

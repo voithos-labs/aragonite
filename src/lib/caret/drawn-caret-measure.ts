@@ -118,6 +118,27 @@ export function chipStopBox(edge: ChipEdge, side: 'inside' | 'outside'): ClientC
 	return { left: side === 'inside' ? inside : outside, top: glyph.top, bottom: glyph.bottom };
 }
 
+/** Whether a scroller from `inner` up to `host` (left out) clips `box` out of view: a code block's
+ *  long line, a wide cell. What's drawn outside the scroller isn't clipped with it. */
+export function clippedBetween(inner: HTMLElement, host: HTMLElement, box: CaretRect): boolean {
+	for (let el: HTMLElement | null = inner; el && el !== host; el = el.parentElement) {
+		if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) continue;
+		const style = getComputedStyle(el);
+		if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+		const frame = el.getBoundingClientRect();
+		const scale = el.offsetWidth > 0 ? frame.width / el.offsetWidth : 1;
+		const left = frame.left + el.clientLeft * scale;
+		const top = frame.top + el.clientTop * scale;
+		const outside =
+			box.left < left - 1 ||
+			box.left > left + el.clientWidth * scale + 1 ||
+			box.bottom < top ||
+			box.top > top + el.clientHeight * scale;
+		if (outside) return true;
+	}
+	return false;
+}
+
 // ── Internal ────────────────────────────────────────────────────────────────
 
 const WIDGET_BAR_WIDTH = 1.5;
@@ -144,27 +165,6 @@ export function codeChipEdge(range: Range, surface: HTMLElement): ChipEdge | nul
 	if (closing) return { chip: closing, at: 'closer' };
 	const opening = after?.node.parentElement?.closest<HTMLElement>(CODE_CHIP);
 	return opening ? { chip: opening, at: 'opener' } : null;
-}
-
-// A scroller inside the block (a code block's long lines, a wide cell) clips the browser's caret,
-// but not the bar, which sits outside it in the host.
-function clippedBetween(surface: HTMLElement, host: HTMLElement, caret: CaretRect): boolean {
-	for (let el: HTMLElement | null = surface; el && el !== host; el = el.parentElement) {
-		if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) continue;
-		const style = getComputedStyle(el);
-		if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
-		const box = el.getBoundingClientRect();
-		const scale = el.offsetWidth > 0 ? box.width / el.offsetWidth : 1;
-		const left = box.left + el.clientLeft * scale;
-		const top = box.top + el.clientTop * scale;
-		const outside =
-			caret.left < left - 1 ||
-			caret.left > left + el.clientWidth * scale + 1 ||
-			caret.bottom < top ||
-			caret.top > top + el.clientHeight * scale;
-		if (outside) return true;
-	}
-	return false;
 }
 
 /** The text-height box on a picture's line: the first text or caret anchor after it, else the

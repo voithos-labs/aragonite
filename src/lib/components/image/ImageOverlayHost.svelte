@@ -24,7 +24,9 @@
 	import { clearOnPress } from '../../selection/pointer-gesture';
 	import type { WidgetTarget } from '../../selection/primitives';
 	import type { CaretRestore } from '../../selection/caret-restore';
-	import type { TextMoves } from '../overlays/text-moves';
+	import { rendered } from '../../rendered';
+	import type { BlockSpan, HeldPlace } from '../../selection/range-bytes';
+	import type { LayoutTrack } from '../overlays/layout-track';
 
 	// Mounted unconditionally by Editor: the effects below must observe the selected widget
 	// changing, so the overlay's {#if} lives here.
@@ -36,9 +38,10 @@
 		getEditorEl,
 		lifetime,
 		menuPresence,
+		holdSpan,
 		fieldCaret,
 		editorTakesChord,
-		textMoves
+		track
 	}: {
 		inlineRange: InlineRangeCommit;
 		events: EditorEvents;
@@ -47,14 +50,16 @@
 		getEditorEl: () => HTMLElement | null;
 		menuPresence: MenuPresence;
 		lifetime: AbortSignal;
+		holdSpan: (span: BlockSpan) => HeldPlace<BlockSpan> | null;
 		/** Puts focus back on the selected image once its alt field, which borrows it, closes. */
 		fieldCaret: CaretRestore;
 		/** The editor's own chords, which a crop keeps from writing over the image. */
 		editorTakesChord: (e: KeyboardEvent) => boolean;
-		textMoves: TextMoves;
+		track: LayoutTrack['track'];
 	} = $props();
 
 	let imageOverlayEl: HTMLDivElement | undefined = $state();
+	let popoverView: ReturnType<typeof ImageProperties> | undefined = $state();
 	// While cropping, the pointer over the image belongs to the crop; the resize handle yields.
 	let cropping = $state(false);
 
@@ -69,9 +74,10 @@
 		selection,
 		caretWriter,
 		inlineRange,
-		events,
 		reading,
-		textMoves
+		track,
+		holdSpan,
+		commitPopover: () => popoverView?.commitIfChanged()
 	});
 
 	$effect(() => {
@@ -88,20 +94,41 @@
 	});
 
 	$effect(() => imageEdit.attachWidgetSelectListener());
-	// On every document change: an image a popover write moved follows its bytes, and a selected
-	// widget of any kind whose bytes are gone stops being selected.
+	// A selected widget of any kind moves with its bytes as each write announces, and stops being
+	// selected once they are gone.
+	$effect(() =>
+		events.on('edit', () => {
+			if (closing) return;
+			selection.followWidget();
+			writeUnrendered = true;
+			void rendered().then(() => (writeUnrendered = false));
+		})
+	);
 	$effect(() => {
 		getContentVersion();
 		untrack(imageEdit.clearStaleSelection);
 	});
 
+	// Both plain, since a cleanup reads reactive state as it stood before the change that runs it.
+	let writeUnrendered = false;
+	let closing = false;
+
+	/** Writes what a closing popover still holds, unless the write that closes it took the image. */
+	function commitOnClose(commit: () => void): void {
+		if (writeUnrendered) return;
+		closing = true;
+		commit();
+		closing = false;
+	}
+
 	// The popover's effects and cleanup can run once more after the selection or its image is
 	// gone, before the branch that mounts it tears down, so they read the last live pair.
-	let lastPopover: { target: WidgetTarget; fields: ImageFields } | null = null;
+	let lastPopover: { target: WidgetTarget; fields: ImageFields; entry: number } | null = null;
 	const popover = $derived.by(() => {
 		const target = selection.widget;
 		const image = imageEdit.getSelectedImageFields()?.image;
-		if (target && image) lastPopover = { target, fields: imageFieldsFromInline(image) };
+		const entry = selection.widgetEntry;
+		if (target && image) lastPopover = { target, fields: imageFieldsFromInline(image), entry };
 		return lastPopover;
 	});
 
@@ -110,8 +137,10 @@
 	const overlayShown = $derived(
 		selection.widget !== null &&
 			reading.mode() !== 'reading' &&
-			!!imageEdit.getSelectedImageFields()?.widgetEl &&
-			popover !== null
+			popover !== null &&
+			// Open, it needs no element: a write that moves the image is read before it's drawn again.
+			(!!imageOverlayEl || !!imageEdit.getSelectedImageFields()?.widgetEl) &&
+			imageEdit.getSelectedImageFields() !== null
 	);
 
 	$effect(() => {
@@ -148,8 +177,9 @@
 				onCommit={imageEdit.commitImageResize}
 			/>
 		{/if}
-		{#key `${popover.target.paragraphPath.join(',')}@${popover.target.sourceStart}`}
+		{#key popover.entry}
 			<ImageProperties
+				bind:this={popoverView}
 				target={popover.target}
 				fields={popover.fields}
 				getWidgetEl={() => imageEdit.getSelectedImageFields()?.widgetEl ?? null}
@@ -159,6 +189,7 @@
 				onDismiss={imageEdit.dismissImagePopover}
 				maxFrameWidth={imageEdit.getEditorContentWidth}
 				{menuPresence}
+				onClose={commitOnClose}
 				{caretWriter}
 				{fieldCaret}
 				{editorTakesChord}

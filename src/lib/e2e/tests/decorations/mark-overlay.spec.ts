@@ -37,6 +37,21 @@ test.describe('decoration mark overlay', () => {
 		]);
 	});
 
+	test('a mark over several lines of the text paints each of them', async ({ page }) => {
+		await editor.loadContent('one two\nthree\n\n```\nab\ncd\nef\n```\n');
+		await page.evaluate(() => {
+			(window as any).__test.docPaint.add({
+				name: 'e2e-lines',
+				provide: () => [
+					{ type: 'mark', path: [0], start: 4, end: 10, class: 'e2e-prose' },
+					{ type: 'mark', path: [1], start: 5, end: 11, class: 'e2e-code' }
+				]
+			});
+		});
+		await expect(page.locator('.decoration-overlay.e2e-prose')).toHaveCount(2);
+		await expect(page.locator('.decoration-overlay.e2e-code')).toHaveCount(3);
+	});
+
 	test('a mark keeps its own style, and the editor still places it over its word', async ({
 		page
 	}) => {

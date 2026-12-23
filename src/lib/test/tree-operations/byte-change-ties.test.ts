@@ -20,7 +20,6 @@ import {
 	type ByteChange
 } from '#lib/tree-operations/byte-changes.js';
 import { writtenSpan } from '#lib/core/written-span.js';
-import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { idleDraftRegistry } from '#lib/test/harness/drafts.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
 import type { DocumentView } from '#lib/core/node-views.js';
@@ -159,25 +158,6 @@ describe("the author's caret kept through a draft landing (byte-splice.ts :: kep
 
 		expect(editor.instance.__test.getPathSelection().focus.offset).toBe(expected);
 		expect(mapPos(caret, [{ ...range, insert: text }])).toBe(mapped);
-	});
-});
-
-describe('a selected image through its own rewrite (SelectionState.followWidgetEdit)', () => {
-	const widgetAfter = (start: number) => {
-		const selection = createSelectionState({ onChange() {} });
-		selection.selectWidget({ paragraphPath: [0], sourceStart: start, preSelectOffset: start });
-		selection.followWidgetEdit([0], 7, 2);
-		return selection.widget!.sourceStart;
-	};
-
-	it('moves an image at the rewrite end past it: agrees', () => {
-		expect(widgetAfter(7)).toBe(9);
-		expect(mapPos(7, [REPLACED.change])).toBe(9);
-	});
-
-	it('keeps an image at the rewrite start: agrees', () => {
-		expect(widgetAfter(4)).toBe(4);
-		expect([mapPos(4, [REPLACED.change], -1), mapPos(4, [REPLACED.change])]).toEqual([4, 4]);
 	});
 });
 

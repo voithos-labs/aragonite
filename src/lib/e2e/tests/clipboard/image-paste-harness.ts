@@ -3,9 +3,9 @@ import { dispatchPaste, type PastedFile } from '../../clipboard-arm';
 import { EditorPage } from '../../editor-page';
 
 /**
- * A real image cannot be written to the system clipboard from a spec, so these dispatch a
- * synthetic `paste` carrying real `File`s: the same `onPaste` entry a user's Ctrl+V reaches.
- * Caret placement, selection, undo and typing stay real user actions.
+ * These dispatch a synthetic `paste` carrying named `File`s, which only Chromium's system
+ * clipboard could hold: the same `onPaste` entry a user's Ctrl+V reaches. Caret placement,
+ * selection, undo and typing stay real user actions.
  */
 
 export const PARAGRAPH = 'AB\n';

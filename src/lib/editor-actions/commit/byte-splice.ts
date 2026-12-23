@@ -54,7 +54,7 @@ export function createByteSplice(
 ): (splice: SourceSplice) => Promise<boolean> {
 	// The caret the newest written splice puts down after its render, numbered by splice: a later
 	// one's bytes would leave an earlier one's byte stale, so the later one maps it and puts it down.
-	let pending: { at: SpliceLanding; seq: number } | null = null;
+	let pending: { at: SpliceLanding; seq: number; away: boolean } | null = null;
 	let spliced = 0;
 	let newest = 0;
 	return (splice) => {
@@ -69,6 +69,9 @@ export function createByteSplice(
 		let reading: SpliceReading | null = null;
 		let windows: SpliceWindow[] = [];
 		let caret: SpliceLanding | null = null;
+		// Read before the write: with the person's focus elsewhere, what they left selected is kept
+		// without it, and no caret of the browser's is touched.
+		let away = false;
 		// Until the read finds the first window, the event names the block the snapshot sits in.
 		const op: ScopedOpDescriptor = {
 			eventPath: docPathFrom([splice.snapshot.path[0] ?? 0]),
@@ -111,12 +114,13 @@ export function createByteSplice(
 				// inside a write stays in front.
 				const gone = (at: number) => closed.dropped.filter((byte) => byte < at).length;
 				const past = (at: number) => offsetPastClosers(at - gone(at), closers);
+				if (splice.caret === 'keep') away = pending?.away ?? deps.caretLanding.away();
 				const named =
 					splice.caret !== 'keep'
 						? splice.caret
 						: pending
 							? pending.at
-							: keptSelection(deps, splice.changes, windows);
+							: keptSelection(deps, windows);
 				caret = named && moved(named, splice.caret === 'keep' ? splice.changes : [], past);
 				return true;
 			},
@@ -124,7 +128,7 @@ export function createByteSplice(
 				if (!reading) return false;
 				heldBefore = { pending, newest };
 				if (caret) {
-					pending = { at: caret, seq };
+					pending = { at: caret, seq, away };
 					newest = seq;
 				}
 				saved = { children: deps.doc.children, ids: deps.blockIds, refs: [...deps.blockRefs] };
@@ -132,7 +136,7 @@ export function createByteSplice(
 				// A range the editor holds names the blocks just replaced; the landing puts the caret down.
 				if (deps.selectionState.ownsRange) {
 					deps.selectionState.clear();
-					deps.caretWriter.clear();
+					if (!away) deps.caretWriter.clear();
 				}
 				return true;
 			},
@@ -167,6 +171,7 @@ export function createByteSplice(
 				if (!caret) return null;
 				return 'holds' in caret ? landingAt(laid, caret) : selectionAtBytes(laid, caret);
 			},
+			away: () => away,
 			reveal: splice.reveal
 		});
 
@@ -253,7 +258,6 @@ function reachOf(windows: readonly SpliceWindow[]): BlockReach {
  *  is cleared: elsewhere it stays as it is, an IME composition included. Null with none to keep. */
 function keptSelection(
 	deps: EditorActionsDeps,
-	changes: readonly ByteChange[],
 	windows: readonly SpliceWindow[]
 ): SpliceLanding | null {
 	const gap = deps.selectionState.gapCaret;

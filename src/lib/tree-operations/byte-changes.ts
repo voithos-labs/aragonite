@@ -168,6 +168,13 @@ export function mapChanges(
 	return moved;
 }
 
+/** Two edits of `before` made together, `mine` past `theirs`, so a field's unsaved text and a write
+ *  under it both stand. */
+export function mergedText(before: string, mine: string, theirs: string): string {
+	const moved = mapChanges(changesBetween(before, mine), changesBetween(before, theirs), 'past');
+	return changedBytes(theirs, 0, theirs.length, moved);
+}
+
 /** `first`, then `then` in the bytes `first` left, as one write on the bytes before `first`. */
 export function composeChanges(
 	first: readonly ByteChange[],

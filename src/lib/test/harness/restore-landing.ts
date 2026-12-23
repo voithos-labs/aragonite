@@ -68,6 +68,7 @@ export function restoreLandingOver(
 		getBlockElByPath,
 		getBlockBoxByPath: getBlockElByPath,
 		getEditorRoot: () => null,
+		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: null,
 		isReading: () => false

@@ -1,7 +1,6 @@
 /**
- * The clipboard rows a menu offers: cut and copy as Ctrl+C would write them, and paste as the
- * clipboard's text handed to the editor's paste entry, as Markdown or as plain text. Run a row
- * inside its press's click.
+ * The clipboard rows a menu offers: cut and copy as Ctrl+C would write them, and paste as Ctrl+V
+ * pastes the same clipboard, or its text alone as plain text. Run a row inside its press's click.
  */
 
 import {
@@ -10,7 +9,7 @@ import {
 	writeClipboardPayload,
 	type ClipboardWrite
 } from '../../browser/clipboard';
-import type { AimedPaste } from '../editor-root/paste';
+import type { ReadPaste } from '../editor-root/paste';
 import type { RawRange } from '../../browser/offsets';
 import type { MenuIconName } from '../../menu-icons';
 
@@ -47,7 +46,7 @@ export interface MenuClipboard {
 	 *  browser holds, which its own command copies. */
 	take(): MenuTake | null;
 	/** A Paste aimed now at the editor's caret or range; null with neither. */
-	pasteTarget(): AimedPaste | null;
+	pasteTarget(): ReadPaste | null;
 	/** What a copy of `range` of the text block at `path` writes, as Ctrl+C there writes it. */
 	copyOf(path: readonly number[], range: RawRange): ClipboardWrite | null;
 }

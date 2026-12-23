@@ -98,13 +98,23 @@ describe('createTextMoves', () => {
 		expect(b.measures.inner).not.toHaveBeenCalled();
 	});
 
-	it('reports a font load to every block', async () => {
-		const fonts = new EventTarget();
+	// Miss-analysis: the row fired `loadingdone` by hand, an event WebKit never sends.
+	it.each([
+		['that starts after the install', 'loaded'],
+		['already running at the install', 'loading']
+	])('reports a font load %s to every block, once it is done', async (_name, status) => {
+		let done = () => {};
+		const ready = new Promise<void>((resolve) => (done = resolve));
+		const fonts = Object.assign(new EventTarget(), { status, ready });
 		Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
 		const b = blocks();
 		const stop = b.moves.install(document.body);
 
-		fonts.dispatchEvent(new Event('loadingdone'));
+		if (status === 'loaded') fonts.dispatchEvent(new Event('loading'));
+		await rendered();
+		expect(b.measures.inner, 'before the font lands').not.toHaveBeenCalled();
+		done();
+		await ready;
 		await rendered();
 		stop();
 		delete (document as { fonts?: unknown }).fonts;

@@ -5,6 +5,7 @@ import { edgeKey } from '../../platform-keys';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { EditorPage } from '../../editor-page';
 import { pointAtRaw } from '../../text-runs';
+import { openImageField } from '../blocks/image/helpers';
 
 // A card or menu open over part of the document keeps that part while another editor writes
 // elsewhere, and closes or refuses only once a write lands inside it (`/test/collab`).
@@ -173,6 +174,124 @@ test.describe('a card or menu over part of the document', () => {
 });
 
 // The editor route lists a plugin whose one row, Upper, writes its captured text upper-cased.
+// The picture's alt and the link card's fields hold text the document doesn't have yet.
+test.describe('a half-typed field over part of the document', () => {
+	const PICTURE = '![cat|80](/test-fixtures/sample.png)';
+
+	async function openAlt(page: Page, nth = 0): Promise<void> {
+		await clickInPlace(editorB(page).locator('[data-image-widget]').nth(nth));
+		await (await openImageField(page)).press(edgeKey('lineEnd'));
+	}
+	async function openLink(page: Page): Promise<void> {
+		await clickInPlace(editorB(page).getByText('two', { exact: true }));
+		await page.keyboard.press('ArrowLeft');
+		await page.keyboard.press('ControlOrMeta+k');
+		await expect(page.locator(URL_FIELD)).toBeFocused();
+		await page.keyboard.press(edgeKey('lineEnd'));
+	}
+
+	/** Each field's construct, with where the person's text goes (`^`) and the peer's inside it (`~`). */
+	const FIELDS = {
+		"a picture's alt": { open: openAlt, held: '![c~at^|80](/test-fixtures/sample.png)' },
+		"a link's address": { open: openLink, held: '[two](b.~test^)' }
+	};
+	// The mark the peer writes at, and what they write.
+	const WRITES: Record<string, { at: string; insert: string }> = {
+		'a block above it': { at: '<', insert: 'PEER' },
+		'text before it in its paragraph': { at: '{', insert: 'PEER ' },
+		'text right at its start': { at: '}', insert: 'PEER' },
+		'text inside the same field': { at: '~', insert: 'PEER' }
+	};
+	const BOXES = {
+		'': { before: '<top\n\n{see }', block: '\n\n' },
+		' in a quote': { before: '<> top\n>\n> {see }', block: '\n>\n' }
+	};
+	/** `marked` with `fill` written at its marks, every other mark taken out. */
+	const filled = (marked: string, fill: Record<string, string>) =>
+		marked.replace(/[<{}~^]/g, (mark) => fill[mark] ?? '');
+
+	for (const [field, { open, held }] of Object.entries(FIELDS))
+		for (const [where, { at, insert }] of Object.entries(WRITES))
+			for (const [box, { before, block }] of Object.entries(BOXES))
+				test(`${field}${box} and ${where}: both texts stand, and an undo takes only the person's`, async ({
+					page
+				}) => {
+					await gotoReady(page, '/test/collab');
+					const marked = `${before}${held} here\n`;
+					const theirs = at === '<' ? (box && '> ') + insert + block : insert;
+					await begin(page, filled(marked, {}), true);
+					await open(page);
+					await page.keyboard.type('MI');
+					await peer(page, filled(marked.slice(0, marked.indexOf(at)), {}).length, theirs);
+					await expect.poll(() => text(page)).toBe(filled(marked, { [at]: theirs }));
+					// The field is still the one being typed in.
+					await page.keyboard.type('NE');
+					await page.keyboard.press('Enter');
+					await expect.poll(() => text(page)).toBe(filled(marked, { [at]: theirs, '^': 'MINE' }));
+					expect(await page.evaluate(() => (window as any).__test.text('a'))).toBe(
+						await text(page)
+					);
+					await page.keyboard.press('ControlOrMeta+z');
+					await expect.poll(() => text(page)).toBe(filled(marked, { [at]: theirs }));
+				});
+
+	test('a picture deleted under its half-typed alt leaves the picture now in its place alone', async ({
+		page
+	}) => {
+		await gotoReady(page, '/test/collab');
+		const next = PICTURE.replace('cat', 'dog');
+		await begin(page, `${PICTURE}\n\n${next}\n\nlast\n`, true);
+		await openAlt(page);
+		await page.keyboard.type('MINE');
+		await page.evaluate(
+			(to) => (window as any).__test.peer('b', [{ from: 0, to, insert: '' }]),
+			PICTURE.length + 2
+		);
+		await expect(page.locator('.md-image-properties')).toHaveCount(0);
+		await clickInPlace(editorB(page).getByText('last', { exact: true }));
+		await page.keyboard.type('Z');
+		await expect.poll(() => text(page)).toContain('Z');
+		expect((await text(page)).replace('Z', '')).toBe(`${next}\n\nlast\n`);
+	});
+});
+
+test.describe("a formula's source, half typed", () => {
+	// [the document with `^` where the caret stands and `~` where the peer writes, what they write]
+	const ROWS: Record<string, [string, string]> = {
+		'a letter above it': ['t~op\n\n$$\nx^\n$$\n\nlast\n', 'PEER'],
+		'a block above it': ['~top\n\n$$\nx^\n$$\n\nlast\n', 'PEER\n\n'],
+		'a letter below it': ['top\n\n$$\nx^\n$$\n\nla~st\n', 'PEER'],
+		'a letter in the same quote': ['> t~op\n>\n> $$\n> x^\n> $$\n\nlast\n', 'PEER'],
+		'a block in the same quote': ['> ~top\n>\n> $$\n> x^\n> $$\n\nlast\n', 'PEER\n>\n> ']
+	};
+	for (const [where, [marked, insert]] of Object.entries(ROWS))
+		test(`and ${where}: the text and the caret stay, and an undo takes only the person's`, async ({
+			page
+		}) => {
+			const filled = (theirs: string, mine: string) =>
+				marked.replace('~', theirs).replace('^', mine);
+			await gotoReady(page, '/test/collab?math=on');
+			await begin(page, filled('', ''), true);
+			await clickInPlace(editorB(page).locator('.math-block-render'));
+			const source = editorB(page).locator('.math-block-source');
+			await expect(source).toBeFocused();
+			await page.keyboard.press(edgeKey('lineEnd'));
+			await page.keyboard.type('+ab');
+			await page.keyboard.press('ArrowLeft');
+			await peer(page, marked.replace('^', '').indexOf('~'), insert);
+			await expect.poll(() => text(page)).toBe(filled(insert, ''));
+			await page.keyboard.type('NEW');
+			await expect(source).toHaveText(/x\+aNEWb/);
+			await clickInPlace(editorB(page).locator('.paragraph-block').last());
+			await expect.poll(() => text(page)).toBe(filled(insert, '+aNEWb'));
+			const other = () => page.evaluate(() => (window as any).__test.text('a'));
+			expect(await other()).toBe(filled(insert, '+aNEWb'));
+			await page.keyboard.press('ControlOrMeta+z');
+			await expect.poll(() => text(page)).toBe(filled(insert, ''));
+			expect(await other()).toBe(filled(insert, ''));
+		});
+});
+
 test.describe("a plugin's rows over a range", () => {
 	const SOURCE = 'abc def ghi\n\nnext\n';
 

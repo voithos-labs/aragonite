@@ -400,11 +400,13 @@ A mark's hover has one lifecycle the editor owns, `src/lib/decorations/mark-hove
 
 ### Screen geometry
 
-Viewport-space geometry over the rendered document, in document bytes, reached through `view` (`src/lib/schema/view.ts :: View`) on a plugin's editor and on the host's handle alike: a block's box, the boxes covering a byte range (per visual line on wrapped prose, per cell on a table), the caret's box, the byte a point would put the caret at, a `reveal` that mounts a block windowing skipped and scrolls it into view, and an `overlay` pinned to a block.
+Viewport-space geometry over the rendered document, in document bytes, reached through `view` (`src/lib/schema/view.ts :: View`) on a plugin's editor and on the host's handle alike: a block's box, the boxes covering a byte range (per visual line on wrapped prose, per cell on a table), the caret's box, the byte a point would put the caret at, a `reveal` that mounts a block windowing skipped and scrolls it into view, an `overlay` pinned to a block, a `pin` held at a byte, and a `track` that runs a host's own measure whenever the blocks may have moved.
 
 `reveal` doesn't just scroll once. It sets a **reveal anchor** (held in `windowing/scroll-owner.ts`) that the top-level block list re-asserts after every measure pass, because a target past unloaded images would otherwise slide away: the images reserve height off screen and shrink on mount, and the browser clamps the scroll off the target. Geometry is real only in a browser, so e2e tests cover the surface.
 
-**One editor object, read through getters.** The host's handle extends the `Editor` a plugin gets, so `doc`, `view`, `selection`, `mode` and `theme` are getter-backed reads on both, with `element` and `id`, each answered as it stands when read. `element` is the root from the editor's first flush on, the same element after unmount, and a detached one in the headless check. `view` is the geometry, and new geometry goes on `View`, never a second surface. An overlay sits in a layer the editor reads as the host's (`isHostChrome`), so keys and right-clicks inside it stay its own.
+**One editor object, read through getters.** The host's handle extends the `Editor` a plugin gets, so `doc`, `view`, `selection`, `mode` and `theme` are getter-backed reads on both, with `element` and `id`, each answered as it stands when read. `element` is the root from the editor's first flush on, the same element after unmount, and a detached one in the headless check. `view` is the geometry, and new geometry goes on `View`, never a second surface. An overlay or a pin sits in a layer the editor reads as the host's (`isHostChrome`), so keys and right-clicks inside it stay its own.
+
+**A pin follows the writes, not the `edit` event.** An `edit` listener that maps a position of its own and calls `move` would otherwise have its pin moved past the same write again, and Replace All writes many times before it emits one `edit`. So `src/lib/editor-actions/commit/followed-bytes.ts` maps each pin as each write lands, ahead of every listener, off the same worked-out changes the undo trails read.
 
 ### Inline menus
 

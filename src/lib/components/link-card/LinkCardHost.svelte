@@ -1,14 +1,13 @@
 <script lang="ts">
 	import type { Document } from '../../core/nodes';
 	import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
-	import type { EditorEvents } from '../../editor-events';
 	import type { CaretRestore } from '../../selection/caret-restore';
 	import { resolveHref } from '../../core/inline-render';
 	import LinkCard from './LinkCard.svelte';
 	import { createLinkCardCommitter } from './link-card-commit';
 	import type { LinkCardState } from './link-card-state.svelte';
 	import { keepsDraft, type MenuCloseCause, type MenuPresence } from '../menu/menu-presence.svelte';
-	import type { TextMoves } from '../overlays/text-moves';
+	import type { LayoutTrack } from '../overlays/layout-track';
 	import type { Reading } from '../../schema/reading';
 	import type { CommandDispatchContext } from '../../schema/block-commands';
 	import { opensLinkCard } from './opens-card';
@@ -18,7 +17,6 @@
 	let {
 		card,
 		inlineRange,
-		events,
 		getDoc,
 		getEditorEl,
 		measureRange,
@@ -28,11 +26,10 @@
 		reading,
 		menuPresence,
 		commands,
-		textMoves
+		track
 	}: {
 		card: LinkCardState;
 		inlineRange: InlineRangeCommit;
-		events: EditorEvents;
 		getDoc: () => Document;
 		getEditorEl: () => HTMLElement | null;
 		measureRange: (path: number[], start: number, end: number) => DOMRect[];
@@ -44,7 +41,7 @@
 		menuPresence: MenuPresence;
 		/** The editor's command dispatch, which says what a keypress means at the card's block. */
 		commands: CommandDispatchContext;
-		textMoves: TextMoves;
+		track: LayoutTrack['track'];
 	} = $props();
 
 	let cardEl: HTMLDivElement | undefined = $state();
@@ -58,10 +55,9 @@
 		getTarget: card.getTarget,
 		getCreateTarget: card.getCreateTarget,
 		inlineRange,
-		events,
 		measureRange,
 		reading,
-		textMoves
+		track
 	});
 
 	$effect(() => {

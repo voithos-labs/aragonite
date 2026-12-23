@@ -64,6 +64,7 @@ export const SOURCE = {
 	splicedOpeners: 'src/lib/tree-operations/spliced-openers.ts',
 	blockquoteOps: 'src/lib/tree-operations/blockquote.ts',
 	listItemMoves: 'src/lib/tree-operations/list/item-moves.ts',
+	listOrderedMarkers: 'src/lib/tree-operations/list/ordered-markers.ts',
 
 	// ── Editor actions and the commit ───────────────────────────────────────
 	undoController: 'src/lib/editor-actions/commit/undo-controller.ts',
@@ -148,12 +149,16 @@ export const SOURCE = {
 	linkCard: 'src/lib/components/link-card/LinkCard.svelte',
 	readingFocus: 'src/lib/components/editor-root/reading-focus.svelte.ts',
 	linkCardHost: 'src/lib/components/link-card/LinkCardHost.svelte',
+	linkCardCommit: 'src/lib/components/link-card/link-card-commit.ts',
+	imageEditCommit: 'src/lib/components/image/image-edit-commit.ts',
+	editorView: 'src/lib/editor-view.ts',
 
 	// ── Bundled plugins and styles ──────────────────────────────────────────
 	latexBlockMath: 'packages/latex/src/BlockMath.svelte',
 	mathShape: 'packages/latex/src/math-shape.ts',
 	mermaidBlock: 'packages/mermaid/src/MermaidBlock.svelte',
 	noteRefsHarness: 'src/routes/test/plugins/note-refs/note-refs-plugin.ts',
+	presencePlugin: 'src/routes/test/collab/presence-plugin.ts',
 	editorCss: 'src/lib/styles/editor.css',
 	themeTokens: 'src/lib/styles/editor-theme.css',
 
@@ -239,6 +244,7 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	splicedOpeners: 'export function closedSplice(',
 	blockquoteOps: 'export function plainQuote',
 	listItemMoves: 'export type ItemMoveCommits',
+	listOrderedMarkers: 'export function joinItemToList',
 
 	// ── Editor actions and the commit ───────────────────────────────────────
 	undoController: 'export function createUndoController',
@@ -323,12 +329,16 @@ export const SOURCE_ANCHORS: Record<keyof typeof SOURCE, string> = {
 	linkCard: 'function focusStops(',
 	readingFocus: 'export function createReadingFocus',
 	linkCardHost: 'opensLinkCard(',
+	linkCardCommit: 'export function createLinkCardCommitter',
+	imageEditCommit: 'export function createImageEditCommitter',
+	editorView: 'export function createEditorView',
 
 	// ── Bundled plugins and styles ──────────────────────────────────────────
 	latexBlockMath: 'function keepSourceFocus(',
 	mathShape: 'export const DOLLAR_FENCE',
 	mermaidBlock: 'function focusSurfaceEl(',
 	noteRefsHarness: 'export const seeAlso',
+	presencePlugin: 'export function presence(',
 	editorCss: '.code-tok-keyword {',
 	themeTokens: ':where(.aragonite-editor-theme) {',
 

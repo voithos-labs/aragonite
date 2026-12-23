@@ -10,7 +10,7 @@ import {
 	type PluginEventReads
 } from '../editor-events';
 import { modeOf } from '../presentation-mode';
-import type { EditorView, View } from './view';
+import type { EditorView, Pin, View } from './view';
 import type { PresentationMode } from '../presentation-mode';
 import { insertRows } from './insert-catalogue';
 import type { Draft } from './drafts';
@@ -92,22 +92,55 @@ export function createEditorPluginContexts(deps: {
 		return editor;
 	}
 
-	// An overlay comes off with its plugin, as a listener does.
+	/** Runs `call`, reporting a throw under the plugin's name. */
+	function asPlugin<T>(plugin: string, doing: string, call: () => T): T | undefined {
+		try {
+			return call();
+		} catch (cause) {
+			report({ plugin, doing, cause });
+			return undefined;
+		}
+	}
+
+	/** What `add` puts on the view comes off with its plugin, as a listener does; it hands its own
+	 *  way out back, and calls `gone` if it comes off first. */
+	function comesOffWith(plugin: string, add: (gone: () => void) => () => void): () => void {
+		const disposer = { plugin, dispose: () => {} };
+		disposers.push(disposer);
+		disposer.dispose = add(() => void disposeOne(disposer));
+		return () => reportThrown(disposeOne(disposer));
+	}
+
 	function scopedView(plugin: string): View {
+		const { view } = deps.view;
 		return {
-			...deps.view.view,
+			...view,
 			overlay(el, at, gone) {
-				const disposer = { plugin, dispose: () => {} };
-				disposers.push(disposer);
-				disposer.dispose = deps.view.view.overlay(el, at, () => {
-					void disposeOne(disposer);
-					try {
-						gone?.();
-					} catch (cause) {
-						report({ plugin, doing: 'overlay gone', cause });
-					}
+				return comesOffWith(plugin, (off) =>
+					view.overlay(el, at, () => {
+						off();
+						if (gone) asPlugin(plugin, 'overlay gone', gone);
+					})
+				);
+			},
+			pin(el, at, gone) {
+				let pin: Pin | undefined;
+				const off = comesOffWith(plugin, (off) => {
+					pin = view.pin(el, at, () => {
+						off();
+						if (gone) asPlugin(plugin, 'pin gone', gone);
+					});
+					return pin.off;
 				});
-				return () => reportThrown(disposeOne(disposer));
+				return { move: (to) => pin?.move(to), off };
+			},
+			track(measure) {
+				return comesOffWith(plugin, () =>
+					view.track(() => {
+						const write = asPlugin(plugin, 'track', measure);
+						return write && (() => asPlugin(plugin, 'track', write));
+					})
+				);
 			}
 		};
 	}

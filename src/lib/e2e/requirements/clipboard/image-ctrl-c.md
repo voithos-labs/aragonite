@@ -14,7 +14,7 @@ removes the picture whatever the second write does.
   unchanged
 - Ctrl+X on it: the same clipboard, and the picture is gone from the document
 - Pasted back into the editor with an `onPasteImage` hook installed: the exact Markdown lands and
-  the hook is never asked
+  the hook is never asked, by Ctrl+V and by the menu's Paste alike (`menu-paste.md`)
 
 ## Edge cases
 

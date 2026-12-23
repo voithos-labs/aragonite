@@ -4,16 +4,11 @@
  * out of the component so the card stays a rendering shell.
  */
 
-import { untrack } from 'svelte';
-import { rendered } from '../../rendered';
 import type { Document } from '../../core/nodes';
 import type { InlineNode } from '../../core/nodes';
 import type { DocumentView, NodeView } from '../../core/node-views';
-import { wireOverlayRemeasure } from '../overlays/remeasure';
-import { blockBoxElAt } from '../../caret/block-el-lookup';
-import type { TextMoves } from '../overlays/text-moves';
+import type { LayoutTrack } from '../overlays/layout-track';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
-import type { EditorEvents } from '../../editor-events';
 import { isBlockNode, nodeAt } from '../../tree-operations/node-primitives';
 import { linkConstructAt, type LinkTarget } from '../blocks/text/link-at-point';
 import {
@@ -40,12 +35,11 @@ export interface LinkCardCommitterDeps {
 	getCreateTarget: () => CreateLinkTarget | null;
 	/** The editor's inline range write, which every card edit goes through. */
 	inlineRange: InlineRangeCommit;
-	events: EditorEvents;
 	/** Measures the rectangles of a raw range in a mounted block, which is what positions it. */
 	measureRange: (path: number[], start: number, end: number) => DOMRect[];
 	reading: Reading;
-	/** Where text moved by a theme or font change is reported, so the card follows its link. */
-	textMoves: TextMoves;
+	/** Keeps the card under its link, whatever moves the blocks. */
+	track: LayoutTrack['track'];
 }
 
 export interface ResolvedLinkTarget {
@@ -173,49 +167,23 @@ export function createLinkCardCommitter(deps: LinkCardCommitterDeps): LinkCardCo
 		const editorEl = deps.getEditorEl();
 		if (!cardEl || !editorEl) return () => {};
 
-		// Measured through the rects API from raw offsets, so the position survives the DOM
-		// rebuild every commit does: there is no element reference here to go stale.
-		const measure = () => {
+		// Measured from raw offsets, since every commit rebuilds the link's element. The first run is
+		// this call's own, before the URL field takes focus and scrolls to it.
+		return deps.track(() => {
 			const range = anchoredRange();
-			if (!range) return;
-			const rect = deps.measureRange(range.path, range.start, range.end)[0];
+			const rect = range && deps.measureRange(range.path, range.start, range.end)[0];
 			if (!rect) return;
 			const editorRect = editorEl.getBoundingClientRect();
 			const style = getComputedStyle(editorEl);
 			const borderTop = parseFloat(style.borderTopWidth) || 0;
 			const borderLeft = parseFloat(style.borderLeftWidth) || 0;
-			cardEl.style.top = `${rect.bottom - editorRect.top - borderTop + editorEl.scrollTop}px`;
-			cardEl.style.left = `${rect.left - editorRect.left - borderLeft + editorEl.scrollLeft}px`;
-		};
-
-		// Placed now, before the URL field takes focus and scrolls to it; untracked, since the `edit`
-		// subscription below is the document trigger and the caller's $effect must not re-wire.
-		untrack(measure);
-		const unwireScroll = wireOverlayRemeasure({
-			el: cardEl,
-			editorRoot: editorEl,
-			blockRef: undefined,
-			measure,
-			textMoves: deps.textMoves,
-			anchor: () => {
-				const range = anchoredRange();
-				return range && blockBoxElAt(editorEl, range.path);
-			}
+			const top = rect.bottom - editorRect.top - borderTop + editorEl.scrollTop;
+			const left = rect.left - editorRect.left - borderLeft + editorEl.scrollLeft;
+			return () => {
+				cardEl.style.top = `${top}px`;
+				cardEl.style.left = `${left}px`;
+			};
 		});
-		// An edit anywhere above the link shifts its y without touching the link itself; an undo
-		// announces itself before its tree renders, so every edit is measured a render later.
-		let wired = true;
-		const unsubscribe = deps.events.on(
-			'edit',
-			() => void rendered().then(() => wired && measure())
-		);
-		window.addEventListener('resize', measure);
-		return () => {
-			wired = false;
-			unwireScroll();
-			unsubscribe();
-			window.removeEventListener('resize', measure);
-		};
 	}
 
 	return { resolve, buildBytes, commit, createText, commitCreate, removeLink, syncCardToLink };

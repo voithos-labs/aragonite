@@ -79,6 +79,7 @@ const definition = container<DefinitionData>({
 	},
 	sample: '[^1]: A footnote definition.\n    with an indented continuation.\n',
 	insert: { none: 'a definition is typed below the text that cites it' },
+	depends: citedLabels,
 	draw: svelteBlock(DefinitionView)
 });
 

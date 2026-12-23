@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { createImageEditCommitter } from '#lib/components/image/image-edit-commit.js';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import type { PresentationMode } from '#lib/presentation-mode.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
@@ -35,13 +34,14 @@ describe("the image overlay's Remove", () => {
 	] as const)('removes %s: %j', async (_label, source, mode, expected) => {
 		const h = harness(source, mode);
 		const committer = createImageEditCommitter({
-			textMoves: createTextMoves(),
+			track: () => () => {},
+			holdSpan: () => null,
+			commitPopover: () => {},
 			caretWriter: testCaretWriter,
 			getDoc: () => h.doc,
 			getEditorEl: () => null,
 			selection: createSelectionState(),
 			inlineRange: h.inlineRange,
-			events: h.events,
 			reading: h.reading
 		});
 
@@ -67,16 +67,6 @@ describe('an inline range write in live mode', () => {
 
 		expect(h.doc.children[0].raw).toBe('a  c\n');
 		expect(h.landings).toMatchObject([{ leafPath: [0], offset: 'a '.length }]);
-	});
-
-	it('reports the length the cleaned join stores', () => {
-		const source = 'x [![b](i.png)](u) y\n';
-		const h = harness(source, 'live');
-		const start = source.indexOf(IMAGE);
-
-		expect(h.inlineRange.writtenDelta([0], start, start + IMAGE.length, '')).toBe(
-			'x  y\n'.length - source.length
-		);
 	});
 
 	// A construct swapped for another leaves every run around it paired, so nothing is cleaned.

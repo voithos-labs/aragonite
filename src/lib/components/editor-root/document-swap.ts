@@ -24,6 +24,7 @@ import type { KeptStarts } from '../../editor-actions/commit/kept-starts';
 import type { MarkHoverTracker } from '../../decorations/mark-hover';
 import { writeOpen } from '../../editor-actions/commit/reading-write-gate';
 import type { WriteHolds } from '../../editor-actions/commit/remote-write';
+import type { EditorView } from '../../schema/view';
 
 export interface ParsedDocument {
 	doc: Document;
@@ -74,6 +75,9 @@ export interface DocumentSwapDeps {
 	/** Every open menu acts on a block or bytes of the outgoing document. Closed before the
 	 *  blocks unmount, which a menu may react to. */
 	menus: Pick<MenuPresence, 'closeAll'>;
+	/** A pinned byte of the outgoing document: taken before the write, which nothing maps it past,
+	 *  and told once the new document is in. */
+	view: Pick<EditorView, 'takePins'>;
 	selection: Pick<SelectionState, 'batch' | 'clear' | 'announceSelection'>;
 	/** Unconditional: the outgoing resolver closes over the swapped-out document. */
 	adoptLinkReferences(resolver: LinkReferenceResolver, signature: string): void;
@@ -133,6 +137,7 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		if (incoming() !== source) reset = initDocument(incoming(), deps.grammar);
 		// Only a re-read still has a draft open here: a swap's all closed above.
 		const capture = deps.drafts.watching() ? captureChange(deps.doc(), null) : null;
+		const tellPins = history === 'clear' ? deps.view.takePins() : null;
 		deps.starts.duringWrite(() => {
 			deps.adoptDocument(reset.doc);
 			if (capture) deps.drafts.record(changeAfter(deps.doc(), capture, null, null));
@@ -144,6 +149,7 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		if (history === 'clear') deps.undoManager.clear();
 		deps.caretMemory.forget();
 		deps.menus.closeAll('document-swap');
+		tellPins?.();
 		// Announced explicitly: on a native-only caret the clear sees no change, and subscribers
 		// would keep the outgoing document's selection. Batched, so a real range emits once.
 		deps.selection.batch(() => {
