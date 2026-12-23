@@ -268,7 +268,8 @@ export function nodeAt<T extends BlockParentView>(
 export function nodeAt(top: BlockParentView, path: readonly number[]): BlockParentView | null {
 	let cur = top;
 	for (const idx of path) {
-		if (!cur.children || idx < 0 || idx >= cur.children.length) return null;
+		// Asked this way round so NaN leads nowhere too.
+		if (!cur.children || !(idx >= 0 && idx < cur.children.length)) return null;
 		cur = cur.children[idx];
 	}
 	return cur;

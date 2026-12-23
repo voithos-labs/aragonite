@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parse } from '../../core/parser';
-import { emptyParagraph, nodeAt } from '../../tree-operations/node-primitives';
+import { blockNodeAt, emptyParagraph, nodeAt } from '../../tree-operations/node-primitives';
 import { ensureEditableContainers } from '#lib/schema/opened-reading.js';
 
 import { checkOpaqueStaleRaw } from '../../invariants/node-shape';
@@ -42,6 +42,10 @@ describe('nodeAt: an out-of-range index resolves to nothing, either side', () =>
 
 	it('declines a negative index it has to walk through', () => {
 		expect(nodeAt(doc, [0, -1, 0])).toBeNull();
+	});
+
+	it('declines an index that is no number, as the last of an empty path less one is', () => {
+		expect([nodeAt(doc, [NaN]), blockNodeAt(doc, [NaN])]).toEqual([null, null]);
 	});
 
 	it('still declines past the high end, and still resolves a real path', () => {
