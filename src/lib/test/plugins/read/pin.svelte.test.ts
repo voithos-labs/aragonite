@@ -333,10 +333,11 @@ describe('a pin coming off', () => {
 		e.handle.view.pin(element(), 1, gone);
 		await e.m.destroy();
 		expect(gone).toHaveBeenCalledTimes(1);
-		const late = element();
-		e.handle.view.pin(late, 1, gone).move(2);
-		e.handle.view.track(gone);
-		expect([gone.mock.calls.length, late.isConnected]).toEqual([2, false]);
+		// Asked for later, a pin comes straight off and a measure never runs.
+		const measure = vi.fn();
+		e.handle.view.pin(element(), 1, gone).move(2);
+		e.handle.view.track(measure);
+		expect([gone.mock.calls.length, measure.mock.calls.length]).toEqual([2, 0]);
 	});
 });
 

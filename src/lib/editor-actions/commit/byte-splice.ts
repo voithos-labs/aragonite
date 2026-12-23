@@ -120,7 +120,7 @@ export function createByteSplice(
 						? splice.caret
 						: pending
 							? pending.at
-							: keptSelection(deps, windows, away);
+							: keptSelection(deps, windows);
 				caret = named && moved(named, splice.caret === 'keep' ? splice.changes : [], past);
 				return true;
 			},
@@ -258,11 +258,8 @@ function reachOf(windows: readonly SpliceWindow[]): BlockReach {
  *  is cleared: elsewhere it stays as it is, an IME composition included. Null with none to keep. */
 function keptSelection(
 	deps: EditorActionsDeps,
-	windows: readonly SpliceWindow[],
-	away: boolean
+	windows: readonly SpliceWindow[]
 ): SpliceLanding | null {
-	// Only a range the editor holds outlives its person's focus.
-	if (away && !deps.selectionState.ownsRange) return null;
 	const gap = deps.selectionState.gapCaret;
 	const live = gap ? { gapCaret: gap } : readCurrentSelection(deps.selectionState, deps.blockRefs);
 	// Cells selected whole have no bytes to stand at, so they are left as they are.

@@ -7,8 +7,10 @@
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { EditorTestSurface } from '#lib/components/editor-root/test-surface.js';
+import { createEditor } from '#lib/create-editor.js';
 import type { EditorInstance } from '#lib/editor-props.js';
 import { definePlugin, lineBlock } from '#lib/plugin.js';
+import { rendered } from '#lib/rendered.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -177,4 +179,21 @@ describe('a peer write into a box with a field of its own', () => {
 		expect(document.activeElement).toBe(field);
 		expect(handle.selection).toMatchObject({ anchor: 3, head: 9 });
 	});
+});
+
+// Miss-analysis: the rows left the editor for form fields, so none sat on a header's button.
+it('a peer write leaves the focus on a button in the host’s header, and the range held', async () => {
+	const header = document.createElement('div');
+	const button = header.appendChild(document.createElement('button'));
+	const target = document.body.appendChild(document.createElement('div'));
+	const editor = createEditor(target, { source: 'one\n\ntwo\n', header });
+	await rendered();
+	await editor.select({ anchor: 1, head: 7 });
+	button.focus();
+	editor.applyChanges([{ from: 0, to: 0, insert: 'XX' }]);
+	await rendered();
+	await rendered();
+	expect(document.activeElement).toBe(button);
+	expect(editor.selection).toMatchObject({ anchor: 3, head: 9 });
+	editor.destroy();
 });

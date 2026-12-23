@@ -1,8 +1,9 @@
 /**
  * Where the document sits on screen, in document bytes: a block's box, a range's boxes, the
  * caret's box, the byte under a point, a scroll that brings a block into view, and elements kept
- * over a block, at a byte, or wherever a host's own measure puts them. What `editor.view` hands a plugin and a host. The geometry comes from the
- * same rect reads the editor's own menus measure with, so the two never disagree.
+ * over a block, at a byte, or wherever a host's own measure puts them: what `editor.view` hands a
+ * plugin and a host. The geometry comes from the same rect reads the editor's own menus measure
+ * with, so the two never disagree.
  *
  * An overlay and a pin live in a layer inside the editor's scroll content, so they scroll with the
  * document and wear its theme, and the editor treats what's in it as the host's, as it does the
