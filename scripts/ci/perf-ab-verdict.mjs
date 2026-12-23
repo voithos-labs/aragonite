@@ -77,7 +77,7 @@ function rowsOf(run) {
 	return new Map([...rows].sort(([, a], [, b]) => a.order - b.order));
 }
 
-/** Every way the run measured nothing: a ref or round that failed, a row some round lacks.
+/** Every way the run measured nothing, a line each.
  *  @param {Run} run */
 export function measuredNothing(run) {
 	const failures = [];
@@ -94,9 +94,14 @@ export function measuredNothing(run) {
 			for (const round of own.missing)
 				failures.push(`${ref.name} round ${round}: no ${id} samples`);
 		}
+		const nowhere = of.filter(([, own]) => own.absent.length === own.rounds.length);
 		// A row no ref can run is more likely the probe's own fault than every build's.
-		if (of.every(([, own]) => own.absent.length === own.rounds.length))
-			failures.push(`${id}: not on any ref`);
+		if (nowhere.length === of.length) failures.push(`${id}: not on any ref`);
+		// The probe is written for the newest build, so a later ref losing a row the first ran broke it.
+		else if (nowhere[0]?.[0] !== refs[0]) {
+			for (const [ref, own] of nowhere)
+				failures.push(`${ref.name} can't run ${id}, which ${refs[0].name} ran: ${own.absent[0]}`);
+		}
 	}
 	return failures;
 }

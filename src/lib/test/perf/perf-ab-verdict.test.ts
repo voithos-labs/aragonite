@@ -257,6 +257,17 @@ describe('perf-ab verdict: rows one ref lacks', () => {
 		]);
 	});
 
+	it('fails a run where a later ref lost a row the first one ran', () => {
+		const lost = 'a typed letter changed nothing';
+		const run = runOf({
+			lost: [
+				[3, 3],
+				[lost, lost]
+			]
+		});
+		expect(measuredNothing(run)).toEqual([`b can't run lost, which a ran: ${lost}`]);
+	});
+
 	it('fails a run where a ref failed to build or a round failed', () => {
 		const run = runOf({ row: [[3], [3]] });
 		run.refs.push({ name: 'c', error: 'npm ci exited 1' });
