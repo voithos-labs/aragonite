@@ -1,6 +1,10 @@
 {
-	"source": "Provisional, from the 2026-12-15 and 2026-12-16 perf A/B runs: no row of unchanged code read past 1.08x on the median of its paired rounds, and 0.25 ms sits under 15% of plain-letter (2.3 ms on a runner). Replace from same-sha noise runs.",
+	"source": "From the 2026-12-23 same-sha noise run (6 rounds, each row on every ref in turn): every 4+2 split passes at 1.10x and 0.25 ms (worst row 1.07x) and the 15% plant fails 27 rows or more, plain-letter and prose-split-10mb included. quote-paste-blocks read 1.12x on one sha (rounds 0.97x to 1.34x).",
 	"ratio": 1.1,
 	"floorMs": 0.25,
-	"rows": {}
+	"rows": {
+		"quote-paste-blocks": {
+			"ratio": 1.2
+		}
+	}
 }

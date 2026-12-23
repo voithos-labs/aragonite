@@ -16,7 +16,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { abTable, judge } from './perf-ab-verdict.mjs';
+import { abTable, judge, measuredNothing } from './perf-ab-verdict.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
@@ -175,9 +175,9 @@ function probe(refs, round, options) {
 
 /* ---- The command ---- */
 
-const GATE_ROUNDS = 3;
-// An unsure row is timed alone this many rounds more, then judged on every round it has.
-const RETIME_ROUNDS = 3;
+const GATE_ROUNDS = 4;
+// An unsure row near its limit is timed alone this many rounds more, then judged on every round.
+const RETIME_ROUNDS = 2;
 
 /** The newest release tag by version, the ref a gate compares with when none is named. */
 function newestRelease() {
@@ -295,10 +295,11 @@ async function main() {
 		// A gate that lost a build has nothing to compare, so it fails before timing the other.
 		if (options.gate && run.refs.some((ref) => ref.error)) return;
 		timeRounds(1, options.rounds, options);
-		const { unsure } = options.gate ? judged(run) : { unsure: [] };
-		if (unsure.length > 0) {
-			run.retime = { ids: unsure, rounds: RETIME_ROUNDS };
-			const ids = unsure.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+		const timed = options.gate && measuredNothing(run).length === 0;
+		const { retime } = timed ? judged(run) : { retime: [] };
+		if (retime.length > 0) {
+			run.retime = { ids: retime, rounds: RETIME_ROUNDS };
+			const ids = retime.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 			timeRounds(options.rounds + 1, RETIME_ROUNDS, { ...options, grep: ` (?:${ids.join('|')})$` });
 		}
 	} finally {

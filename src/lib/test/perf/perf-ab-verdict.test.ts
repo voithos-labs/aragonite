@@ -143,6 +143,27 @@ describe('perf-ab verdict: the paired median, on saved runs', () => {
 });
 
 describe('perf-ab verdict: unsure rows', () => {
+	it('times again only the unsure rows whose median is past halfway to their limit', () => {
+		const run = runOf({
+			near: [
+				[10, 10, 10, 10],
+				[10.6, 12, 10.6, 10.6]
+			],
+			far: [
+				[10, 10, 10, 10],
+				[10.2, 12, 10.2, 10.2]
+			],
+			ownLimit: [
+				[10, 10, 10, 10],
+				[10.6, 13, 10.6, 10.6]
+			]
+		});
+		const limits = { ...LIMIT, rows: { ownLimit: { ratio: 1.2 } } };
+		const judged = judge(run, { limits });
+		expect(judged.unsure).toEqual(['near', 'far', 'ownLimit']);
+		expect(judged.retime).toEqual(['near']);
+	});
+
 	it('calls rounds either side of the limit unsure, and judges the row on its median', () => {
 		const run = runOf({
 			split: [

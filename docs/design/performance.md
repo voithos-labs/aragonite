@@ -153,9 +153,9 @@ Ceilings derive from baselines measured on the calibration machine (the pinned d
 
 `npm run perf:compare` reads the tip against the newest release tag, or a ref you name (`npm run perf:compare -- v0.11.5`). Both get built and timed in the same run, each row on one and then the other a few seconds apart, so the machine's speed cancels out. On GitHub it's `gh workflow run perf-ab.yml --ref <branch> -f gate=true`.
 
-Each round gives a row one ratio, the tip's p50 over the release's, and the gate judges the median of those ratios. It never pools samples across rounds, since a slow runner round tends to land on one build at a time and pooling reads that as a regression. A row fails when that median is past its limit in `scripts/ci/perf-ab-limits.json`: a ratio, plus a floor in milliseconds so a 2 ms row can't fail on 0.2 ms.
+The gate times four rounds. Each round gives a row one ratio, the tip's p50 over the release's, and the gate judges the median of those ratios. It never pools samples across rounds, since a slow runner round tends to land on one build at a time and pooling reads that as a regression. A row fails when that median is past its limit in `scripts/ci/perf-ab-limits.json`: a ratio, plus a floor in milliseconds so a 2 ms row can't fail on 0.2 ms.
 
-A row is **unsure** when its rounds land on both sides of the limit, or when one build ran it at two speeds. The gate times those rows again on their own for a few rounds, then judges each on the median of every round it has, and the table says which ones they were.
+A row is **unsure** when its rounds land on both sides of the limit, or when one build ran it at two speeds. The unsure rows whose median is past halfway to their limit get two more rounds on their own, since only those can end up on the other side of it. Every row is then judged on the median of all the rounds it has, and the table names the unsure ones.
 
 A row that got slower on purpose gets an allowance in `scripts/ci/perf-ab-allowances.json`, one entry each:
 

@@ -15,7 +15,7 @@
 /** @typedef {'slower' | 'allowed' | 'pass' | 'absent' | 'unmeasured'} State */
 /** @typedef {{ ratio: number, diffMs: number, rounds: number, low: number, high: number }} Reading */
 /** @typedef {{ id: string, ref: string, state: State, absent?: string, unsure?: string } & Partial<Reading>} Verdict */
-/** @typedef {{ base: Ref, verdicts: Verdict[], slower: string[], unsure: string[], unused: (Allowance & { ref: string, ratio: number })[] }} Judged */
+/** @typedef {{ base: Ref, verdicts: Verdict[], slower: string[], unsure: string[], retime: string[], unused: (Allowance & { ref: string, ratio: number })[] }} Judged */
 
 /* ---- The rounds ---- */
 
@@ -164,6 +164,13 @@ export function judge(run, { limits, allowances = [] }) {
 		verdicts,
 		slower: ids((verdict) => verdict.state === 'slower'),
 		unsure: ids((verdict) => verdict.unsure !== undefined),
+		// More rounds can only move a row whose median is past halfway to its limit.
+		retime: ids(
+			(verdict) =>
+				verdict.unsure !== undefined &&
+				verdict.ratio !== undefined &&
+				verdict.ratio > 1 + (limitOf(limits, verdict.id).ratio - 1) / 2
+		),
 		unused
 	};
 }
