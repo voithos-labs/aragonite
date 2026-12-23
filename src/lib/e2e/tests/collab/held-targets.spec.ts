@@ -180,14 +180,14 @@ test.describe('a half-typed field over part of the document', () => {
 
 	async function openAlt(page: Page, nth = 0): Promise<void> {
 		await clickInPlace(editorB(page).locator('[data-image-widget]').nth(nth));
-		await (await openImageField(page)).press('End');
+		await (await openImageField(page)).press(edgeKey('lineEnd'));
 	}
 	async function openLink(page: Page): Promise<void> {
 		await clickInPlace(editorB(page).getByText('two', { exact: true }));
 		await page.keyboard.press('ArrowLeft');
 		await page.keyboard.press('ControlOrMeta+k');
 		await expect(page.locator(URL_FIELD)).toBeFocused();
-		await page.keyboard.press('End');
+		await page.keyboard.press(edgeKey('lineEnd'));
 	}
 
 	/** Each field's construct, with where the person's text goes (`^`) and the peer's inside it (`~`). */
