@@ -164,8 +164,7 @@ export function judge(run, { limits, allowances = [] }) {
 		verdicts,
 		slower: ids((verdict) => verdict.state === 'slower'),
 		unsure: ids((verdict) => verdict.unsure !== undefined),
-		// Two more rounds seldom carry a row under halfway past its limit, so only the rows past
-		// halfway get them.
+		// Two more rounds seldom take a row from under halfway to past its limit.
 		retime: ids(
 			(verdict) =>
 				verdict.unsure !== undefined &&
@@ -350,8 +349,13 @@ function lastLine(verdict, failures) {
 	const notes = [];
 	if (allowed.length > 0) notes.push(`within an allowance: ${list(allowed)}`);
 	const unsure = verdict.unsure.filter((id) => !verdict.slower.includes(id));
+	// Most rows read unsure on a noisy machine, so the line names only the ones near their limit.
+	const near = unsure.filter((id) => verdict.retime.includes(id));
 	if (unsure.length > 0)
-		notes.push(`unsure, passed on the median of their rounds: ${list(unsure)}`);
+		notes.push(
+			`${plural(unsure.length, 'row')} unsure, passed on the median of their rounds` +
+				(near.length > 0 ? `, near the limit: ${list(near)}` : '')
+		);
 	const tail = notes.length > 0 ? ` (${notes.join('; ')})` : '';
 	if (verdict.slower.length > 0)
 		return `**Fail:** slower than the limit${against}: ${list(verdict.slower)}${tail}.`;

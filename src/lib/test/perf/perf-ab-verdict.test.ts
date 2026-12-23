@@ -365,7 +365,7 @@ describe('perf-ab verdict: the table', () => {
 		const rows = markdown.split('\n').filter((line) => /^\| \w+: /.test(line));
 		expect(rows.map((line) => line.split(':')[0])).toEqual(['| slow', '| wobbly', '| steady']);
 		expect(markdown.trimEnd().split('\n').at(-1)).toBe(
-			'**Fail:** slower than the limit against `a`: `slow` (unsure, passed on the median of their rounds: `wobbly`).'
+			'**Fail:** slower than the limit against `a`: `slow` (1 row unsure, passed on the median of their rounds).'
 		);
 	});
 });
