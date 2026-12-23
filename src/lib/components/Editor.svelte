@@ -1011,6 +1011,10 @@
 		report: (error) => events.emit('error', { origin: 'subscriber', error })
 	});
 	onDestroy(editorView.dispose);
+	rootEffect(() => {
+		editorView.begin();
+		layoutTrack.begin();
+	});
 
 	const editorId = mintEditorId();
 	/** The id a plugin's `Editor.id` reads, the same value. */

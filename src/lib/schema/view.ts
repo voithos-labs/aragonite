@@ -52,6 +52,8 @@ export interface Pin {
 /** The editor's view, with what its plugins' scoped editors need besides. */
 export interface EditorView {
 	readonly view: View;
+	/** Puts what a host placed ahead of the first render (right after `createEditor`) in the layer. */
+	begin(): void;
 	/** Takes every pin off, for a new document; the returned call tells each one's `gone`. */
 	takePins(): () => void;
 	/** Takes everything off, as the editor unmounts. */

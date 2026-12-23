@@ -14,7 +14,7 @@ import type { Block } from './schema/doc-view';
 import type { EditorView, Pin, View } from './schema/view';
 import type { EditorRects } from './editor-rects';
 import type { DocumentRead } from './editor-actions/commit/document-read';
-import type { FollowedBytes } from './editor-actions/commit/followed-bytes';
+import type { FollowedByte, FollowedBytes } from './editor-actions/commit/followed-bytes';
 import type { CaretTarget } from './schema/block-kind-descriptor';
 
 // ── Public API ───────────────────────────────────────────────────────────────
@@ -44,9 +44,9 @@ export function createEditorView(deps: {
 }): EditorView {
 	const { rects, read } = deps;
 	const placed = new Set<Placed>();
-	const pins = new Set<Placed>();
 	const hostTracks = new Set<() => void>();
 	let stopTracking: (() => void) | null = null;
+	let unmounted = false;
 
 	function safely<T>(run: () => T): T | undefined {
 		try {
@@ -69,17 +69,24 @@ export function createEditorView(deps: {
 			if (!box) return;
 			style.left = `${box.left - origin.left}px`;
 			style.top = `${box.top - origin.top}px`;
-			if (pins.has(each)) style.setProperty('--editor-pin-height', `${box.height}px`);
+			if (each.byte) style.setProperty('--editor-pin-height', `${box.height}px`);
 		};
 	}
 
 	/** Puts `el` in the layer at `spot`, and keeps it there until it's detached. */
-	function attach(layer: HTMLElement, el: HTMLElement, spot: Placed['spot'], gone?: () => void) {
+	function attach(
+		el: HTMLElement,
+		spot: Placed['spot'],
+		gone?: () => void,
+		byte?: FollowedByte
+	): Placed {
 		const each: Placed = {
 			el,
 			spot,
+			byte,
 			detach() {
 				if (!placed.delete(each)) return false;
+				byte?.release();
 				if (placed.size === 0) {
 					stopTracking?.();
 					stopTracking = null;
@@ -92,11 +99,13 @@ export function createEditorView(deps: {
 		};
 		placed.add(each);
 		el.style.position = 'absolute';
-		layer.append(el);
+		deps.layer()?.append(el);
 		return each;
 	}
 
-	const placeAll = (layer: HTMLElement) => () => {
+	const placeAll = () => {
+		const layer = deps.layer();
+		if (!layer) return;
 		const origin = layer.getBoundingClientRect();
 		const writes = [...placed].map((each) => place(each, origin));
 		return () => writes.forEach((write) => write());
@@ -115,8 +124,7 @@ export function createEditorView(deps: {
 	function overlay(el: HTMLElement, at: Block | number, gone?: () => void): () => void {
 		const block = typeof at === 'number' ? read.blockAt(at) : at;
 		const offset = typeof at === 'number' ? (block?.offsetAt(at) ?? null) : null;
-		const layer = deps.layer();
-		if (!block || !layer || !read.pathOf(block)) {
+		if (!block || unmounted || !read.pathOf(block)) {
 			if (gone) safely(gone);
 			return () => {};
 		}
@@ -128,15 +136,15 @@ export function createEditorView(deps: {
 			const [char] = rects.rangeRects([...path], offset, offset + 1);
 			return spotOf(path, char ?? rects.caretRectAt(path, offset));
 		};
-		const each = attach(layer, el, spot, gone);
-		if (stopTracking) place(each, layer.getBoundingClientRect())();
-		else stopTracking = deps.track(placeAll(layer));
+		const each = attach(el, spot, gone);
+		const layer = deps.layer();
+		if (!stopTracking) stopTracking = deps.track(placeAll);
+		else if (layer) place(each, layer.getBoundingClientRect())();
 		return each.off;
 	}
 
 	function pin(el: HTMLElement, at: number, gone?: () => void): Pin {
-		const layer = deps.layer();
-		if (!layer) {
+		if (unmounted) {
 			if (gone) safely(gone);
 			return { move() {}, off() {} };
 		}
@@ -147,21 +155,14 @@ export function createEditorView(deps: {
 			const { path, offset } = leaf;
 			return spotOf(path, deps.standsWhole(path) ? null : rects.caretRectAt(path, offset));
 		};
-		const each = attach(layer, el, spot, gone);
-		const { detach } = each;
-		each.detach = () => {
-			byte.release();
-			pins.delete(each);
-			return detach();
-		};
-		pins.add(each);
+		const each = attach(el, spot, gone, byte);
 		el.style.visibility = 'hidden';
 		// Placed by the next pass, so two hundred at once lay the page out once.
 		if (stopTracking) deps.moved();
-		else stopTracking = deps.track(placeAll(layer));
+		else stopTracking = deps.track(placeAll);
 		return {
 			move(to) {
-				if (!pins.has(each)) return;
+				if (!placed.has(each)) return;
 				byte.at = to;
 				deps.moved();
 			},
@@ -170,7 +171,7 @@ export function createEditorView(deps: {
 	}
 
 	function track(measure: () => (() => void) | void): () => void {
-		if (!deps.layer()) return () => {};
+		if (unmounted) return () => {};
 		const stop = deps.trackHost(() => {
 			const write = safely(measure);
 			return write && (() => safely(write));
@@ -222,11 +223,15 @@ export function createEditorView(deps: {
 
 	return {
 		view,
+		begin() {
+			for (const { el } of placed) deps.layer()?.append(el);
+		},
 		takePins() {
-			const taken = [...pins].filter((each) => each.detach());
+			const taken = [...placed].filter((each) => each.byte && each.detach());
 			return () => taken.forEach((each) => each.tell());
 		},
 		dispose() {
+			unmounted = true;
 			for (const each of [...placed]) each.off();
 			for (const stop of [...hostTracks]) stop();
 			hostTracks.clear();
@@ -239,6 +244,8 @@ export function createEditorView(deps: {
 /** An element in the layer. */
 interface Placed {
 	el: HTMLElement;
+	/** The byte a pin holds; an overlay has none. */
+	byte?: FollowedByte;
 	/** Where it goes now: null while its place isn't in view, `'gone'` once it has none. */
 	spot(): DOMRect | null | 'gone';
 	/** Takes it out, saying whether it was there. */

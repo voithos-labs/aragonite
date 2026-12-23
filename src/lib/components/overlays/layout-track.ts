@@ -22,6 +22,8 @@ export interface LayoutTrack {
 	/** `track` for a host's own measure, whose write may resize the editor: after a size report it
 	 *  runs a frame later than the editor's own. */
 	trackHost(measure: Measure): () => void;
+	/** The editor's element is up: watches it for what was tracked ahead of it, and measures again. */
+	begin(): void;
 	/** The blocks may have moved; `'resize'` from inside a size report. */
 	moved(by?: 'resize'): void;
 }
@@ -39,7 +41,7 @@ export function createLayoutTrack(deps: {
 	let unwatch: (() => void) | null = null;
 	let pending = false;
 	let inReport = false;
-	let cancelHosts: (() => void) | null = null;
+	let hostsDue = false;
 
 	function pass(each: (one: Tracked) => boolean): void {
 		const reads = [...tracked].filter(each).map((one) => ({ one, write: one.measure() }));
@@ -56,9 +58,10 @@ export function createLayoutTrack(deps: {
 			const reported = inReport;
 			pending = inReport = false;
 			pass((one) => !reported || !one.host);
-			if (!reported || cancelHosts || ![...tracked].some((one) => one.host)) return;
-			cancelHosts = afterReports(() => {
-				cancelHosts = null;
+			if (!reported || hostsDue || ![...tracked].some((one) => one.host)) return;
+			hostsDue = true;
+			afterReports(() => {
+				hostsDue = false;
 				pass((one) => one.host);
 			});
 		});
@@ -70,11 +73,7 @@ export function createLayoutTrack(deps: {
 		const stops = [
 			deps.events.on('edit', () => moved()),
 			deps.events.on('sourceSwap', () => moved()),
-			deps.textMoves.everyMove(() => moved()),
-			() => {
-				cancelHosts?.();
-				cancelHosts = null;
-			}
+			deps.textMoves.everyMove(() => moved())
 		];
 		for (const box of [list, deps.widthProbe()])
 			if (box) stops.push(observeResize(box, () => moved('resize')));
@@ -108,6 +107,12 @@ export function createLayoutTrack(deps: {
 	return {
 		track: (measure) => add({ measure, host: false }),
 		trackHost: (measure) => add({ measure, host: true }),
+		begin() {
+			if (!unwatch) return;
+			unwatch();
+			unwatch = watch();
+			moved();
+		},
 		moved
 	};
 }

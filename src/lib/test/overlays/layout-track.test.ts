@@ -151,6 +151,24 @@ describe('a host’s measure', () => {
 		await settled();
 		expect([log, frames.length]).toEqual([['own', 'host'], 1]);
 	});
+
+	it('one stopped before that frame comes never runs, and a write in between runs it at once', async () => {
+		const frames: (() => void)[] = [];
+		const p = parts();
+		const measure = vi.fn();
+		const stop = p.layout.trackHost(measure);
+		vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+		measure.mockClear();
+		sizes.get(p.list)!();
+		await settled();
+		expect(measure).not.toHaveBeenCalled();
+		p.events.emit('edit', { op: 'type' } as never);
+		await settled();
+		expect(measure).toHaveBeenCalledTimes(1);
+		stop();
+		frames.forEach((run) => run());
+		expect(measure).toHaveBeenCalledTimes(1);
+	});
 });
 
 it('watches nothing until something is tracked, and nothing once the last stops', () => {

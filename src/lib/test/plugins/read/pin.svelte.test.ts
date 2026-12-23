@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import type { EditorInstance } from '#lib/editor-props.js';
+import { createEditor } from '#lib/create-editor.js';
 import type { EditorError } from '#lib/editor-events.js';
 import type { PluginError } from '#lib/schema/plugin-unit.js';
 import { rendered } from '#lib/rendered.js';
@@ -245,6 +246,42 @@ describe('a pin and its place', () => {
 	});
 });
 
+// Miss-analysis: every row mounted through a helper that renders before it returns, so none asked
+// for a place in the task `createEditor` returns in, where nothing is drawn yet.
+describe('right after `createEditor`, ahead of the first render', () => {
+	function created() {
+		const target = document.body.appendChild(document.createElement('div'));
+		const editor = createEditor(target, { source: 'one two\n' });
+		return {
+			editor,
+			els: { pin: element(), overlay: element() },
+			gone: vi.fn(),
+			tops: [] as unknown[]
+		};
+	}
+
+	it('a pin, an overlay and a host’s measure are placed once there is something to place', async () => {
+		const { editor, els, gone, tops } = created();
+		const pin = editor.view.pin(els.pin, 1, gone);
+		editor.view.overlay(els.overlay, 4, gone);
+		editor.view.track(() => void tops.push(editor.view.caretBoxAt(4)?.left));
+		pin.move(4);
+		await rendered();
+		await rendered();
+		expect([pinnedAt(editor, els.pin), pinnedAt(editor, els.overlay)]).toEqual([[4], [4]]);
+		expect(tops).toEqual([undefined, 40]);
+		// A picture or a wrap changes the list’s size, which only a watch on the real list hears.
+		editor.element.querySelector('.block-list')!.append(document.createElement('p'));
+		await rendered();
+		await rendered();
+		expect(tops).toHaveLength(3);
+		expect(gone).not.toHaveBeenCalled();
+		editor.destroy();
+		await rendered();
+		expect(gone).toHaveBeenCalledTimes(2);
+	});
+});
+
 describe('a pin coming off', () => {
 	it('is told once at its own `off`, and takes no `move` after', async () => {
 		const e = await mounted('one\n');
@@ -296,6 +333,10 @@ describe('a pin coming off', () => {
 		e.handle.view.pin(element(), 1, gone);
 		await e.m.destroy();
 		expect(gone).toHaveBeenCalledTimes(1);
+		const late = element();
+		e.handle.view.pin(late, 1, gone).move(2);
+		e.handle.view.track(gone);
+		expect([gone.mock.calls.length, late.isConnected]).toEqual([2, false]);
 	});
 });
 
