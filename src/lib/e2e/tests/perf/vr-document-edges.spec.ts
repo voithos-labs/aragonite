@@ -168,7 +168,7 @@ test.describe('the end lets go once it has settled', () => {
 			page.evaluate((to) => (document.querySelector('.editor')!.scrollTop = to), top);
 		await dragThumbTo(700);
 		await settled(page);
-		await page.keyboard.press('Control+End');
+		await page.keyboard.press('ControlOrMeta+End');
 		expect((await settled(page)).top).toBeLessThan(1000);
 		// Longer than any key's own scroll takes to start, so the drag can't be taken for it.
 		await page.waitForTimeout(1200);
