@@ -28,7 +28,7 @@
 - A letter at the end of the first paragraph of a quote six deep, over 1 MB of small blocks.
 - Enter, then Backspace, at the end of the first block of 10 MB of flat prose, each pair putting the bytes back.
 - Ctrl+Z on a letter typed at the end of the first block of 1 MB of small blocks, timed to the block losing it.
-- Beside a peer, in the same document: a peer's letter written mid-document, timed from the write to the next frame; a letter at the end of the first block right after a peer's letter (key: the letter alone); and Ctrl+Z on a letter after 50 peer letters (key: the undo alone), the peer letters staying.
+- Beside a peer, in the same document: a peer's letter written mid-document, read on the main thread from the write to the next frame; a letter at the end of the first block right after a peer's letter (key: the letter alone); and Ctrl+Z on a letter after 50 peer letters (key: the undo alone), the peer letters staying.
 - Shift+Tab on a nested item under a blank line in the seventh item of a 5,000-item list, each undone.
 
 ## Edge cases
