@@ -24,8 +24,12 @@ import { gotoReady } from '../goto-ready';
 import { dragSelection } from '../selection-drag';
 import { skipUnlessSupported } from '../browser-engine';
 import { findInput, openFind, openReplace, replaceInput } from '../tests/search/helpers';
-import { percentileMs } from '../tests/perf/latency-harness';
-import { generateFixture, generateTriggerDense } from '../../test/perf/fixtures/generate';
+import { middleSpace, percentileMs, typingFixture } from '../tests/perf/latency-harness';
+import {
+	generateFixture,
+	generateTriggerDense,
+	type FixtureShape
+} from '../../test/perf/fixtures/generate';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -185,10 +189,148 @@ const ROWS = {
 		key: ['pause-letter-10mb']
 	},
 	'mount-plain': { label: 'the first mount of 392k blocks citing footnotes, footnotes not listed' },
-	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' }
+	'mount-footnotes': { label: 'the first mount of 392k blocks citing footnotes, footnotes listed' },
+	'letter-flat-prose-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, flat prose'
+	},
+	'letter-nested-containers-1mb': {
+		label: 'main-thread ms: a letter in a paragraph over 1 MB of nested lists and quotes'
+	},
+	'letter-reference-heavy-1mb': {
+		label:
+			'main-thread ms: a letter at the end of the first block, 1 MB of links and their definitions'
+	},
+	'letter-table-heavy-1mb': {
+		label: 'main-thread ms: a letter in a paragraph over 1 MB of small tables'
+	},
+	'letter-many-small-blocks-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 1 MB of small blocks'
+	},
+	'letter-giant-single-list-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB list'
+	},
+	'letter-giant-single-blockquote-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB quote'
+	},
+	'letter-giant-single-table-10mb': {
+		label: 'main-thread ms: a letter in a paragraph over a 10 MB table'
+	},
+	'letter-flat-prose-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of flat prose'
+	},
+	'letter-many-small-blocks-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of small blocks'
+	},
+	'letter-reference-heavy-10mb': {
+		label: 'main-thread ms: a letter at the end of the first block, 10 MB of links and definitions'
+	},
+	'letter-flat-prose-1mb-live': {
+		label: 'main-thread ms: a letter at the end of the first block, flat prose, live mode',
+		key: ['letter-flat-prose-1mb']
+	},
+	'letter-nested-containers-1mb-live': {
+		label: 'main-thread ms: a letter over 1 MB of nested lists and quotes, live mode',
+		key: ['letter-nested-containers-1mb']
+	},
+	'interior-giant-single-list-1mb': {
+		label: 'main-thread ms: a letter at the end of the first item of a 1 MB list'
+	},
+	'interior-giant-single-blockquote-1mb': {
+		label: 'main-thread ms: a letter at the end of the first paragraph of a 1 MB quote'
+	},
+	'interior-giant-single-table-1mb': {
+		label: 'main-thread ms: a letter at the end of the first cell of a 1 MB table'
+	},
+	'interior-giant-single-list-10mb': {
+		label: 'main-thread ms: a letter at the end of the first item of a 10 MB list'
+	},
+	'reading-many-small-blocks-1mb': {
+		label: 'main-thread ms: a letter at the end of the first block, a listener reading its place',
+		key: ['letter-many-small-blocks-1mb']
+	},
+	'reading-many-small-blocks-10mb': {
+		label: 'main-thread ms: the same in 10 MB of small blocks',
+		key: ['letter-many-small-blocks-10mb']
+	},
+	'reading-new-paragraph': {
+		label:
+			'main-thread ms: the first letter of a paragraph Enter opened, a listener reading its place'
+	},
+	'deep-quote-letter': {
+		label: 'main-thread ms: a letter in a paragraph of a quote six deep, over 1 MB of small blocks'
+	},
+	'prose-split-10mb': {
+		label: 'main-thread ms: Enter, then Backspace, at the end of the first block of 10 MB of prose'
+	},
+	'undo-letter': {
+		label:
+			'main-thread ms: Ctrl+Z on a letter typed at the end of the first block, 1 MB of small blocks'
+	},
+	'peer-write': {
+		label: "main-thread ms: a peer's letter written mid-document, 1 MB of small blocks"
+	},
+	'peer-letter': {
+		label: "main-thread ms: a letter at the end of the first block right after a peer's letter",
+		key: ['letter-many-small-blocks-1mb']
+	},
+	'peer-undo': {
+		label: 'main-thread ms: Ctrl+Z on that letter after 50 peer letters mid-document',
+		key: ['undo-letter']
+	},
+	'shift-tab-loose-item': {
+		label: 'main-thread ms: Shift+Tab on a nested item under a blank line, 5,000-item list'
+	}
 } as const;
 
 type RowId = keyof typeof ROWS;
+
+// What the release gate (`perf-ab.mjs --gate`) leaves out, to stay near 40 minutes on a runner:
+// variants of a row it keeps, and frame-timed rows a main-thread row reads better. A table runs all.
+const OUT_OF_GATE: ReadonlySet<RowId> = new Set<RowId>([
+	'range-backspace',
+	'range-paste-paragraphs',
+	'range-shift-enter',
+	'range-enter',
+	'drop-word',
+	'finger-backspace-word',
+	'tab-range-20',
+	'code-letter-10000',
+	'mount-plain',
+	'whole-delete',
+	'whole-letter',
+	'whole-enter',
+	'whole-paste-line',
+	'drop-across',
+	'range-drag',
+	'finger-cut-line',
+	'blocks-letter',
+	'blocks-letter-10mb',
+	'prose-letter',
+	'list-letter',
+	'table-flush-letter',
+	'code-letter-2000',
+	'code-letter-10000-start',
+	'code-colours-10000',
+	'list-paste-two-endings',
+	'ordered-paste-ending',
+	'search-open-letter-1mb',
+	'search-open-letter-10mb',
+	'search-backspace-10mb',
+	'search-first-letter-10mb',
+	'search-second-letter-10mb',
+	'notes-plain-letter',
+	'move-box',
+	'move-item',
+	'pause-letter-10mb',
+	'pause-run-letter-10mb',
+	'pause-reload-letter-10mb',
+	'mount-footnotes'
+]);
+
+test.beforeEach(() => {
+	const gated = process.env.PERF_AB_GATE === '1';
+	test.skip(gated && OUT_OF_GATE.has(test.info().title as RowId), 'left out of the release gate');
+});
 
 interface Row {
 	label: string;
@@ -580,19 +722,22 @@ interface EditRow {
 	/** What is wrong with the edit, or null. */
 	check?: () => Promise<string | null>;
 	samples: number;
+	/** Reads each sample on the main thread too. */
+	meter?: Meter;
 }
 
 /** One unmeasured sample, then `samples` timed ones, each undone before the next. */
 async function editRow(editor: EditorPage, id: RowId, row: EditRow): Promise<void> {
 	const page = editor.page;
 	const samples: number[] = [];
+	const work: Work[] = [];
 	let change: Change = { blocks: 0, bytes: 0 };
 	for (let i = -1; i < row.samples; i++) {
 		const loaded = await snapshot(page, row.watch);
 		await row.place();
 		await editor.waitForRenderFlush();
 		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
-		const timed = await timedKey(page, row.key, row.watch, row.press, deadline);
+		const timed = await timedKey(page, row.key, row.watch, row.press, deadline, row.meter);
 		if ('unheard' in timed) throw new Error(`no ${row.key} keydown reached the page`);
 		if ('unchanged' in timed) {
 			if (i < 0) absent(id, `${row.key} changed nothing`);
@@ -604,22 +749,25 @@ async function editRow(editor: EditorPage, id: RowId, row: EditRow): Promise<voi
 			throw new Error(`the edit left ${wrong}`);
 		}
 		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
 		change = timed.change;
 		await undoTo(editor, row.watch, loaded);
 	}
 	await expectRestored(page);
-	report(id, samples, change);
+	if (row.meter) reportWork(id, work, samples, change);
+	else report(id, samples, change);
 }
 
 /** `keys` letters typed after one unmeasured letter, each after `before` and timed to the watched
- *  block growing (on the main thread too, given a `meter`); the source must hold just those letters. */
+ *  block growing (on the main thread too, given a `meter`); `check` says what's wrong with the source. */
 async function letterRow(
 	editor: EditorPage,
 	id: RowId,
 	watch: Watch,
 	keys: number,
 	meter?: Meter,
-	before?: () => Promise<void>
+	before?: () => Promise<void>,
+	check: () => Promise<string | null> = () => insertedOnly(editor.page, 'x'.repeat(keys + 1))
 ): Promise<void> {
 	const page = editor.page;
 	const samples: number[] = [];
@@ -639,7 +787,7 @@ async function letterRow(
 		if (i >= 0 && timed.work) work.push(timed.work);
 		change = timed.change;
 	}
-	const wrong = await insertedOnly(page, 'x'.repeat(keys + 1));
+	const wrong = await check();
 	if (wrong !== null) throw new Error(`the letters left ${wrong}`);
 	if (meter) reportWork(id, work, samples, change);
 	else report(id, samples, change);
@@ -1594,7 +1742,7 @@ test.describe('perf a/b: at the first item end of a loose list', () => {
 
 /* ---- Tab on list items ---- */
 
-const TAB_PAIRS = 12;
+const KEY_PAIRS = 12;
 const RANGE_ITEMS = 20;
 const LIST_KINDS = ['list', 'paragraph', 'paragraph'];
 
@@ -1606,31 +1754,44 @@ function listAmidBlocks(items: number): string {
 	return blocks.join('\n\n');
 }
 
-/** `TAB_PAIRS` presses of Tab, then Shift+Tab, at a caret in the item paragraph at `leaf`, each key
- *  read on the main thread; every pair must put the bytes back. */
+/** Tab, then Shift+Tab, at a caret in the item paragraph at `leaf`. */
 async function caretTabRow(page: Page, id: RowId, leaf: readonly number[]): Promise<void> {
-	const editor = new EditorPage(page);
-	const watch = { path: leaf.slice(0, 1) };
 	await itemEnd(page, leaf);
-	await editor.focusBlockAtPath([...leaf], 1);
-	await editor.waitForRenderFlush();
+	await new EditorPage(page).focusBlockAtPath([...leaf], 1);
+	const tab: KeyPair = [
+		['Tab', 'tab'],
+		['Shift+Tab', 'tab']
+	];
+	await keyPairRow(page, id, { path: leaf.slice(0, 1) }, tab);
+}
+
+/** Two chords and the key each one's keydown names. */
+type KeyPair = readonly [
+	readonly [chord: string, key: string],
+	readonly [chord: string, key: string]
+];
+
+/** `KEY_PAIRS` presses of one chord, then the other, at the caret where they start, each key read on
+ *  the main thread; every pair must put the bytes back. */
+async function keyPairRow(page: Page, id: RowId, watch: Watch, pair: KeyPair): Promise<void> {
+	await new EditorPage(page).waitForRenderFlush();
 	const meter = await workMeter(page);
 	const samples: number[] = [];
 	const work: Work[] = [];
 	let change: Change = { blocks: 0, bytes: 0 };
-	for (let i = -1; i < TAB_PAIRS; i++) {
-		for (const chord of ['Tab', 'Shift+Tab']) {
+	for (let i = -1; i < KEY_PAIRS; i++) {
+		for (const [chord, key] of pair) {
 			const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
 			const press = () => page.keyboard.press(chord);
-			const timed = await timedKey(page, 'tab', watch, press, deadline, meter);
+			const timed = await timedKey(page, key, watch, press, deadline, meter);
 			if ('unheard' in timed) throw new Error(`no ${chord} keydown reached the page`);
 			if ('unchanged' in timed) {
 				if (i < 0) absent(id, `${chord} changed nothing`);
-				throw new Error(`${chord} left the list as it was`);
+				throw new Error(`${chord} left the watched blocks as they were`);
 			}
 			if (i >= 0) samples.push(timed.ms);
 			if (i >= 0 && timed.work) work.push(timed.work);
-			if (chord === 'Tab') change = timed.change;
+			if (chord === pair[0][0]) change = timed.change;
 		}
 	}
 	await expectRestored(page);
@@ -2420,5 +2581,280 @@ test.describe('perf a/b, main thread: the first mount of 392k blocks citing foot
 
 	test('mount-footnotes', async ({ browser }) => {
 		await mountRow(browser, 'mount-footnotes', 'footnotes-ref', true);
+	});
+});
+
+/* ---- The keystroke gate's documents ---- */
+
+// The letters `perf-gate.perf.spec.ts` times, read on the main thread: its GATED_ROWS at the end of
+// block 0, its CONTAINER_INTERIOR_ROWS at a container's first leaf, and its READING_ROWS below.
+const GATE_SHAPES: Array<[id: RowId, shape: FixtureShape, bytes: number, live?: true]> = [
+	['letter-flat-prose-1mb', 'flat-prose', FIXTURE_BYTES],
+	['letter-nested-containers-1mb', 'nested-containers', FIXTURE_BYTES],
+	['letter-reference-heavy-1mb', 'reference-heavy', FIXTURE_BYTES],
+	['letter-table-heavy-1mb', 'table-heavy', FIXTURE_BYTES],
+	['letter-many-small-blocks-1mb', 'many-small-blocks', FIXTURE_BYTES],
+	['letter-giant-single-list-10mb', 'giant-single-list', 10 * FIXTURE_BYTES],
+	['letter-giant-single-blockquote-10mb', 'giant-single-blockquote', 10 * FIXTURE_BYTES],
+	['letter-giant-single-table-10mb', 'giant-single-table', 10 * FIXTURE_BYTES],
+	['letter-flat-prose-10mb', 'flat-prose', 10 * FIXTURE_BYTES],
+	['letter-many-small-blocks-10mb', 'many-small-blocks', 10 * FIXTURE_BYTES],
+	['letter-reference-heavy-10mb', 'reference-heavy', 10 * FIXTURE_BYTES],
+	['letter-flat-prose-1mb-live', 'flat-prose', FIXTURE_BYTES, true],
+	['letter-nested-containers-1mb-live', 'nested-containers', FIXTURE_BYTES, true]
+];
+
+const INTERIOR_SHAPES: Array<[id: RowId, shape: FixtureShape, leaf: number[], bytes: number]> = [
+	['interior-giant-single-list-1mb', 'giant-single-list', [0, 0, 0], FIXTURE_BYTES],
+	['interior-giant-single-blockquote-1mb', 'giant-single-blockquote', [0, 0], FIXTURE_BYTES],
+	['interior-giant-single-table-1mb', 'giant-single-table', [0, 0, 0], FIXTURE_BYTES],
+	['interior-giant-single-list-10mb', 'giant-single-list', [0, 0, 0], 10 * FIXTURE_BYTES]
+];
+
+const READS = [...BRIDGE, 'startPositionReads', 'stopPositionReads'];
+
+/** What is wrong with the listener's reads, if it didn't place a byte for each of `edits`. */
+async function readsWrong(page: Page, edits: number): Promise<string | null> {
+	const reads: (number | null)[] = await page.evaluate(() =>
+		(window as any).__test.stopPositionReads()
+	);
+	return reads.length >= edits && !reads.includes(null)
+		? null
+		: `the listener placed ${reads.filter((at) => at !== null).length} of ${edits} edits`;
+}
+
+test.describe("perf a/b, main thread: a letter typed in the keystroke gate's documents", () => {
+	for (const [id, shape, bytes, live] of GATE_SHAPES) {
+		test(id, async ({ page }) => {
+			const open = (editor: EditorPage) => editor.goto(live ? '?presentationMode=live' : '');
+			const editor = await load(page, id, typingFixture(shape, bytes), open);
+			await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	}
+
+	for (const [id, shape, leaf, bytes] of INTERIOR_SHAPES) {
+		test(id, async ({ page }) => {
+			const editor = await load(page, id, generateFixture(shape, bytes));
+			await editor.focusBlockAtPath(leaf, Number.MAX_SAFE_INTEGER);
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+		});
+	}
+
+	for (const [id, bytes] of [
+		['reading-many-small-blocks-1mb', FIXTURE_BYTES],
+		['reading-many-small-blocks-10mb', 10 * FIXTURE_BYTES]
+	] as const) {
+		test(id, async ({ page }) => {
+			const source = generateFixture('many-small-blocks', bytes);
+			const editor = await load(page, id, source, undefined, READS);
+			await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+			await page.evaluate(() => (window as any).__test.startPositionReads());
+			await letterRow(editor, id, { path: [0] }, TYPED_KEYS, await workMeter(page));
+			const wrong = await readsWrong(page, TYPED_KEYS + 1);
+			if (wrong !== null) throw new Error(wrong);
+		});
+	}
+
+	// Enter opens the paragraph untimed, and the letter that fills it is the timed key.
+	test('reading-new-paragraph', async ({ page }) => {
+		const editor = await load(page, 'reading-new-paragraph', smallBlocks(), undefined, READS);
+		await page.evaluate(() => (window as any).__test.startPositionReads());
+		const blocks = (await snapshot(page, { path: [0] })).blocks;
+		await editRow(editor, 'reading-new-paragraph', {
+			place: async () => {
+				await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+				await page.keyboard.press('Enter');
+				await page.waitForFunction(
+					(n) => (window as any).__test.getDocument().children.length === n,
+					blocks + 1
+				);
+			},
+			key: 'x',
+			press: () => page.keyboard.press('x'),
+			watch: { path: [1] },
+			samples: LEAF_SAMPLES,
+			meter: await workMeter(page)
+		});
+		const reads: (number | null)[] = await page.evaluate(() =>
+			(window as any).__test.stopPositionReads()
+		);
+		// An undo's edit names no block, so only the letters' reads place a byte.
+		const placed = reads.filter((at) => at !== null && at > 0).length;
+		if (placed < LEAF_SAMPLES + 1) throw new Error(`the listener placed ${placed} new paragraphs`);
+	});
+});
+
+/* ---- A deep quote, a split, an undo ---- */
+
+const QUOTE_DEPTH = 6;
+
+/** A quote six deep holding 500 paragraphs, over 1 MB of small blocks. */
+function deepQuote(): string {
+	const marker = '> '.repeat(QUOTE_DEPTH);
+	const lines = Array.from({ length: 500 }, (_, i) => `${marker}deep paragraph ${i} of the quote`);
+	return lines.join(`\n${marker.trimEnd()}\n`) + '\n\n' + smallBlocks();
+}
+
+/** The bytes the source grew by since the load. */
+const grownSinceLoad = (page: Page): Promise<number> =>
+	page.evaluate(() => {
+		const w = window as any;
+		return w.__test.getSource().replace(/\s+$/, '').length - w.__abBefore.length;
+	});
+
+/** Ctrl+Z on a letter typed at the end of the first block, timed to the block losing it, with
+ *  `peers` peer letters written mid-document between the letter and the undo. */
+async function undoRow(page: Page, id: RowId, peers: number): Promise<void> {
+	const needs = peers > 0 ? [...BRIDGE, 'peerWrite'] : BRIDGE;
+	const editor = await load(page, id, smallBlocks(), undefined, needs);
+	const at = await middleSpace(page);
+	const watch = { path: [0] };
+	const loaded = await snapshot(page, watch);
+	await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+	const meter = await workMeter(page);
+	const samples: number[] = [];
+	const work: Work[] = [];
+	for (let i = -1; i < LEAF_SAMPLES; i++) {
+		const deadline = i < 0 ? FIRST_DEADLINE_MS : DEADLINE_MS;
+		const typed = await timedKey(page, 'x', watch, () => page.keyboard.press('x'), deadline);
+		if (!('ms' in typed)) throw new Error('a typed letter left the first block as it was');
+		await page.evaluate(
+			({ at, peers }) => {
+				for (let k = 0; k < peers; k++) (window as any).__test.peerWrite(at, at, 'p');
+			},
+			{ at, peers }
+		);
+		await editor.waitForRenderFlush();
+		const press = () => page.keyboard.press('ControlOrMeta+z');
+		const timed = await timedKey(page, 'z', watch, press, deadline, meter, loaded);
+		if ('unheard' in timed) throw new Error('no Ctrl+Z keydown reached the page');
+		if ('unchanged' in timed) throw new Error('Ctrl+Z never took the letter back');
+		if (i >= 0) samples.push(timed.ms);
+		if (i >= 0 && timed.work) work.push(timed.work);
+	}
+	const grown = await grownSinceLoad(page);
+	const wanted = peers * (LEAF_SAMPLES + 1);
+	if (grown !== wanted) throw new Error(`the document grew ${grown} bytes, not ${wanted}`);
+	reportWork(id, work, samples, { blocks: 0, bytes: grown });
+}
+
+/** 5,000 items, the seventh holding a nested item under a blank line. */
+function looseNestedList(): string {
+	const items = Array.from({ length: 5000 }, (_, i) => `- item ${i}`);
+	items[LIST_ITEM] += '\n\n  - nested';
+	return items.join('\n') + '\n';
+}
+
+test.describe('perf a/b, main thread: a deep quote, a split, an undo', () => {
+	test('deep-quote-letter', async ({ page }) => {
+		const editor = await load(page, 'deep-quote-letter', deepQuote());
+		const leaf = await page.evaluate(() => {
+			const path = [0];
+			let node = (window as any).__test.getDocument().children[0];
+			while (node.kind === 'blockquote') {
+				node = node.children[0];
+				path.push(0);
+			}
+			return path;
+		});
+		if (leaf.length !== QUOTE_DEPTH + 1) throw new Error(`the quote is ${leaf.length - 1} deep`);
+		await editor.focusBlockAtPath(leaf, Number.MAX_SAFE_INTEGER);
+		await letterRow(editor, 'deep-quote-letter', { path: [0] }, TYPED_KEYS, await workMeter(page));
+	});
+
+	test('prose-split-10mb', async ({ page }) => {
+		const prose = generateFixture('flat-prose', 10 * FIXTURE_BYTES);
+		const editor = await load(page, 'prose-split-10mb', prose);
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		const split: KeyPair = [
+			['Enter', 'enter'],
+			['Backspace', 'backspace']
+		];
+		await keyPairRow(page, 'prose-split-10mb', { path: [0], span: 2 }, split);
+	});
+
+	test('undo-letter', async ({ page }) => {
+		await undoRow(page, 'undo-letter', 0);
+	});
+
+	test('shift-tab-loose-item', async ({ page }) => {
+		const editor = await load(page, 'shift-tab-loose-item', looseNestedList());
+		const leaf = [0, LIST_ITEM, 1, 0, 0];
+		await itemEnd(page, leaf);
+		await editRow(editor, 'shift-tab-loose-item', {
+			place: () => editor.focusBlockAtPath(leaf, 1),
+			key: 'tab',
+			press: () => page.keyboard.press('Shift+Tab'),
+			watch: { path: [0] },
+			samples: LEAF_SAMPLES,
+			meter: await workMeter(page)
+		});
+	});
+});
+
+/* ---- Beside a peer ---- */
+
+test.describe('perf a/b, main thread: beside a peer, 1 MB of small blocks', () => {
+	test('peer-write', async ({ page }) => {
+		const editor = await load(page, 'peer-write', smallBlocks(), undefined, [
+			...BRIDGE,
+			'peerWrite'
+		]);
+		const at = await middleSpace(page);
+		const meter = await workMeter(page);
+		const frames: number[] = [];
+		const work: Work[] = [];
+		for (let i = -1; i < LEAF_SAMPLES; i++) {
+			await editor.waitForRenderFlush();
+			const before = await meter();
+			const ms = await page.evaluate(
+				(at) =>
+					new Promise<number>((done) => {
+						const start = performance.now();
+						(window as any).__test.peerWrite(at, at, 'p');
+						requestAnimationFrame(() => done(performance.now() - start));
+					}),
+				at
+			);
+			if (i < 0) continue;
+			work.push(workBetween(before, await meter()));
+			frames.push(ms);
+		}
+		const grown = await grownSinceLoad(page);
+		if (grown !== LEAF_SAMPLES + 1) throw new Error(`the peer's letters added ${grown} bytes`);
+		reportWork('peer-write', work, frames, { blocks: 0, bytes: grown });
+	});
+
+	test('peer-letter', async ({ page }) => {
+		const editor = await load(page, 'peer-letter', smallBlocks(), undefined, [
+			...BRIDGE,
+			'peerWrite'
+		]);
+		const at = await middleSpace(page);
+		await editor.focusBlockAtPath([0], Number.MAX_SAFE_INTEGER);
+		const peer = async () => {
+			await page.evaluate((at) => (window as any).__test.peerWrite(at, at, 'p'), at);
+			await editor.waitForRenderFlush();
+		};
+		// A letter and a peer's letter for every key, the peer's a block the key doesn't watch.
+		const check = async () => {
+			const grown = await grownSinceLoad(page);
+			const wanted = 2 * (TYPED_KEYS + 1);
+			return grown === wanted ? null : `${grown} more bytes, not ${wanted}`;
+		};
+		await letterRow(
+			editor,
+			'peer-letter',
+			{ path: [0] },
+			TYPED_KEYS,
+			await workMeter(page),
+			peer,
+			check
+		);
+	});
+
+	test('peer-undo', async ({ page }) => {
+		await undoRow(page, 'peer-undo', 50);
 	});
 });

@@ -203,10 +203,13 @@ export async function measureTypingLatency(
 	mode: PresentationMode = 'source'
 ): Promise<LatencyMeasurement> {
 	await editor.goto(mode === 'source' ? '' : `?presentationMode=${mode}`);
-	const fixture = NEEDS_PROSE_TARGET.has(shape)
-		? PROSE_TARGET + '\n' + generateFixture(shape, bytes)
-		: generateFixture(shape, bytes);
-	return measureTypingIntoDocument(page, editor, fixture, keystrokes);
+	return measureTypingIntoDocument(page, editor, typingFixture(shape, bytes), keystrokes);
+}
+
+/** The document {@link measureTypingLatency} types into, at the end of its block 0. */
+export function typingFixture(shape: FixtureShape, bytes: number): string {
+	const fixture = generateFixture(shape, bytes);
+	return NEEDS_PROSE_TARGET.has(shape) ? PROSE_TARGET + '\n' + fixture : fixture;
 }
 
 /** A JavaScript fence of `lines` lines, then a paragraph, as one document. */
@@ -938,7 +941,7 @@ export async function measureKeyAfterPeer(
 }
 
 /** A byte past the first space after the document's middle, where the peer rows write. */
-const middleSpace = (page: Page): Promise<number> =>
+export const middleSpace = (page: Page): Promise<number> =>
 	page.evaluate(() => {
 		const text: string = (window as any).__test.getSource();
 		return text.indexOf(' ', text.length >> 1) + 1;

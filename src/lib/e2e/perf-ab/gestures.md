@@ -1,6 +1,6 @@
 # Feature: Perf A/B, gestures timed on several builds
 
-`scripts/ci/perf-ab.mjs` runs `gestures.spec.ts` against each compared build's production preview. It prints numbers and gates nothing. Without `PERF_AB_URL` and `PERF_AB_RESULTS` every row skips.
+`scripts/ci/perf-ab.mjs` runs `gestures.spec.ts` against each compared build's production preview. Its `--gate` (`npm run perf:compare`) fails when the tip got slower than a release, and runs every row but the ones `OUT_OF_GATE` names, which it leaves out for time. Without `PERF_AB_URL` and `PERF_AB_RESULTS` every row skips.
 
 ## Happy paths
 
@@ -23,11 +23,20 @@
 - In the same document on `?seed=hloccur`: 40 presses of ArrowRight from the start of a paragraph, a `:::note` body and a list item, each ending 41 characters in.
 - At the end of the first block of small blocks, read on the main thread: a letter typed after a 450 ms pause, at 10 MB (key: a letter typed mid-run there) and at 1 MB. Each paused letter opens one undo entry, and the mid-run letters open one between them. And at 10 MB, a letter after the document is loaded again with its own bytes and a pause (key: a paused letter), the first push after a load.
 - The first mount of 392k short paragraphs citing footnotes, on a fresh page each sample: from the load to the frame after block 0 shows its first reference numbered 1 (`?seed=footnotes-ref`) or its text (`?seed=callout`).
+- The letters the keystroke gate (`perf-gate.perf.spec.ts`) times, read on the main thread: one at the end of block 0 of each of its typed documents (a paragraph in front of a document that opens on a container, and two live-mode ones keyed to their source twins), one at the end of a giant list's, quote's and table's first leaf, and one at the end of the first of 1 MB and 10 MB of small blocks with a listener asking each edit's place (keyed to the same letter with none), every read placing a byte.
+- The first letter of a paragraph Enter just opened under the first block, with that listener, each undone.
+- A letter at the end of the first paragraph of a quote six deep, over 1 MB of small blocks.
+- Enter, then Backspace, at the end of the first block of 10 MB of flat prose, each pair putting the bytes back.
+- Ctrl+Z on a letter typed at the end of the first block of 1 MB of small blocks, timed to the block losing it.
+- Beside a peer, in the same document: a peer's letter written mid-document, timed from the write to the next frame; a letter at the end of the first block right after a peer's letter (key: the letter alone); and Ctrl+Z on a letter after 50 peer letters (key: the undo alone), the peer letters staying.
+- Shift+Tab on a nested item under a blank line in the seventh item of a 5,000-item list, each undone.
 
 ## Edge cases
 
 - A build whose bridge lacks a call a row makes, whose route draws no footnote reference or outline, whose whole-block range reads back as another range, or whose first sample changes nothing or makes another edit reports the row as not on this ref, with the reason, instead of failing.
 - A plugin row whose paragraph sits at the top level or in a quote (no plugin took the construct), or a move row with no occurrence marked, reports not on this ref.
+- A peer row on a build whose bridge has no `peerWrite` reports not on this ref.
+- Under `--gate`, a row in `OUT_OF_GATE` skips and writes nothing.
 
 ## Error cases
 
@@ -36,3 +45,4 @@
 - Undos that don't put the document back byte for byte fail the row.
 - A move row whose caret ends anywhere but 41 characters into its paragraph fails.
 - A pause row whose letters open another count of undo entries fails.
+- A listener row whose listener placed no byte for an edit fails, and so does a peer row whose document didn't grow by the peer's letters.
