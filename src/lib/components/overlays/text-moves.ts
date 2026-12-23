@@ -1,6 +1,6 @@
 /**
- * Tells the overlays when text inside a block may have moved while the block's box kept its size,
- * which no resize observer sees. Whatever makes such a change reports it here, and each overlay
+ * Tells the overlays and the drawn caret when text inside a block may have moved while the block's
+ * box kept its size, which no resize observer sees. Whatever makes such a change reports it here, and each overlay
  * over that text measures once, a render later, against the rendered result.
  */
 
@@ -74,11 +74,15 @@ export function createTextMoves(): TextMoves {
 			root.addEventListener('error', onImage, true);
 			// jsdom has no font set.
 			const fonts = root.ownerDocument.fonts as FontFaceSet | undefined;
-			fonts?.addEventListener('loadingdone', movedEverywhere);
+			// Not `loadingdone`, which WebKit never fires. A load running since before the install has
+			// fired its `loading` already.
+			const onLoading = () => void fonts?.ready.then(movedEverywhere);
+			fonts?.addEventListener('loading', onLoading);
+			if (fonts?.status === 'loading') onLoading();
 			return () => {
 				root.removeEventListener('load', onImage, true);
 				root.removeEventListener('error', onImage, true);
-				fonts?.removeEventListener('loadingdone', movedEverywhere);
+				fonts?.removeEventListener('loading', onLoading);
 			};
 		}
 	};

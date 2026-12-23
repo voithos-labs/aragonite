@@ -99,7 +99,7 @@ test.describe('image popover anchoring', () => {
 	});
 
 	// A web font's swap moves the text above the image without resizing anything the overlay
-	// watched, and the font set's `loadingdone` is the one sign of it.
+	// watched, and the font set's `loading` and `ready` are the one sign of it in every engine.
 	test('overlay re-anchors when a font load moves the text above it', async ({ page }) => {
 		await editor.loadContent(
 			'# heading\n\nfiller paragraph one.\n\n![cat|200](/test-fixtures/sample.png)\n'
@@ -125,7 +125,7 @@ test.describe('image popover anchoring', () => {
 		await editor.waitForResizeObserverFlush();
 		expect(Math.abs(await gap())).toBeGreaterThan(20);
 
-		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loading')));
 		await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
 	});
 

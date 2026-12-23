@@ -25,6 +25,15 @@ browser's own caret would do there, and the observer to every block that shares 
   size change with no edit), so the row's height still reaches the table's windowing
   - Miss-analysis: the shared size watch kept one listener per element, and the drawn caret watches
     the cell a row also watches; no row put two watchers on one element
+- A web font that lands after the typing's last paint, in a paragraph that keeps its height: the bar
+  follows its caret, where it used to stay mid-word until the next key
+  - Miss-analysis: the size watch was thought to cover a font load, and no row landed one in a block
+    that kept its size
+  - Miss-analysis (WebKit): fonts were heard through `loadingdone`, which WebKit never fires, and the
+    only rows for it sent the event by hand
+- Two pictures on the caret's line, the shorter one landing last, so the line keeps its height: the
+  bar moves right with the text
+  - Miss-analysis: every late picture row grew its line, which the size watch hears
 - Live mode, a code chip's edge has two caret stops, drawn against the chip's own box rather than
   the range's, which is off by a few pixels there: inside, the bar sits in the chip's padding at
   its last letter (or its first, at the opener); outside, it sits 2px past the chip's border
