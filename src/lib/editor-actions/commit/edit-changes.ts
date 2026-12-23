@@ -45,7 +45,7 @@ export function createEditChanges(): EditChanges {
 		},
 		listening: () => listeners > 0,
 		heard(write, doc) {
-			if (listeners > 0) pending.push(capture(write, doc));
+			if (listeners > 0) pending.push(captured(write, doc));
 		},
 		take(after) {
 			const writes = pending;
@@ -75,9 +75,8 @@ export function followChanges(
 ): () => void {
 	return of.starts.follow({
 		heard(write) {
-			let read = reads.get(write);
-			if (!read) reads.set(write, (read = writeAndUndo(write, of.doc(), of.after)));
-			heard(read);
+			const own = captured(write, of.doc());
+			heard(() => workedOut(own, of.after));
 		},
 		readsBefore: () => true,
 		readsChanges: () => true
@@ -86,26 +85,27 @@ export function followChanges(
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
-const reads = new WeakMap<HeardWrite, () => WriteAndUndo>();
+const captures = new WeakMap<HeardWrite, Capture>();
 
-function writeAndUndo(
-	write: HeardWrite,
-	doc: DocumentView,
-	after: () => string
-): () => WriteAndUndo {
-	const heard = capture(write, doc);
-	let made: WriteAndUndo | null = null;
-	return () => (made ??= workOut());
+/** `write` captured once, for the `edit` listeners and all who follow it. */
+function captured(write: HeardWrite, doc: DocumentView): Capture {
+	let own = captures.get(write);
+	if (!own) captures.set(write, (own = capture(write, doc)));
+	return own;
+}
 
-	function workOut(): WriteAndUndo {
-		const changes = smallestOf(heard, after);
+/** `own`'s smallest changes and their undo, cut at the first read; `after` is the text it left. */
+function workedOut(own: Capture, after: () => string): WriteAndUndo {
+	if (!own.made) {
+		const changes = smallestOf(own, after);
 		// Each change sits inside one run, so the bytes it replaced are that run's.
 		const slice = (from: number, to: number) => {
-			const run = heard.runs?.find((each) => each.from <= from && to <= each.to);
-			return run ? run.old.slice(from - run.from, to - run.from) : heard.old.slice(from, to);
+			const run = own.runs?.find((each) => each.from <= from && to <= each.to);
+			return run ? run.old.slice(from - run.from, to - run.from) : own.old.slice(from, to);
 		};
-		return { changes, undo: invertChanges(changes, { slice }) };
+		own.made = { changes, undo: invertChanges(changes, { slice }) };
 	}
+	return own.made;
 }
 
 /** One write: each run it changed with the bytes the run replaced, or, where it couldn't say, the
@@ -113,6 +113,8 @@ function writeAndUndo(
 interface Capture {
 	runs: Run[] | null;
 	old: string;
+	/** What it changed, once a reader asked. */
+	made?: WriteAndUndo;
 }
 
 interface Run extends ByteChange {
@@ -177,7 +179,7 @@ function changesOf(writes: readonly Capture[], after: () => string): readonly Ch
 	const below: ByteChange[][] = [];
 	const merged = () => [...below.splice(0).reverse().flat(), ...out];
 	for (const write of writes.slice(from)) {
-		const changes = smallestOf(write, after);
+		const { changes } = workedOut(write, after);
 		if (changes.length === 0) continue;
 		const floor = (below.at(-1) ?? out)[0]?.from ?? Infinity;
 		if (changes[changes.length - 1].to <= floor) below.push(changes);

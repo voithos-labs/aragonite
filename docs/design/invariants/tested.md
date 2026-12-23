@@ -219,5 +219,5 @@ keyboard's with no keydown, stands for its key. `keybinding-overrides.spec.ts`, 
 
 **G4.512 · The smallest changes cost a count.** `smallestChanges` keys each line at most once and
 trims each line pair once, so it is linear: a key in a 1 MB list keys no line. A write's own
-changes are asked for only while an open draft or an `edit` listener reads them.
-`smallest-changes-cost.test.ts`.
+changes are asked for only while an open draft or an `edit` listener reads them, and one key is cut
+once however many read it. `smallest-changes-cost.test.ts`, `key-changes-cut-once.svelte.test.ts`.
