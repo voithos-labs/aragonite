@@ -9,9 +9,9 @@ import {
 	composeChanges,
 	invertChanges,
 	mapChanges,
-	mapPos,
-	type ByteChange
+	mapPos
 } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { splitsLineEndingPair } from '#lib/core/line-ending-pairs.js';
 import { splitsSurrogatePair } from '#lib/core/lines.js';
 import { freshOrFixedSeed } from '../invariants/arbitraries/property-seed';
@@ -24,7 +24,7 @@ const spec = fc.array(fc.record({ at: fc.nat(), len: fc.nat({ max: 4 }), insert:
 	maxLength: 4
 });
 
-const apply = (doc: string, changes: readonly ByteChange[]) =>
+const apply = (doc: string, changes: readonly Change[]) =>
 	changedBytes(doc, 0, doc.length, changes);
 const splits = (doc: string, at: number) =>
 	splitsLineEndingPair(doc, at) || splitsSurrogatePair(doc, at);
@@ -32,7 +32,7 @@ const stopsOf = (doc: string) =>
 	Array.from({ length: doc.length + 1 }, (_, i) => i).filter((i) => !splits(doc, i));
 
 /** A write on `doc` drawn from `specs`, every end between two whole characters. */
-function writeOn(doc: string, specs: { at: number; len: number; insert: string }[]): ByteChange[] {
+function writeOn(doc: string, specs: { at: number; len: number; insert: string }[]): Change[] {
 	const stops = stopsOf(doc);
 	const picks = specs.map((s) => ({ ...s, at: s.at % stops.length })).sort((a, b) => a.at - b.at);
 	let reached = 0;
@@ -44,7 +44,7 @@ function writeOn(doc: string, specs: { at: number; len: number; insert: string }
 }
 
 /** Why `changes` can't apply to `doc` as one write, or null. */
-function malformed(doc: string, changes: readonly ByteChange[]): string | null {
+function malformed(doc: string, changes: readonly Change[]): string | null {
 	let reached = 0;
 	for (const { from, to } of changes) {
 		if (from < reached || to < from || to > doc.length) return `out of order at ${from}`;
@@ -54,7 +54,7 @@ function malformed(doc: string, changes: readonly ByteChange[]): string | null {
 	return null;
 }
 
-const inserted = (changes: readonly ByteChange[]) => changes.map((c) => c.insert).join('');
+const inserted = (changes: readonly Change[]) => changes.map((c) => c.insert).join('');
 
 describe('G1.345 a write moved, composed and inverted keeps its bytes', () => {
 	it('converges both ways, keeps every inserted byte and splits no pair', () => {
@@ -105,7 +105,7 @@ describe('G1.345 a write moved, composed and inverted keeps its bytes', () => {
 		fc.assert(
 			fc.property(text(10), spec, (doc, ws) => {
 				const w = writeOn(doc, ws);
-				const textStart = (run: ByteChange) =>
+				const textStart = (run: Change) =>
 					apply(doc.slice(0, run.from), w.slice(0, w.indexOf(run))).length;
 				for (const p of stopsOf(doc)) {
 					const point = [{ from: p, to: p, insert: '·' }];

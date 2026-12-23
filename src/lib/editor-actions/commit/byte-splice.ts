@@ -20,7 +20,8 @@ import {
 	type SpliceReading,
 	type SpliceWindow
 } from '../../tree-operations/byte-splice';
-import { mapPos, type ByteChange } from '../../tree-operations/byte-changes';
+import { mapPos } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import {
 	applyStructuralChangeToIdsRefs,
 	replaceReadBack,
@@ -177,7 +178,7 @@ export function createByteSplice(
 
 		/** `changes` read as given. Vouching forgets a kept record found off the tree, so the read is
 		 *  made once more from a fresh measure, since a peer's changes can't be asked for again. */
-		function exactly(changes: readonly ByteChange[]) {
+		function exactly(changes: readonly Change[]) {
 			let reading = spliceReading(was, before, changes, grammar);
 			if (reading && !tookTreeBytes(deps, reading)) {
 				was = deps.bytes.measured();
@@ -264,10 +265,12 @@ function keptSelection(
 	const live = gap ? { gapCaret: gap } : readCurrentSelection(deps.selectionState, deps.blockRefs);
 	// Cells selected whole have no bytes to stand at, so they are left as they are.
 	if (!live || ('focus' in live && live.focus.cellCoordinate)) return null;
-	const reread = (path: readonly number[]) =>
-		windows.some(({ at, count }) => path[0] >= at && path[0] < at + count);
 	// A gap caret is cleared by every write, and so is a range the editor holds.
-	if (!gap && !deps.selectionState.ownsRange && !('focus' in live && reread(live.focus.path)))
+	if (
+		!gap &&
+		!deps.selectionState.ownsRange &&
+		!('focus' in live && readsAgain(windows, live.focus.path[0]))
+	)
 		return null;
 	return selectionBytes(deps.bytes.measured(), live);
 }
@@ -275,7 +278,7 @@ function keptSelection(
 /** `at` past `changes`, then `past`. */
 function moved(
 	at: SpliceLanding,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	past: (at: number) => number
 ): SpliceLanding {
 	const to = (byte: number, assoc: 1 | -1) => past(mapPos(byte, changes, assoc));

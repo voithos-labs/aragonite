@@ -7,29 +7,23 @@
 
 import { splitLines, splitsSurrogatePair } from '../core/lines';
 import { splitsLineEndingPair } from '../core/line-ending-pairs';
+import type { Change } from '../core/change';
 import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
 import { devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { changeCuts } from '../perf/instruments';
 
-/** One run of the current bytes replaced: `[from, to)` gives way to `insert`. */
-export interface ByteChange {
-	from: number;
-	to: number;
-	insert: string;
-}
-
 /** `after` as changes to `before`: none when they're equal, else the one run between their
  *  shared start and end. */
-export const changesBetween = (before: string, after: string): ByteChange[] =>
+export const changesBetween = (before: string, after: string): Change[] =>
 	trimmedChange(before, over(before, after), null);
 
 /** `change` cut to the one run it changes; `typedEnd`, where typed text ends in its `insert`, says
  *  which of several equal places the text went in. */
 export function trimmedChange(
 	before: string,
-	{ from, to, insert }: ByteChange,
+	{ from, to, insert }: Change,
 	typedEnd: number | null
-): ByteChange[] {
+): Change[] {
 	const old = before.slice(from, to);
 	if (old === insert) return [];
 	const [head, oldEnd, newEnd] = trim(old, insert, typedEnd ?? -1);
@@ -40,10 +34,10 @@ export function trimmedChange(
  *  where their count changed, each pair trimmed, and a pair's text found whole in the other kept. */
 export function smallestChanges(
 	before: string,
-	change: ByteChange,
+	change: Change,
 	typedEnd: number | null,
 	lineKey: (line: string) => string
-): ByteChange[] {
+): Change[] {
 	const [cut] = trimmedChange(before, change, typedEnd);
 	if (!cut) return [];
 	const start = cut.from && before.lastIndexOf('\n', cut.from - 1) + 1;
@@ -60,7 +54,7 @@ export function smallestChanges(
 		while (head < most && same(head, head)) head++;
 		while (tail < most - head && same(a.length - 1 - tail, b.length - 1 - tail)) tail++;
 	}
-	const out: ByteChange[] = [];
+	const out: Change[] = [];
 	let at = start;
 	let typed = typedEnd === null ? -1 : change.from + typedEnd - start;
 	const pair = (x: string, y: string) => {
@@ -79,10 +73,10 @@ export function smallestChanges(
 export function writeChanges(
 	before: string,
 	after: string,
-	exact: readonly ByteChange[] | null,
+	exact: readonly Change[] | null,
 	typedEnd: number | null,
 	lineKey: (line: string) => string
-): ByteChange[] {
+): Change[] {
 	if (!exact?.length) return smallestChanges(before, over(before, after), typedEnd, lineKey);
 	const made = changedBytes(before, 0, before.length, exact);
 	// Compose joins a change to the one it touches, which may leave equal bytes at the join's ends.
@@ -96,7 +90,7 @@ export function changedBytes(
 	before: string,
 	from: number,
 	to: number,
-	made: readonly ByteChange[]
+	made: readonly Change[]
 ): string {
 	let text = '';
 	let at = from;
@@ -109,16 +103,16 @@ export function changedBytes(
 
 /** `changes` counted from `from`, or null when one falls outside `[from, to]`. */
 export function changesWithin(
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	from: number,
 	to: number
-): ByteChange[] | null {
+): Change[] | null {
 	const out = changes.map((c) => ({ from: c.from - from, to: c.to - from, insert: c.insert }));
 	return changes.every((c) => c.from >= from && c.to <= to) ? out : null;
 }
 
 /** The whole lines `change` leaves where it was made. */
-export function writtenLines(before: string, change: ByteChange): string[] {
+export function writtenLines(before: string, change: Change): string[] {
 	const from = before.lastIndexOf('\n', change.from - 1) + 1;
 	// Through the line break, so a CRLF line's `\r` leaves with its ending.
 	const end = before.indexOf('\n', change.to);
@@ -127,7 +121,7 @@ export function writtenLines(before: string, change: ByteChange): string[] {
 }
 
 /** The whole lines of `before` that `change` writes over. */
-export function takenLines(before: string, change: ByteChange): string[] {
+export function takenLines(before: string, change: Change): string[] {
 	const from = before.lastIndexOf('\n', change.from - 1) + 1;
 	const end = before.indexOf('\n', change.to);
 	return splitLines(before.slice(from, end < 0 ? before.length : end + 1)).map((l) => l.text);
@@ -135,7 +129,7 @@ export function takenLines(before: string, change: ByteChange): string[] {
 
 /** Where `pos` stands after `changes`, one write's in the bytes before it: before a replaced run's
  *  new text when the run starts at `pos`, else on the `assoc` side of text written at it or over it. */
-export function mapPos(pos: number, changes: readonly ByteChange[], assoc: 1 | -1 = 1): number {
+export function mapPos(pos: number, changes: readonly Change[], assoc: 1 | -1 = 1): number {
 	let moved = 0;
 	for (const { from, to, insert } of changes) {
 		if (from > pos || (from === pos && (to > from || assoc < 0))) break;
@@ -148,11 +142,11 @@ export function mapPos(pos: number, changes: readonly ByteChange[], assoc: 1 | -
 /** `changes` moved past `past`, another write on the same bytes; where both write text from one
  *  byte, `remote` names the write whose text goes first. A delete keeps clear of the other's text. */
 export function mapChanges(
-	changes: readonly ByteChange[],
-	past: readonly ByteChange[],
+	changes: readonly Change[],
+	past: readonly Change[],
 	remote: 'past' | 'changes'
-): ByteChange[] {
-	const moved: ByteChange[] = [];
+): Change[] {
+	const moved: Change[] = [];
 	for (const { from, to, insert } of changes) {
 		const at = textAt(from, past, remote === 'past');
 		if (insert) moved.push({ from: at, to: at, insert });
@@ -176,15 +170,13 @@ export function mergedText(before: string, mine: string, theirs: string): string
 }
 
 /** `first`, then `then` in the bytes `first` left, as one write on the bytes before `first`. */
-export function composeChanges(
-	first: readonly ByteChange[],
-	then: readonly ByteChange[]
-): ByteChange[] {
-	const out: ByteChange[] = [];
-	const add = (change: ByteChange) => {
+export function composeChanges(first: readonly Change[], then: readonly Change[]): Change[] {
+	const out: Change[] = [];
+	const add = (change: Change) => {
 		const last = out.at(-1);
-		if (last?.to === change.from) [last.to, last.insert] = [change.to, last.insert + change.insert];
-		else out.push({ ...change });
+		if (last?.to === change.from)
+			out[out.length - 1] = { ...last, to: change.to, insert: last.insert + change.insert };
+		else out.push(change);
 	};
 	const rest = [...first];
 	let i = 0;
@@ -218,10 +210,7 @@ export function composeChanges(
 
 /** The write that undoes `changes`, which were made to `before`: only the bytes they replaced are
  *  read. */
-export function invertChanges(
-	changes: readonly ByteChange[],
-	before: Pick<string, 'slice'>
-): ByteChange[] {
+export function invertChanges(changes: readonly Change[], before: Pick<string, 'slice'>): Change[] {
 	let grown = 0;
 	return changes.map(({ from, to, insert }) => {
 		const at = from + grown;
@@ -232,7 +221,7 @@ export function invertChanges(
 
 // Where text written at `pos` lands among `past`'s: after the text of a past change at `pos` when
 // `pastFirst`, and after a past replace's text when `pos` is inside its run, so both ways converge.
-function textAt(pos: number, past: readonly ByteChange[], pastFirst: boolean): number {
+function textAt(pos: number, past: readonly Change[], pastFirst: boolean): number {
 	let moved = 0;
 	for (const { from, to, insert } of past) {
 		if (from > pos || (from === pos && !pastFirst)) break;
@@ -242,7 +231,7 @@ function textAt(pos: number, past: readonly ByteChange[], pastFirst: boolean): n
 }
 
 // Bytes `[from, to)` that `past` left whole, deleted where `past` left them.
-const deleted = (from: number, to: number, past: readonly ByteChange[]): ByteChange => ({
+const deleted = (from: number, to: number, past: readonly Change[]): Change => ({
 	from: mapPos(from, past, 1),
 	to: mapPos(to, past, -1),
 	insert: ''
@@ -272,7 +261,7 @@ function trim(a: string, b: string, typed: number): [number, number, number] {
 
 // One line pair's changes, `x` standing at byte `at`: the trimmed run, or the bytes either side of
 // one text found whole inside the other, as a format chord's two markers.
-function pieces(x: string, y: string, at: number, typed: number): ByteChange[] {
+function pieces(x: string, y: string, at: number, typed: number): Change[] {
 	if (devChecksOn) changeCuts.pairsTrimmed++;
 	const [head, xEnd, yEnd] = trim(x, y, typed);
 	const [old, now] = [x.slice(head, xEnd), y.slice(head, yEnd)];
@@ -290,7 +279,7 @@ function pieces(x: string, y: string, at: number, typed: number): ByteChange[] {
 	return run(head, xEnd, now);
 }
 
-const over = (before: string, after: string): ByteChange => ({
+const over = (before: string, after: string): Change => ({
 	from: 0,
 	to: before.length,
 	insert: after

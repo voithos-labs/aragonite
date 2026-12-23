@@ -255,12 +255,18 @@ export function emptyParagraph(leadingTrivia: string, lineEnding: string): CstNo
 
 // ── Path resolution ──
 
+/** What a path starts from: the document, a commit's working body, or a block. */
+export type BlockParentView = { readonly children?: readonly NodeView[] };
+
 // Overloaded rather than view-only so a mutable document yields mutable nodes:
 // a walk cannot introduce sharing, so the input's writability is the output's.
 export function nodeAt(doc: Document, path: readonly number[]): CstNode | Document | null;
-export function nodeAt(doc: DocumentView, path: readonly number[]): NodeView | DocumentView | null;
-export function nodeAt(doc: DocumentView, path: readonly number[]): NodeView | DocumentView | null {
-	let cur: NodeView | DocumentView = doc;
+export function nodeAt<T extends BlockParentView>(
+	top: T,
+	path: readonly number[]
+): NodeView | T | null;
+export function nodeAt(top: BlockParentView, path: readonly number[]): BlockParentView | null {
+	let cur = top;
 	for (const idx of path) {
 		if (!cur.children || idx < 0 || idx >= cur.children.length) return null;
 		cur = cur.children[idx];
@@ -271,9 +277,9 @@ export function nodeAt(doc: DocumentView, path: readonly number[]): NodeView | D
 /** The block at `path`, or null for a path that leads nowhere and for the empty path, which is
  *  the document itself. */
 export function blockNodeAt(doc: Document, path: readonly number[]): CstNode | null;
-export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeView | null;
-export function blockNodeAt(doc: DocumentView, path: readonly number[]): NodeView | null {
-	const node = nodeAt(doc, path);
+export function blockNodeAt(top: BlockParentView, path: readonly number[]): NodeView | null;
+export function blockNodeAt(top: BlockParentView, path: readonly number[]): NodeView | null {
+	const node = nodeAt(top, path);
 	return node !== null && isBlockNode(node) ? node : null;
 }
 
@@ -286,8 +292,8 @@ export function displayEndAt(doc: DocumentView, path: readonly number[]): number
 // Structural, not kind-based: a plugin may register `'document'` as a block kind, so only the
 // absence of `raw` tells the root apart.
 export function isBlockNode(node: CstNode | Document): node is CstNode;
-export function isBlockNode(node: NodeView | DocumentView): node is NodeView;
-export function isBlockNode(node: NodeView | DocumentView): boolean {
+export function isBlockNode(node: BlockParentView): node is NodeView;
+export function isBlockNode(node: BlockParentView): boolean {
 	return 'raw' in node;
 }
 

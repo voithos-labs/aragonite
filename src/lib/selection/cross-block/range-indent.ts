@@ -271,12 +271,12 @@ function writePress(
 	const top = scope.body;
 	// Read by identity before anything moves: a move carries leaves along unwritten.
 	const endLeaves = {
-		anchor: blockIn(top, ends.anchor.path),
-		focus: blockIn(top, ends.focus.path)
+		anchor: blockNodeAt(top, ends.anchor.path),
+		focus: blockNodeAt(top, ends.focus.path)
 	};
 	const lines = plan.lines.flatMap((shift) => {
-		const write = lineWrite(blockIn(top, shift.path), shift);
-		return write ? [{ leaf: blockIn(top, shift.path), path: shift.path, write }] : [];
+		const write = lineWrite(blockNodeAt(top, shift.path), shift);
+		return write ? [{ leaf: blockNodeAt(top, shift.path), path: shift.path, write }] : [];
 	});
 	const paths = plan.items.length > 0 ? moveItems(scope, plan.items, scan, grammar) : null;
 	const pathOf = (leaf: unknown, was: number[]) => paths?.get(leaf) ?? was;
@@ -305,7 +305,10 @@ function moveItems(
 ): Map<unknown, number[]> {
 	const top = scope.body;
 	// An item is found again by its first block, which a move carries along unwritten.
-	const order = moveOrder(items).map((s) => ({ ...s, first: blockIn(top, s.path)?.children?.[0] }));
+	const order = moveOrder(items).map((s) => ({
+		...s,
+		first: blockNodeAt(top, s.path)?.children?.[0]
+	}));
 	const find = itemFinder(
 		top,
 		scan,
@@ -338,8 +341,7 @@ function itemFinder(top: NodeParentView, scan: TopScan, firsts: readonly unknown
 		known = new Map(firsts.map((first) => [first, paths.get(first)?.slice(0, -1) ?? []]));
 		taken.clear();
 	};
-	const holds = (path: number[], first: unknown) =>
-		path.length > 0 && blockIn(top, path)?.children?.[0] === first;
+	const holds = (path: number[], first: unknown) => blockNodeAt(top, path)?.children?.[0] === first;
 	const guess = (path: number[]) => {
 		const shift = taken.get(path.slice(0, -1).join(',')) ?? 0;
 		return [...path.slice(0, -1), path[path.length - 1] - shift];
@@ -364,21 +366,10 @@ function itemFinder(top: NodeParentView, scan: TopScan, firsts: readonly unknown
 /** Whether an item holding `itemPath` already moved this press, taking this one with it. */
 function carriedBy(top: NodeParentView, itemPath: number[], moved: Set<unknown>): boolean {
 	for (let depth = itemPath.length - 1; depth > 0; depth--) {
-		const first = blockIn(top, itemPath.slice(0, depth))?.children?.[0];
+		const first = blockNodeAt(top, itemPath.slice(0, depth))?.children?.[0];
 		if (first && moved.has(first)) return true;
 	}
 	return false;
-}
-
-/** The block at `path` below `top`, the commit's working list or the document. */
-function blockIn(top: NodeParentView, path: readonly number[]): NodeView | undefined {
-	let node: NodeView | undefined;
-	let list: readonly NodeView[] | undefined = top.children;
-	for (const i of path) {
-		node = list?.[i];
-		list = node?.children;
-	}
-	return node;
 }
 
 /** The top-level blocks a press reads: from the first run of the range's loose list, where a nested

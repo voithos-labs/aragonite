@@ -15,7 +15,7 @@ import {
 import { takeDevWarns } from '#lib/test/support/warn-gate.js';
 import { createWriteHolds, writeOverWaiting } from '#lib/editor-actions/commit/remote-write.js';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
-import type { ByteChange } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import type { DocumentBytes } from '#lib/selection/range-bytes.js';
 
 beforeAll(installLayoutStubs);
@@ -80,7 +80,7 @@ function stubBytes(byteOf: (path: unknown, offset: number) => number | null): Do
 
 describe('writeOverWaiting', () => {
 	// The text block `two` starts at byte 5; the word `かん` goes in after `tw` (offset 2).
-	function mapped(peer: ByteChange) {
+	function mapped(peer: Change) {
 		const holds = createWriteHolds();
 		const landed: string[] = [];
 		holds.wait({ changes: [peer], land: () => landed.push('peer') });
@@ -94,7 +94,7 @@ describe('writeOverWaiting', () => {
 			{ path: docPathFrom([1]), before: 'two', after: 'twかんo', caret: 4, began: 2 }
 		);
 		const [splice] = commitSource.mock.calls[0] as unknown as [
-			{ changes: ByteChange[]; caret: { at: number } }
+			{ changes: Change[]; caret: { at: number } }
 		];
 		return { written, landed, changes: splice.changes, caret: splice.caret.at };
 	}

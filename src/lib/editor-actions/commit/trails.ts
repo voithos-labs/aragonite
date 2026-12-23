@@ -8,12 +8,8 @@
 
 import type { UndoEntry } from '../../undo/types';
 import type { DocumentView, NodeView } from '../../core/node-views';
-import {
-	mapChanges,
-	mapPos,
-	writeChanges,
-	type ByteChange
-} from '../../tree-operations/byte-changes';
+import { mapChanges, mapPos, writeChanges } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { changedRuns, measured, piecesOf, topsOf } from '../../tree-operations/top-level-starts';
 import { selectionBytes, selectionThrough } from '../../selection/range-bytes';
 import { lineKey } from '../../schema/line-keys';
@@ -98,8 +94,8 @@ type Text = DocumentEnds & { tops: readonly NodeView[] };
 
 /** The write that turns `from` into `to`: each run of blocks they don't share, cut to the bytes
  *  that differ. The two share every block a write left alone, so the runs are short. */
-function revertBetween(from: Text, to: DocumentView): ByteChange[] {
-	const out: ByteChange[] = [];
+function revertBetween(from: Text, to: DocumentView): Change[] {
+	const out: Change[] = [];
 	if (from.prefix !== to.prefix) out.push({ from: 0, to: from.prefix.length, insert: to.prefix });
 	let at = from.prefix.length;
 	let block = 0;
@@ -124,7 +120,7 @@ function revertBetween(from: Text, to: DocumentView): ByteChange[] {
 
 /** Every trail of `stack`, top first, moved past `changes`, a peer's write on the text the top
  *  applies to; carried down past each entry's parts, it reaches the next in that one's bytes. */
-function moveStack(stack: readonly UndoEntry[], changes: readonly ByteChange[]): void {
+function moveStack(stack: readonly UndoEntry[], changes: readonly Change[]): void {
 	let past = changes;
 	for (let i = stack.length - 1; i >= 0; i--) {
 		const { trail, snapshot, selection } = stack[i];
@@ -133,7 +129,7 @@ function moveStack(stack: readonly UndoEntry[], changes: readonly ByteChange[]):
 			trail.selection = selectionBytes(measured(snapshot), selection);
 			trail.moved = true;
 		}
-		const parts: ByteChange[][] = [];
+		const parts: Change[][] = [];
 		for (const part of trail.revert) {
 			const moved = mapChanges(part, past, 'past');
 			past = mapChanges(past, part, 'changes');

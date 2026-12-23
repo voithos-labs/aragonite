@@ -20,12 +20,8 @@ import type { EditorActionsDeps, UndoController } from '../deps';
 import { grammarStamp, sameGrammar } from './grammar-stamp';
 import { captureChange, changeAfter } from './change-record';
 import { serialize } from '../../core/serializer';
-import {
-	changedBytes,
-	changesBetween,
-	invertChanges,
-	type ByteChange
-} from '../../tree-operations/byte-changes';
+import { changedBytes, changesBetween, invertChanges } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { runsOf, spliceReading, type SpliceReading } from '../../tree-operations/byte-splice';
 import {
 	changedRun,
@@ -140,7 +136,7 @@ export function createHistoryActions(
 	}
 
 	/** The live document read again with `changesOf` its text made; null when they change nothing. */
-	function readingFor(changesOf: (text: string) => ByteChange[]): Reread | null {
+	function readingFor(changesOf: (text: string) => Change[]): Reread | null {
 		const read = (): Reread | null => {
 			const before = deps.bytes.source();
 			const was = deps.bytes.measured();
@@ -201,7 +197,7 @@ export function createHistoryActions(
 
 /** The changes that turn `text` into the bytes of `entry`'s snapshot, which was read under another
  *  grammar. */
-function snapshotChanges(entry: UndoEntry, text: string): ByteChange[] {
+function snapshotChanges(entry: UndoEntry, text: string): Change[] {
 	return changesBetween(text, serialize(entry.snapshot));
 }
 

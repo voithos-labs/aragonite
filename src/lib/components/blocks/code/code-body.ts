@@ -314,7 +314,7 @@ function cutRuns(text: string): string[] {
 }
 
 /** Each run's share of `tokens` (in drawing order), cut at the run's ends, in offsets into the run. */
-export function tokensByRun(
+function tokensByRun(
 	tokens: readonly CodeToken[],
 	runs: readonly { text: string }[]
 ): CodeToken[][] {

@@ -8,7 +8,7 @@ import { serialize } from '#lib/core/serializer.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { spliceReading } from '#lib/tree-operations/byte-splice.js';
-import type { ByteChange } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import {
 	disablePerfInstruments,
@@ -109,7 +109,7 @@ async function cost(shape: keyof typeof SHAPES, n: number, edit: 'paste' | 'remo
 	// Every container the editor opens carries its children's ids.
 	for (const block of deps.doc.children) assignChildIdsDeep(block);
 	const before = serialize(deps.doc);
-	const changes: ByteChange[] = [changeAt(shape, before, n, edit)];
+	const changes: Change[] = [changeAt(shape, before, n, edit)];
 	enablePerfInstruments();
 	resetPerfInstruments();
 	spliceReading(deps.bytes.measured(), before, changes, deps.reading.grammar);

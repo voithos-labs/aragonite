@@ -21,7 +21,7 @@ import {
 } from '../tree-operations/structural-change';
 import { applyRangesToText, expandReplacement } from '../search/replace';
 import { documentByteMap } from '../tree-operations/container-offsets';
-import type { ByteChange } from '../tree-operations/byte-changes';
+import type { Change } from '../core/change';
 import type { Match } from '../search/document-scan';
 import type { EditorActionsDeps, UndoController } from './deps';
 import { toEditEvent } from '../editor-events';
@@ -183,9 +183,9 @@ export function createSearchReplace(deps: EditorActionsDeps, controller: UndoCon
 	}
 
 	/** Each hit as a change to the document's bytes, its template filled in. */
-	function hitBytes(hits: readonly Match[], template: string): ByteChange[] | null {
+	function hitBytes(hits: readonly Match[], template: string): Change[] | null {
 		const map = documentByteMap(deps.bytes.measured());
-		const out: ByteChange[] = [];
+		const out: Change[] = [];
 		for (const hit of hits) {
 			const [from, to] = [map.byteOf(hit.path, hit.start), map.byteOf(hit.path, hit.end)];
 			if (from === null || to === null) return null;

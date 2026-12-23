@@ -35,7 +35,7 @@ import { isBlankText, ownTrailingLineEnding } from '../../core/lines';
 import { keepingListOrder } from './keeping-order';
 import type { MultiScopeTarget, PasteCommitCoordinator } from '../commit-deps';
 import type { OperationDetailMap } from '../../schema/operations';
-import type { BodyParent } from '../node-primitives';
+import { nodeAt, type BodyParent } from '../node-primitives';
 import { containerScopeState } from '../parent-scope';
 
 /** What item moves commit through: the scope of the block holding their writes, or the document's. */
@@ -69,7 +69,7 @@ export function liftNestedItem(
 	landing: (movedTo: number[]) => Landed = () => null
 ): Promise<boolean> {
 	const doc = commits.getDocScope().node as unknown as DocumentView;
-	const nestedAt = nodeIn(doc, [...outerPath, parentItemIdx])?.children?.indexOf(nestedList) ?? -1;
+	const nestedAt = nodeAt(doc, [...outerPath, parentItemIdx])?.children?.indexOf(nestedList) ?? -1;
 	if (nestedAt === -1) return Promise.resolve(false);
 	const itemPath = [...outerPath, parentItemIdx, nestedAt, nestedItemIdx];
 	return commitMove(commits, grammar, 'lift', itemPath, landing);
@@ -97,7 +97,7 @@ function commitMove(
 			target.write(view, (scope) => {
 				// A range's press checks its moves once, as a whole (G1.58).
 				movedTo = keepingListOrder(
-					() => nodeIn(scope.body, around)?.children ?? [],
+					() => nodeAt(scope.body, around)?.children ?? [],
 					() => (move === 'nest' ? nestItemBelow : liftItemBelow)(scope, itemPath, grammar)!
 				);
 			})
@@ -143,7 +143,7 @@ export function moveTarget(
 			write: (view, write) => tracked(view.body, () => write(view))
 		};
 	}
-	const node = nodeIn(doc, home) as NodeView;
+	const node = nodeAt(doc, home) as NodeView;
 	return {
 		scope: { node, state: containerScopeState(commits, node), path: [...home] },
 		write: (view, write) => {
@@ -188,7 +188,7 @@ function homeScope(view: ContainerScope, doc: DocumentView, home: readonly numbe
 		body: readOnly(doc, home) as unknown as BodyParent,
 		own: (path) =>
 			path.length < home.length
-				? [readOnly(nodeIn(doc, path) as CstNode, home)]
+				? [readOnly(nodeAt(doc, path) as CstNode, home)]
 				: [view.node, ...view.own(below(path))],
 		splice: (path, at, count, add) => view.splice(below(path), at, count, add),
 		writeLeaf: (path, write) => view.writeLeaf(below(path), write),
@@ -420,7 +420,7 @@ function nestPlace(top: BlockList, itemPath: readonly number[]): NestPlace | nul
 	const parentPath = itemPath.slice(0, -2);
 	const listAt = itemPath[itemPath.length - 2];
 	const index = itemPath[itemPath.length - 1];
-	const siblings = nodeIn(top, parentPath)?.children;
+	const siblings = nodeAt(top, parentPath)?.children;
 	const list = siblings?.[listAt];
 	if (!siblings || list?.kind !== 'list' || !list.children?.[index]) return null;
 	if (index > 0) {
@@ -441,19 +441,13 @@ function liftPlace(top: BlockList, itemPath: readonly number[]) {
 		nestedIdxInParent: itemPath[itemPath.length - 2],
 		nestedItemIdx: itemPath[itemPath.length - 1]
 	};
-	const outer = nodeIn(top, outerPath);
+	const outer = nodeAt(top, outerPath);
 	const holder = outer?.children?.[item.parentItemIdx]?.children;
 	const nested = holder?.[item.nestedIdxInParent];
 	// An item lifts out of a list in another list's item, never out of a quote in that item.
 	if (outer?.kind !== 'list' || !nested?.children?.[item.nestedItemIdx]) return null;
 	const startsRun = liftStartsRun(holder!, item.nestedIdxInParent, item.nestedItemIdx);
 	return { outerPath, item, startsRun };
-}
-
-function nodeIn(top: BlockList, path: readonly number[]): BlockList | undefined {
-	let node: BlockList | undefined = top;
-	for (const i of path) node = node?.children?.[i];
-	return node;
 }
 
 /** The block list at `path` below `scope`, owned: the scope's own body at its root. */

@@ -31,7 +31,7 @@ import {
 	type Measured,
 	type TopLevelChange
 } from '../../tree-operations/top-level-starts';
-import type { ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 
 /** What a write says it changed: its runs of top-level blocks, in document order, asked only
  *  while the record is measured or a follower listens; null, or a null answer, when the write
@@ -58,7 +58,7 @@ export interface DocumentEnds {
 /** What a write knows of its own bytes, asked only while a follower reads changes. */
 export interface WrittenChanges {
 	/** Its own changes, in the bytes before it; null where it doesn't know them. */
-	readonly exact?: readonly ByteChange[] | null;
+	readonly exact?: readonly Change[] | null;
 	/** Where a keystroke's typed text ends: a top-level block and an offset into its blank lines
 	 *  and bytes. */
 	readonly typedEnd?: { block: number; offset: number } | null;

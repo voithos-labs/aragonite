@@ -9,7 +9,8 @@ import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import { createSearchReplace } from '#lib/editor-actions/search-replace.js';
 import { makeNestedHarness, makeTopHarness } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
-import { changesBetween, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import { changesBetween } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { grammarWithout } from '#lib/test/harness/grammar-without.js';
 import { parse } from '#lib/core/parser.js';
 import { serialize } from '#lib/core/serializer.js';
@@ -47,7 +48,7 @@ async function spliced(
 	source: string,
 	after: string,
 	op: (typeof SPLICE_OPS)[number] = SPLICE_OPS[0],
-	changes: readonly ByteChange[] = changesBetween(source, after)
+	changes: readonly Change[] = changesBetween(source, after)
 ): Promise<ReturnType<typeof makeTopHarness>> {
 	const h = watched(makeTopHarness(source));
 	const wrote = await h.controller.commitSource({
@@ -65,7 +66,7 @@ async function spliced(
 const QUOTED = '- a\n- b\n- [x]:\n  > /u\n- d\n';
 const FREED = '- a\n- b\n- [x]:\n  /u\n- d\n';
 // Two changes, so neither writes nor takes the `[x]:` line, which would read the whole list again.
-const ADD_AND_FREE: ByteChange[] = [
+const ADD_AND_FREE: Change[] = [
 	{ from: QUOTED.indexOf('\n- [x]'), to: QUOTED.indexOf('\n- [x]'), insert: '\n- c' },
 	{ from: QUOTED.indexOf('> '), to: QUOTED.indexOf('> ') + 2, insert: '' }
 ];

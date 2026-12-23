@@ -11,7 +11,8 @@ import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { assignChildIdsDeep } from '#lib/block-id.js';
 import { spliceReading } from '#lib/tree-operations/byte-splice.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { changesBetween, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import { changesBetween } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { reloadDivergence } from '#lib/test/exhaustive/edit-driver.js';
 import { syntaxGrammar } from '../harness/syntax-grammar';
 import { arbLawDocument } from '../range-laws/shapes';
@@ -29,11 +30,11 @@ beforeEach(() => {
 // The editor opens an empty file as one empty paragraph.
 const open = (source: string): Document => initDocument(source, grammar).doc;
 
-const applied = (source: string, changes: readonly ByteChange[]) =>
+const applied = (source: string, changes: readonly Change[]) =>
 	changes.reduceRight((text, c) => text.slice(0, c.from) + c.insert + text.slice(c.to), source);
 
 /** `source` opened, then spliced by `changes`; the document and the blocks it held before. */
-function splice(source: string, changes: (before: string) => ByteChange[]) {
+function splice(source: string, changes: (before: string) => Change[]) {
 	const doc = open(source);
 	assignChildIdsDeep({
 		kind: 'document',
@@ -52,7 +53,7 @@ function splice(source: string, changes: (before: string) => ByteChange[]) {
 	return { doc, kept, reading, after: applied(before, made) };
 }
 
-function divergence(source: string, changes: (before: string) => ByteChange[]): string | null {
+function divergence(source: string, changes: (before: string) => Change[]): string | null {
 	const { doc, after } = splice(source, changes);
 	const bytes = serialize(doc);
 	if (bytes !== after) return `bytes ${JSON.stringify(bytes)}, not ${JSON.stringify(after)}`;
@@ -122,7 +123,7 @@ const arbEdit = fc.record({
 function changesAt(before: string, spots: { at: number; span: number; insert: string }[]) {
 	// A cut between `\r` and `\n` writes a lone `\r`, which no edit writes.
 	const whole = (n: number) => (before[n - 1] === '\r' && before[n] === '\n' ? n - 1 : n);
-	const changes: ByteChange[] = [];
+	const changes: Change[] = [];
 	let floor = 0;
 	for (const spot of [...spots].sort((a, b) => a.at - b.at)) {
 		const from = whole(Math.max(floor, Math.floor(spot.at * before.length)));

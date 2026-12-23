@@ -30,7 +30,7 @@ import {
 import { lastLineOf } from '../../invariants/open-tail';
 import type { UndoManager } from '../../undo/types';
 import { byteIn, captureChange, changeAfter, type BlockReach } from './change-record';
-import type { ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { admitsPeerWrite, admitsWrite, failWrite, writeOpen } from './reading-write-gate';
 import { keepOwnedNodes } from './saved-bytes';
 import type { EditorActionsDeps } from '../deps';
@@ -65,7 +65,7 @@ export interface FrameWrite {
 	typedEnd?(): { block: number; offset: number } | null;
 	/** The write's own changes, in the bytes before it, where it knows them: asked after `prepare`
 	 *  and before `apply`, only while an open draft or an `edit` listener reads what it changed. */
-	exact?(): readonly ByteChange[] | null;
+	exact?(): readonly Change[] | null;
 	history: FrameHistory;
 	/** What the write's `edit` carries as `origin`. */
 	origin?: unknown;

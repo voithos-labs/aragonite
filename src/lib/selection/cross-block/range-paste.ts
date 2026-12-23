@@ -34,7 +34,8 @@ import { linkUrlOf } from '../../core/url-policy';
 import { isProseKind } from '../../core/inline/index';
 import { buildLinkWrapBytes, visibleText } from '../../core/inline/link-source-bytes';
 import { getPasteSurface, type ClipPasteInput } from '../../tree-operations/paste-surfaces';
-import { trimmedChange, type ByteChange } from '../../tree-operations/byte-changes';
+import { trimmedChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
 import {
 	rewrittenPaste,
@@ -454,7 +455,7 @@ async function landAnswer(
 
 /** The text a paste put in where it took nothing out, ending at its caret, so another paste waiting
  *  at that place lands after it; null where it changed more, which the commit works out itself. */
-function insertAt(base: string, landed: string, caret: number): ByteChange[] | null {
+function insertAt(base: string, landed: string, caret: number): Change[] | null {
 	const whole = { from: 0, to: base.length, insert: landed };
 	const changes = trimmedChange(base, whole, caret);
 	return changes.every(({ from, to }) => from === to) ? changes : null;

@@ -9,9 +9,9 @@ import {
 	changesBetween,
 	smallestChanges,
 	trimmedChange,
-	writeChanges,
-	type ByteChange
+	writeChanges
 } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { lineKey } from '#lib/schema/line-keys.js';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 import { splitsLineEndingPair } from '#lib/core/line-ending-pairs.js';
@@ -29,7 +29,7 @@ const lines = (max: number) => fc.array(line, { maxLength: max });
 // Near twins of the bytes beside an edit: half a CRLF, a line ending, a format chord's markers.
 const written = fc.oneof(words, fc.constantFrom('\r', '\n', '\r\n', '**', '😀'));
 
-const apply = (doc: string, changes: readonly ByteChange[]) =>
+const apply = (doc: string, changes: readonly Change[]) =>
 	changedBytes(doc, 0, doc.length, changes);
 const splits = (doc: string, at: number) =>
 	splitsLineEndingPair(doc, at) || splitsSurrogatePair(doc, at);
@@ -41,7 +41,7 @@ function renumbered(text: string): string {
 }
 
 /** `after` as a change to `before` over whole lines, as a write hands its blocks over. */
-function wholeLines(before: string, after: string): ByteChange {
+function wholeLines(before: string, after: string): Change {
 	const [cut] = changesBetween(before, after);
 	if (!cut) return { from: 0, to: 0, insert: '' };
 	const from = cut.from && before.lastIndexOf('\n', cut.from - 1) + 1;
@@ -51,7 +51,7 @@ function wholeLines(before: string, after: string): ByteChange {
 }
 
 /** Why `changes` aren't `after`'s smallest changes to `before`, or null. */
-function broken(before: string, after: string, changes: readonly ByteChange[]): string | null {
+function broken(before: string, after: string, changes: readonly Change[]): string | null {
 	if (apply(before, changes) !== after) return 'gives other bytes';
 	let reached = 0;
 	let grown = 0;

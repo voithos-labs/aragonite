@@ -19,7 +19,8 @@ import {
 	type SpliceReading
 } from '#lib/tree-operations/byte-splice.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { changesBetween, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import { changesBetween } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { splicedOpenerClosers, withSplicedClosers } from '#lib/tree-operations/spliced-openers.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
@@ -89,7 +90,7 @@ function kept(was: readonly NodeView[], wasIds: readonly string[] | undefined, n
 
 /** Why the splice inside a container came out other than the top-level one or a reload; null
  *  when it didn't. Also the bytes the window's read parsed. */
-function divergence(source: string, changes: (before: string) => ByteChange[]) {
+function divergence(source: string, changes: (before: string) => Change[]) {
 	const inside = open(source);
 	const outside = open(source);
 	const before = serialize(inside);
@@ -287,7 +288,7 @@ function spotRange(before: string, spot: Spot): { from: number; end: number; ins
 
 function changesAt(before: string, spots: Spot[]) {
 	const whole = (n: number) => (before[n - 1] === '\r' && before[n] === '\n' ? n - 1 : n);
-	const changes: ByteChange[] = [];
+	const changes: Change[] = [];
 	let floor = 0;
 	for (const spot of [...spots].sort((a, b) => a.at - b.at)) {
 		const range = spotRange(before, spot);
@@ -353,7 +354,7 @@ const CLIPS = [
 
 /** The changes a paste of `clip` makes at the first place in a block's text from `at` on, as the
  *  byte splice writes them: the core's bytes, and a closing line under an opener they leave open. */
-function pasteChanges(before: string, at: number, clip: string): ByteChange[] {
+function pasteChanges(before: string, at: number, clip: string): Change[] {
 	const doc = open(before);
 	const layout = documentLayout(measured(doc));
 	let from = at;

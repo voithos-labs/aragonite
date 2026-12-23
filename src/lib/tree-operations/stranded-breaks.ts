@@ -11,7 +11,8 @@ import { lineEndingAt } from '../core/lines';
 import { endsInHardBreak, getContentRange, isProseKind } from '../core/inline';
 import { holdsHardBreak } from '../schema/block-kind-descriptor';
 import { blockByteOfLeaf, leafAtBlockByte } from './container-offsets';
-import { changesBetween, type ByteChange } from './byte-changes';
+import { changesBetween } from './byte-changes';
+import type { Change } from '../core/change';
 import type { SpliceReading } from './byte-splice';
 import type { Measured } from './top-level-starts';
 import type { GrammarView } from '../schema/block-openers';
@@ -32,7 +33,7 @@ export interface StrandedBreak {
 export function strandedBreaks(
 	before: readonly NodeView[],
 	after: readonly NodeView[],
-	changesOf: (was: string, now: string) => readonly ByteChange[]
+	changesOf: (was: string, now: string) => readonly Change[]
 ): StrandedBreak[] {
 	// Leaves whose text ends on no backslash strand nothing: a keystroke stops here, joining no bytes.
 	// A container goes on to the test of the bytes before, cheaper than walking its leaves.
@@ -57,7 +58,7 @@ export function strandedBreaks(
 }
 
 /** Where byte `at` of the bytes after `changes` stood before them, or -1 where a change wrote it. */
-function stoodAt(changes: readonly ByteChange[], at: number): number {
+function stoodAt(changes: readonly Change[], at: number): number {
 	let shift = 0;
 	for (const { from, to, insert } of changes) {
 		if (at < from + shift) break;
@@ -106,9 +107,9 @@ function wasBreak(before: readonly NodeView[], at: number): boolean {
  *  its byte of `was`; `reading` is the splice's read of them. */
 export function splicedStrandedBreaks(
 	was: Measured,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	reading: SpliceReading
-): ByteChange[] {
+): Change[] {
 	return reading.windows.flatMap(({ at, count, blocks }) => {
 		const base = was.starts.start(at);
 		const end = count > 0 ? was.starts.end(at + count - 1) : base;

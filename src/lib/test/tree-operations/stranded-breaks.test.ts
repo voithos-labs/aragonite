@@ -2,11 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { checkNoStrandedBreak, strandedBreaks } from '#lib/tree-operations/stranded-breaks.js';
 import { closedSplice } from '#lib/tree-operations/spliced-openers.js';
-import {
-	changedBytes,
-	changesBetween,
-	type ByteChange
-} from '#lib/tree-operations/byte-changes.js';
+import { changedBytes, changesBetween } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { readAsOpened } from '#lib/schema/opened-reading.js';
 import { fixtureGrammar, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
@@ -55,7 +52,7 @@ describe('strandedBreaks', () => {
 describe('closedSplice', () => {
 	const before = `ab${BR}cd${LF}`;
 	const was = measured(readAsOpened(before, { grammar: fixtureGrammar, scope: 'document' }));
-	const spliced = (change: ByteChange) => {
+	const spliced = (change: Change) => {
 		const { changes } = closedSplice(was, before, [change], fixtureGrammar);
 		return changedBytes(before, 0, before.length, changes);
 	};
@@ -73,7 +70,7 @@ describe('closedSplice', () => {
 // Miss-analysis: every splice row handed one change, so nothing told a byte between two changes of
 // one write from a byte a change wrote, and the kept backslash between them read as written.
 describe('closedSplice over a write of several changes', () => {
-	const splicedOver = (before: string, changes: ByteChange[]) => {
+	const splicedOver = (before: string, changes: Change[]) => {
 		const was = measured(readAsOpened(before, { grammar: fixtureGrammar, scope: 'document' }));
 		const closed = closedSplice(was, before, changes, fixtureGrammar).changes;
 		return changedBytes(before, 0, before.length, closed);

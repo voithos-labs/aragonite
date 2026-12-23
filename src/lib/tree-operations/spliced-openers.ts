@@ -14,7 +14,8 @@ import { unchangedEnds } from '../block-id';
 import { recordSiblingsCompared } from '../perf/instruments';
 import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import { applied, spliceReading, type SpliceReading } from './byte-splice';
-import { changedBytes, changesBetween, trimmedChange, type ByteChange } from './byte-changes';
+import { changedBytes, changesBetween, trimmedChange } from './byte-changes';
+import type { Change } from '../core/change';
 import { fragmentReaderAt } from './list/task-paragraph';
 import { withClosers, writtenOpenerClosers, type WrittenCloser } from './written-openers';
 import { measured, type Measured, type TopLevelStarts } from './top-level-starts';
@@ -25,7 +26,7 @@ import { splicedStrandedBreaks } from './stranded-breaks';
 export function splicedOpenerClosers(
 	{ doc, starts }: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	reading: SpliceReading,
 	grammar: GrammarView
 ): WrittenCloser[] {
@@ -73,10 +74,10 @@ export function splicedOpenerClosers(
 export function closedSplice(
 	was: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	grammar: GrammarView
 ): {
-	changes: readonly ByteChange[];
+	changes: readonly Change[];
 	closers: WrittenCloser[];
 	/** Where each dropped backslash stood, in the bytes `changes` leave. */
 	dropped: number[];
@@ -97,7 +98,7 @@ export function closedSplice(
 }
 
 /** How far `changes` move byte `at` of the bytes they change, from the changes wholly before it. */
-function shiftBefore(changes: readonly ByteChange[], at: number): number {
+function shiftBefore(changes: readonly Change[], at: number): number {
 	let shift = 0;
 	for (const change of changes)
 		if (change.to <= at) shift += change.insert.length - (change.to - change.from);
@@ -120,9 +121,9 @@ export function splicedBytes(
  *  change before it, which grows over the bytes between, so it stays with the blocks it closes. */
 export function withSplicedClosers(
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	closers: readonly WrittenCloser[]
-): ByteChange[] {
+): Change[] {
 	const out = changes.map((change) => ({ ...change }));
 	const starts: number[] = [];
 	let shift = 0;
@@ -152,7 +153,7 @@ export function withSplicedClosers(
 export function checkSplicedChangesClosed(
 	was: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	reading: SpliceReading,
 	grammar: GrammarView
 ): InvariantViolation | null {
@@ -170,9 +171,9 @@ export function checkSplicedChangesClosed(
 /** The changes grouped by the top-level blocks they reach, two that reach one block in one group. */
 function groupsOf(
 	starts: TopLevelStarts,
-	changes: readonly ByteChange[]
-): { first: number; hi: number; changes: ByteChange[] }[] {
-	const groups: { first: number; hi: number; changes: ByteChange[] }[] = [];
+	changes: readonly Change[]
+): { first: number; hi: number; changes: Change[] }[] {
+	const groups: { first: number; hi: number; changes: Change[] }[] = [];
 	for (const change of changes) {
 		const first = starts.holding(change.from);
 		const hi = Math.max(first, starts.holding(Math.max(change.to - 1, change.from)));

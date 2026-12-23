@@ -16,9 +16,9 @@ import {
 	changesBetween,
 	mapChanges,
 	mapPos,
-	smallestChanges,
-	type ByteChange
+	smallestChanges
 } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { writtenSpan } from '#lib/core/written-span.js';
 import { idleDraftRegistry } from '#lib/test/harness/drafts.js';
 import { createDocumentStamps } from '#lib/editor-actions/commit/document-stamp.js';
@@ -42,7 +42,7 @@ const REPLACED = {
 type Write = typeof TYPED | typeof REPLACED;
 
 /** The primitive's answer for a range, which keeps text written at either end outside it. */
-const rangePast = ([from, to]: [number, number], w: ByteChange[]) =>
+const rangePast = ([from, to]: [number, number], w: Change[]) =>
 	from === to ? [mapPos(from, w), mapPos(from, w)] : [mapPos(from, w), mapPos(to, w, -1)];
 
 function recorded({ after, typedEnd }: Write) {

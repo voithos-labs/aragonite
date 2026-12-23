@@ -18,8 +18,7 @@ import {
 	changesBetween,
 	mapChanges,
 	mapPos,
-	trimmedChange,
-	type ByteChange
+	trimmedChange
 } from '../../tree-operations/byte-changes';
 import type { Change } from '../../core/change';
 import type { OpDescriptor } from '../../schema/operations';
@@ -30,7 +29,7 @@ import type { UndoController } from '../deps';
 
 /** A peer's changes waiting for the editor, in the bytes every change before them leaves. */
 export interface WaitingChange {
-	readonly changes: readonly ByteChange[];
+	readonly changes: readonly Change[];
 	land(): void;
 }
 
@@ -189,7 +188,7 @@ export function writeOverWaiting(
 	deps.holds.take();
 	// Moved past what landed only: a change a firm hold kept waiting lands later, and G1.351 names it.
 	const left = new Set(deps.holds.waiting());
-	let changes: ByteChange[] = [{ ...read.range, insert: own.insert }];
+	let changes: Change[] = [{ ...read.range, insert: own.insert }];
 	let caret = caretAt.byte;
 	for (const past of waiting) {
 		if (left.has(past)) break;
@@ -209,7 +208,7 @@ export function writeOverWaiting(
 
 /** `changes` as plain changes to `text`, or a throw naming the first that doesn't fit: each must be
  *  whole characters inside it, in order, none overlapping the one before. */
-function fitted(text: string, changes: readonly Change[]): ByteChange[] {
+function fitted(text: string, changes: readonly Change[]): Change[] {
 	let end = 0;
 	return changes.map(({ from, to, insert }, i) => {
 		const fits =

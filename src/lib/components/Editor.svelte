@@ -1921,7 +1921,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
-	const importsImages = $derived(!!onPasteImage);
+	const importsImages = $derived(rootPaste.importsImages());
 	export {
 		pluginList as plugins,
 		mode,

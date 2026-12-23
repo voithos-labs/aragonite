@@ -12,7 +12,7 @@ import { rendered } from '../../rendered';
 import type { Draft, DraftCloseCause, DraftResult, DraftSpec } from '../../schema/drafts';
 import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
-import type { ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import type { DocumentStamps } from './document-stamp';
 import { startsAlone, type WriteEntry } from './reading-write-gate';
 import { serialize } from '../../core/serializer';
@@ -214,7 +214,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			for (const at of placed) deps.starts.vouch(at.from.part - 1, at.to.part - 1);
 			for (const { path } of [...owned, ...bodied]) deps.starts.vouch(path[0], path[0]);
 			const now = deps.measured();
-			const unsorted: ByteChange[] = placed.map((at, i) => ({
+			const unsorted: Change[] = placed.map((at, i) => ({
 				from: byteIn(now, at.from),
 				to: byteIn(now, at.to),
 				insert: writes[i].text
@@ -230,7 +230,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				for (const change of changes) unsorted.push(change);
 			}
 			// Sorted stably, so inserts at one byte keep the order they were called in.
-			const changes: ByteChange[] = [];
+			const changes: Change[] = [];
 			for (const change of [...unsorted].sort((a, b) => a.from - b.from || a.to - b.to)) {
 				const last = changes.at(-1);
 				if (last && change.from < last.to)
@@ -268,7 +268,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 
 		async function write(
 			doc: DocumentView,
-			changes: ByteChange[],
+			changes: Change[],
 			caret: number | undefined,
 			origin: unknown
 		) {
@@ -455,7 +455,7 @@ function dataChanges(
 	laid: Measured,
 	{ block, node, path, data }: Owned,
 	grammar: GrammarView
-): ByteChange[] | DraftResult {
+): Change[] | DraftResult {
 	const map = documentByteMap(laid);
 	const byteOf = (offset: number) => map.byteOf(path, offset);
 	const written = makingOf(block.type)?.registration.writeData?.(node, data, grammar) ?? null;
@@ -483,7 +483,7 @@ function bodyChanges(
 	laid: Measured,
 	source: string,
 	{ block, node, path, data }: Owned
-): ByteChange[] | DraftResult {
+): Change[] | DraftResult {
 	const text = data as string;
 	if (text === block.body) return [];
 	const map = documentByteMap(laid);

@@ -22,7 +22,7 @@ import type { LandingOutcome, RevealPolicy } from './selection/caret-landing';
 import type { RemovalGesture } from './selection/caret-target';
 import type { CommandRun } from './schema/block-commands';
 import type { GapCaretSelection } from './selection/gap-caret';
-import type { ByteChange } from './tree-operations/byte-changes';
+import type { Change } from './core/change';
 import type { OpDescriptor } from './schema/operations';
 
 /**
@@ -65,7 +65,7 @@ export type SpliceCaret = { at: number; line?: true; openLines?: number } & (
  *  or `keep` for the author's caret moved past the changes. The edit event names `op` at its own
  *  `eventPath`, else at the first block the splice replaced. */
 export interface SourceSplice {
-	changes: readonly ByteChange[];
+	changes: readonly Change[];
 	caret: SpliceCaret | 'keep';
 	op: OpDescriptor | ScopedOpDescriptor;
 	snapshot: CommitSnapshotArg;
@@ -78,7 +78,7 @@ export interface SourceSplice {
 	removal?: true;
 	/** The write's own changes, where `changes` is wider than them; asked only while something
 	 *  reads what the write changed. */
-	exact?(): readonly ByteChange[] | null;
+	exact?(): readonly Change[] | null;
 }
 
 /** A commit's caret kept by `holdLandings` instead of put down; `place` puts it down, unless an
@@ -276,7 +276,7 @@ export interface CommitMultiScopeArgs<
 	snapshot: CommitSnapshotArg;
 	/** The write's own changes, in the bytes before it, where it knows them; asked only while
 	 *  something reads what the write changed. */
-	exact?(): readonly ByteChange[] | null;
+	exact?(): readonly Change[] | null;
 	/** One view in, one `StructuralChange` out per list, same order; checked as a tuple. */
 	mutate: (scopeViews: { [K in keyof S]: ContainerScope }) => {
 		readonly [K in keyof S]: StructuralChange;
@@ -298,7 +298,7 @@ export interface CommitStructuralArgs {
 	snapshot: CommitSnapshotArg;
 	/** The write's own changes, in the bytes before it, where it knows them; asked only while
 	 *  something reads what the write changed. */
-	exact?(): readonly ByteChange[] | null;
+	exact?(): readonly Change[] | null;
 	mutate: (children: CstNode[], scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;
@@ -324,7 +324,7 @@ export interface CommitContainerStructuralArgs {
 	snapshot: CommitSnapshotArg;
 	/** The write's own changes, in the bytes before it, where it knows them; asked only while
 	 *  something reads what the write changed. */
-	exact?(): readonly ByteChange[] | null;
+	exact?(): readonly Change[] | null;
 	mutate: (scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;

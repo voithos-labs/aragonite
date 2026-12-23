@@ -10,8 +10,7 @@ import {
 	changesWithin,
 	composeChanges,
 	invertChanges,
-	writeChanges,
-	type ByteChange
+	writeChanges
 } from '../../tree-operations/byte-changes';
 import { lineKey } from '../../schema/line-keys';
 import type { Change } from '../../core/change';
@@ -58,8 +57,8 @@ export function createEditChanges(): EditChanges {
 
 /** One write's smallest changes, in the bytes before it, and the write that undoes them. */
 export interface WriteAndUndo {
-	changes: ByteChange[];
-	undo: ByteChange[];
+	changes: Change[];
+	undo: Change[];
 }
 
 /** Hears each write from the call on, as `followChanges` hands it over; returns the way out. */
@@ -120,12 +119,12 @@ interface Capture {
 	made?: WriteAndUndo;
 }
 
-interface Run extends ByteChange {
+interface Run extends Change {
 	old: string;
 	/** Where typed text ends in `insert`. */
 	typed: number | null;
 	/** The write's own changes inside the run, counted from its start. */
-	exact: readonly ByteChange[] | null;
+	exact: readonly Change[] | null;
 }
 
 function capture({ runs, before, was, exact, typedEnd }: HeardWrite, doc: DocumentView): Capture {
@@ -176,10 +175,10 @@ function changesOf(writes: readonly Capture[], after: () => string): readonly Ch
 	// A write that couldn't say and wasn't the edit's own (a load) starts the document over.
 	let from = 0;
 	for (let i = 0; i < writes.length - 1; i++) if (!writes[i].runs) from = i + 1;
-	let out: ByteChange[] = [];
+	let out: Change[] = [];
 	// Writes wholly below every change so far stack uncomposed, so a lone write's touching changes
 	// stay apart and trimmed, and Replace All's bottom-up writes read in linear time.
-	const below: ByteChange[][] = [];
+	const below: Change[][] = [];
 	const merged = () => [...below.splice(0).reverse().flat(), ...out];
 	for (const write of writes.slice(from)) {
 		const { changes } = workedOut(write, after);
@@ -191,9 +190,9 @@ function changesOf(writes: readonly Capture[], after: () => string): readonly Ch
 	return merged();
 }
 
-function smallestOf(write: Capture, after: () => string): ByteChange[] {
+function smallestOf(write: Capture, after: () => string): Change[] {
 	if (!write.runs) return writeChanges(write.old, after(), null, null, lineKey);
-	const out: ByteChange[] = [];
+	const out: Change[] = [];
 	for (const run of write.runs) {
 		for (const { from, to, insert } of writeChanges(
 			run.old,

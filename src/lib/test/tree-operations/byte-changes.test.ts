@@ -7,16 +7,16 @@ import {
 	invertChanges,
 	mapChanges,
 	mapPos,
-	mergedText,
-	type ByteChange
+	mergedText
 } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 
 const X = 'abcdefgh';
-const apply = (text: string, changes: readonly ByteChange[]) =>
+const apply = (text: string, changes: readonly Change[]) =>
 	changedBytes(text, 0, text.length, changes);
-const at = (from: number, to: number, insert = ''): ByteChange => ({ from, to, insert });
+const at = (from: number, to: number, insert = ''): Change => ({ from, to, insert });
 /** `a` moved past `w`, the remote write. */
-const past = (a: ByteChange[], w: ByteChange[]) => mapChanges(a, w, 'past');
+const past = (a: Change[], w: Change[]) => mapChanges(a, w, 'past');
 
 // `one two\n`, with `two` at [4, 7) replaced by `THREE`, or `XX` typed at 4.
 describe('a position moved through one write (mapPos)', () => {
@@ -102,7 +102,7 @@ describe('a trail part moved past a remote write', () => {
 	});
 
 	it('both ways: apply(apply(X, A), W/A) === apply(apply(X, W), A/W)', () => {
-		const pairs: [ByteChange[], ByteChange[]][] = [
+		const pairs: [Change[], Change[]][] = [
 			[[at(3, 3, 'a')], [at(3, 3, 'w')]],
 			[[at(2, 6, 's')], [at(6, 6, 'w')]],
 			[[at(2, 6, 's')], [at(2, 4, 'q')]],

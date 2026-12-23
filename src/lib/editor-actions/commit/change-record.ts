@@ -6,9 +6,11 @@
  */
 
 import type { DocumentView, NodeView } from '../../core/node-views';
-import { changesWithin, writeChanges, type ByteChange } from '../../tree-operations/byte-changes';
+import { changesWithin, writeChanges } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import { sharedSuffixLength } from '../../core/written-span';
 import { lineKey } from '../../schema/line-keys';
+import { nodeAt } from '../../tree-operations/node-primitives';
 import { documentByteMap } from '../../tree-operations/container-offsets';
 import { measured, type Measured } from '../../tree-operations/top-level-starts';
 import { splitLines } from '../../core/lines';
@@ -24,7 +26,7 @@ export interface RecordedChange {
 	/** Where a keystroke's typed text ends in the run's new bytes; null when the write can't say. */
 	readonly typedEnd: number | null;
 	/** The write's own changes, in the run's old bytes; null when it didn't hand them over. */
-	readonly exact: readonly ByteChange[] | null;
+	readonly exact: readonly Change[] | null;
 }
 
 /** A byte of the document as one of its parts and an offset into it, short of the part's end. */
@@ -68,7 +70,7 @@ export function changeAfter(
 	doc: DocumentView,
 	capture: ChangeCapture,
 	typedEnd: { block: number; offset: number } | null,
-	exact: { changes: readonly ByteChange[]; at: number } | null
+	exact: { changes: readonly Change[]; at: number } | null
 ): RecordedChange | null {
 	const { before } = capture;
 	const hi = capture.lo + before.length / 2 + doc.children.length + 2 - capture.parts;
@@ -185,7 +187,7 @@ export function blockRange(doc: DocumentView, path: readonly number[]): PartRang
 		measured({ kind: 'document', prefix: '', children: [top], suffix: '' })
 	);
 	const inner = [0, ...path.slice(1)];
-	const node = blockAt(top, path.slice(1));
+	const node = nodeAt(top, path.slice(1));
 	if (!node) return null;
 	const start = alone.byteOf(inner, 0);
 	const end = alone.endOf(inner, node.raw.length);
@@ -251,12 +253,6 @@ function partLengthsOf(pieces: readonly string[]): number[] {
 	return lengths;
 }
 
-function blockAt(top: NodeView, path: readonly number[]): NodeView | undefined {
-	let node: NodeView | undefined = top;
-	for (const index of path) node = node?.children?.[index];
-	return node;
-}
-
 /** A position as a byte of the run's old bytes; outside the run, as far as it lies. */
 function spanOffset(at: PartPosition, lo: number, pieces: readonly string[]): number {
 	const end = lo + pieces.length / 2;
@@ -277,11 +273,11 @@ function positionIn(x: number, change: RecordedChange, was: PartPosition): PartP
 	return { part: change.lo + at.part, offset: at.offset };
 }
 
-const cut = new WeakMap<RecordedChange, readonly ByteChange[]>();
+const cut = new WeakMap<RecordedChange, readonly Change[]>();
 
 /** What the change replaced, in the run's old bytes: the write's own changes, else the bytes that
  *  differ, where a keystroke's caret says where text equal to its neighbours went. */
-function changesOf(change: RecordedChange): readonly ByteChange[] {
+function changesOf(change: RecordedChange): readonly Change[] {
 	let changes = cut.get(change);
 	if (!changes) {
 		const a = change.before.join('');
@@ -294,7 +290,7 @@ function changesOf(change: RecordedChange): readonly ByteChange[] {
 
 // Text inserted or deleted beside text equal to it could have gone in at every place along it, so
 // each of those places counts as changed.
-function everyPlace(a: string, changes: readonly ByteChange[]): ByteChange[] {
+function everyPlace(a: string, changes: readonly Change[]): Change[] {
 	let reached = 0;
 	return changes.map(({ from, to, insert }) => {
 		const kept = a.slice(0, from);

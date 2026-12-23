@@ -37,7 +37,8 @@ import {
 import type { LaidBlock } from './layout';
 import { blankedApart, byteAt, writeText, type Edit, type LeafEdit } from './leaf-splice';
 import { dropEdit, type DropGesture } from './drop';
-import { composeChanges, writeChanges, type ByteChange } from '../tree-operations/byte-changes';
+import { composeChanges, writeChanges } from '../tree-operations/byte-changes';
+import type { Change } from '../core/change';
 import { lineKey } from '../schema/line-keys';
 import { ownEntry, restored } from './own-entry';
 import { numberedOn } from './list-numbers';
@@ -118,7 +119,7 @@ export interface RangeEditResult {
 	into?: { path: number[]; kind: AnyBlockKind };
 	/** A moving drop's own changes to `source`'s bytes before it: its text out, then in where it
 	 *  lands. */
-	exact?(): ByteChange[];
+	exact?(): Change[];
 }
 
 export function editRange(

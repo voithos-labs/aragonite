@@ -8,7 +8,7 @@ import type { EditorTestSurface } from '#lib/components/editor-root/test-surface
 import { definePluginUnit } from '#lib/schema/plugin-unit.js';
 import type { Change } from '#lib/core/change.js';
 import { serialize } from '#lib/core/serializer.js';
-import { changedBytes, trimmedChange, type ByteChange } from '#lib/tree-operations/byte-changes.js';
+import { changedBytes, trimmedChange } from '#lib/tree-operations/byte-changes.js';
 import { createEditChanges } from '#lib/editor-actions/commit/edit-changes.js';
 import type { EditorActionsDeps } from '#lib/editor-actions/deps.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
@@ -58,7 +58,7 @@ function broken({ before, changes }: Heard, after: string, trims = true): string
 }
 
 /** Bytes a change rewrites unchanged: the longest common subsequence of its old and new text. */
-function keptBytes(before: string, { from, to, insert }: ByteChange): number {
+function keptBytes(before: string, { from, to, insert }: Change): number {
 	const old = before.slice(from, to);
 	let row = new Array<number>(insert.length + 1).fill(0);
 	for (const ch of old) {
@@ -71,8 +71,8 @@ function keptBytes(before: string, { from, to, insert }: ByteChange): number {
 }
 
 /** Every change of `own` reported, each change its own trim, and none rewriting a byte it keeps. */
-function expectExact(heard: Heard, after: string, own: readonly ByteChange[]): void {
-	const covered = (c: ByteChange) =>
+function expectExact(heard: Heard, after: string, own: readonly Change[]): void {
+	const covered = (c: Change) =>
 		heard.changes.some((h) => h.from <= c.from && c.to <= h.to && h.insert.includes(c.insert));
 	expect(own.filter((c) => !covered(c))).toEqual([]);
 	expect(broken(heard, after)).toBeNull();

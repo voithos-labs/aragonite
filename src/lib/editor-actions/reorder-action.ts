@@ -27,7 +27,7 @@ import { readCurrentSelection } from '../selection/native-bridge';
 import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
 import type { SelectionPoint } from '../selection/primitives';
 import type { EditorActionsDeps, UndoController } from './deps';
-import type { ByteChange } from '../tree-operations/byte-changes';
+import type { Change } from '../core/change';
 import { blockRange, byteIn } from './commit/change-record';
 
 /** Each move resolves to whether it landed. */
@@ -156,7 +156,7 @@ export function createReorderAction(
 
 	/** The block at `moved` moved past the one at `over`, as bytes before the move: its bytes and the
 	 *  blank lines up to `next`, the block beside it, go out, and come in on the far side of `over`. */
-	function movedBytes(moved: number[], next: number[], over: number[]): ByteChange[] | null {
+	function movedBytes(moved: number[], next: number[], over: number[]): Change[] | null {
 		const [own, beside, past] = [moved, next, over].map(bytesOf);
 		if (!own || !past || !beside) return null;
 		const down = beside.from > own.from;

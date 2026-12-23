@@ -1,15 +1,12 @@
 // G1.346's named rows: what a write cut to its smallest changes reports for the gestures a peer
 // meets most, and the shrunk counterexamples of its property.
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-	changesBetween,
-	smallestChanges,
-	type ByteChange
-} from '#lib/tree-operations/byte-changes.js';
+import { changesBetween, smallestChanges } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { lineKey } from '#lib/schema/line-keys.js';
 import { registerBuiltInDescriptors } from '#lib/schema/built-in-descriptors.js';
 
-const at = (from: number, to: number, insert = ''): ByteChange => ({ from, to, insert });
+const at = (from: number, to: number, insert = ''): Change => ({ from, to, insert });
 /** `after` as one change over the whole of `before`, as a write hands its blocks over. */
 const smallest = (before: string, after: string, typedEnd: number | null = null) =>
 	smallestChanges(before, at(0, before.length, after), typedEnd, lineKey);
