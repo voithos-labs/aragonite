@@ -97,6 +97,28 @@ describe('a pin through a write', () => {
 			write: peer(4, 8, ''),
 			after: 'one |three\n'
 		},
+		'its own block moved down: the pin is left where the block stood': {
+			source: 'one\n\ntwo\n\nthree\n',
+			before: 'ne',
+			write: ({ m }) => pressKeyAt(m, [0], 0, { key: 'ArrowDown', altKey: true }),
+			after: '|two\n\none\n\nthree\n'
+		},
+		'the block above it moved down past it': {
+			source: 'one\n\ntwo\n\nthree\n',
+			before: 'wo',
+			write: ({ m }) => pressKeyAt(m, [0], 0, { key: 'ArrowDown', altKey: true }),
+			after: 't|wo\n\none\n\nthree\n'
+		},
+		'the text around it deleted, then put back by an undo': {
+			source: 'one two three\n',
+			before: 'wo',
+			write: async ({ m, handle }) => {
+				await handle.edit().replace({ from: 4, to: 8 }, '').commit();
+				await m.settle();
+				handle.run('history.undo');
+			},
+			after: 'one |two three\n'
+		},
 		'a peer’s block written above it': {
 			source: 'one\n\ntwo\n',
 			before: 'wo',

@@ -344,6 +344,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		};
 		const route = deps.selectionState.restoreRoute(anchor, focus);
 		if (opts.away) {
+			// A range the write emptied is a caret, which nobody away has.
+			if (route === 'collapsed') return 'unplaced';
 			holdRestoredRange(deps.selectionState, { anchor, focus }, route);
 			return 'applied';
 		}

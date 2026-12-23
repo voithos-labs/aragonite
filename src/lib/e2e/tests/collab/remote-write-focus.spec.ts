@@ -184,7 +184,9 @@ test.describe('a peer’s write into an editor the person left', () => {
 			await peer(page, 0, 'alpha one\n\nbeta two\n\n'.length, '');
 			await expect.poll(() => text(page, 'a')).toBe(block);
 			await settled(page);
-			expect([await focusIn(page), await held(page, 'a')]).toEqual(['outside-input', null]);
+			// Not `held`, which reads an empty range left behind as nothing too.
+			const selection = () => page.evaluate(() => (window as any).__test.editor('a').selection);
+			expect([await focusIn(page), await selection()]).toEqual(['outside-input', null]);
 		});
 	}
 
@@ -216,6 +218,24 @@ test.describe('coming back to a range a write moved is as coming back to one nob
 		const alone = await cameBack(page, false, back);
 		expect(await cameBack(page, true, back)).toBe(alone);
 		expect(alone).toBe(DOC.replace('pha one\n\nbe', 'Z'));
+	});
+
+	test('by Tab after a peer deleted it all: an arrow moves the caret, as with nothing left there', async ({
+		page
+	}) => {
+		const typed = async (wrote: boolean) => {
+			await load(page, (wrote ? 'alpha one\n\nbeta two\n\n' : '') + 'gamma\n');
+			if (wrote) await HOLDS.forwards.hold(page);
+			await PLACES['outside-input'](page);
+			if (wrote) await peer(page, 0, 'alpha one\n\nbeta two\n\n'.length, '');
+			await settled(page);
+			await page.keyboard.press('Tab');
+			await page.keyboard.press('ArrowRight');
+			await page.keyboard.type('Z');
+			await expect.poll(() => text(page, 'a')).toContain('Z');
+			return text(page, 'a');
+		};
+		expect([await typed(false), await typed(true)]).toEqual(['gZamma\n', 'gZamma\n']);
 	});
 
 	test('by a click: the letter lands where the click fell', async ({ page }) => {

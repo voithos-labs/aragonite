@@ -20,6 +20,7 @@ Miss-analysis: every row over a kept selection had the focus inside the editor t
 ## User interactions
 
 - Coming back by Tab from the field before A, then typing: the letter replaces the held text, as it does with no write in between
+- Coming back by Tab after a peer deleted all the held text: no empty range is left behind, so the first arrow moves the caret
 - Coming back by a click: the caret goes where the click fell and the range is gone, as it is with no write in between
 
 ## Controls
