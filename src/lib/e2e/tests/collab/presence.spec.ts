@@ -206,8 +206,8 @@ test('a name shows while its person writes and while the pointer is near', async
 });
 
 test('a name at the right edge turns inward and widens nothing', async ({ page }) => {
-	// Inside the line's last word, so the letter doesn't wrap.
-	await clickAt(page, 'b', 'then sun', 3);
+	// At the end of the line's last word, where the name has the least room.
+	await clickAt(page, 'b', 'then sun', 4);
 	await page.keyboard.type('i');
 	await expect.poll(() => nameShown(page, 'a')).toBe(1);
 	const caret = (await shownCaret(page, 'a'))!;

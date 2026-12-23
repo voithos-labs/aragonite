@@ -668,7 +668,6 @@ const presence = definePlugin({
 
 - Send a person's place after the changes it counts in. A `selection` can fire before its own write's `edit`, so hold it until that `edit` has gone out.
 - On their message: store the bytes, call `pin.move`, then `editor.repaint()` if they have, or had, text selected.
-- A mark ends with its line, so paint one for each line of a block with several.
 - Give the caret line `pointer-events: none`, or it eats clicks on the text under it.
 - `selection` is `null` with the caret between two blocks, and once the editor loses focus. Send nothing then, and they stay where they were.
 

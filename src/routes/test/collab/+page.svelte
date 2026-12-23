@@ -192,7 +192,7 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 
 	.people {
 		--person-ines: #b79cff;
-		--person-theo: #4fd1b5;
+		--person-theo: #f2a65a;
 		--presence-ink: #17171c;
 		--font-ui: Inter, system-ui, sans-serif;
 		--font-editor: Inter, system-ui, sans-serif;
@@ -211,7 +211,7 @@ Meet at the north car park at eight. The forecast says cloud until ten, then sun
 	}
 	.people[data-editor-theme='light'] {
 		--person-ines: #6d3fd9;
-		--person-theo: #0b7a68;
+		--person-theo: #a84f0a;
 		--presence-ink: #fff;
 		--color-bg: #eceae5;
 		--desk: #fff;

@@ -13,6 +13,7 @@ Sources register through the public registry, here through the e2e bridge rather
   whose left and right edges sit on the painted word `hello`, measured off its text node
 - A mark spanning a soft-wrapped range paints one rect per visual line (2+ rects), each with
   positive width: the per-line measurement the leaf's `measurePartialRects` returns
+- One mark over several lines of a paragraph or a code block paints a rect on each line
 - Two marks in one table cell (`[0,row,col]`) paint two overlays, each over its own word
 - A mark's `style` attribute is kept: a mark styled `background: rgb(1, 2, 3); left: 300px; top: 40px`
   paints that colour and still sits over its word, since the editor's placement comes last.

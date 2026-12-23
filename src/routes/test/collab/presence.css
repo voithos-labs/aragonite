@@ -13,13 +13,14 @@
 
 .presence-name {
 	position: absolute;
-	bottom: 100%;
+	/* Low and small enough to stay in the gap above most lines. */
+	bottom: calc(100% - 3px);
 	left: 0;
-	padding: 0 6px;
+	padding: 0 5px;
 	border-radius: 4px 4px 4px 0;
 	background: var(--person);
 	color: var(--presence-ink, #fff);
-	font: 500 11px/16px var(--font-ui, system-ui, sans-serif);
+	font: 600 10px/13px var(--font-ui, system-ui, sans-serif);
 	white-space: nowrap;
 	opacity: 0;
 	transition: opacity 120ms ease-out;

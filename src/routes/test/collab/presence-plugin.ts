@@ -10,6 +10,7 @@ import {
 	definePlugin,
 	mapPos,
 	type Block,
+	type Change,
 	type Editor,
 	type Paint,
 	type Pin,
@@ -49,7 +50,7 @@ export function presence(): Presence {
 
 	/** Moves everyone past a write, ahead of any message about it. Text written at either end of a
 	 *  selection stays outside it, and a caret goes after text written at it. */
-	function follow(changes: Parameters<typeof mapPos>[1]): void {
+	function follow(changes: readonly Change[]): void {
 		let selected = false;
 		for (const person of people.values()) {
 			const way = Math.sign(person.head - person.anchor);
@@ -90,12 +91,14 @@ export function presence(): Presence {
 				mounted.view.track(keepNamesInside);
 				// The line takes no pointer, so a click lands in the text under it: nearness is read here.
 				const near = (e: PointerEvent) => {
-					for (const { caret } of people.values()) {
+					// Every box is read before any name changes, so a move lays the page out once.
+					const reads = [...people.values()].map(({ caret }) => {
 						const box = caret.getBoundingClientRect();
 						const beside = Math.abs(e.clientX - box.left) < 7;
 						const level = e.clientY > box.top - 2 && e.clientY < box.bottom + 2;
-						caret.toggleAttribute('data-near', beside && level);
-					}
+						return { caret, near: beside && level };
+					});
+					for (const { caret, near } of reads) caret.toggleAttribute('data-near', near);
 				};
 				const away = () => {
 					for (const { caret } of people.values()) caret.removeAttribute('data-near');
@@ -174,24 +177,10 @@ function sayName(person: Person): void {
 	);
 }
 
-/** What `person` has selected of `block`, a mark a line, since a mark ends with its line. */
+/** What `person` has selected of `block`; a mark over several lines paints each. */
 function tint(block: Block, { id, color, anchor, head }: Person): Paint[] {
 	const from = Math.max(block.from, Math.min(anchor, head));
 	const to = Math.min(block.to, Math.max(anchor, head));
-	const marks: Paint[] = [];
-	let at = 0;
-	for (const line of from < to ? block.text.split('\n') : []) {
-		const start = Math.max(from, block.byteAt(at) ?? to);
-		const end = Math.min(to, block.byteAt(at + line.length) ?? to);
-		if (start < end)
-			marks.push({
-				type: 'mark',
-				from: start,
-				to: end,
-				class: 'presence-selection',
-				attrs: { style: `--person: ${color}`, 'data-user': id }
-			});
-		at += line.length + 1;
-	}
-	return marks;
+	const attrs = { style: `--person: ${color}`, 'data-user': id };
+	return from < to ? [{ type: 'mark', from, to, class: 'presence-selection', attrs }] : [];
 }
