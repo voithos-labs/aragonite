@@ -1,10 +1,10 @@
 # Feature: Perf A/B, gestures timed on several builds
 
-`scripts/ci/perf-ab.mjs` runs `gestures.spec.ts` against each compared build's production preview. Its `--gate` (`npm run perf:compare`) fails when the tip got slower than a release, and runs every row but the ones `OUT_OF_GATE` names, which it leaves out for time. Without `PERF_AB_URL` and `PERF_AB_RESULTS` every row skips.
+`scripts/ci/perf-ab.mjs` runs `gestures.spec.ts` against each compared build's production preview. Its `--gate` (`npm run perf:compare`) fails when the tip got slower than a release, and runs every row but the ones `OUT_OF_GATE` names, which it leaves out for time. Without `PERF_AB_BUILDS` every row skips.
 
 ## Happy paths
 
-- Each row loads its document, takes one unmeasured sample, then times each sample in the page from the key's keydown to the frame after the tree first changes.
+- Each row runs once per compared build, back to back, each time on a fresh browser context on that build's preview; the build that goes first turns with the row and the round. On each, the row loads its document, takes one unmeasured sample, then times each sample in the page from the key's keydown to the frame after the tree first changes.
 - A row with a key names the plain key it is ruled to cost the same as, and the table prints the ratio to it on the same build.
 - Over a range from the middle of one paragraph to the middle of the paragraph two below, in 1 MB of small paragraphs: Delete (the key of every row here), Backspace, a typed letter, a paste of one line, a paste of two paragraphs, Enter and Shift+Enter, each undone before the next sample.
 - Over a divider held whole and the two paragraphs under it, to the second one's end, in the same document with its middle block a divider: Delete (the key of every row here), a typed letter, Enter and a paste of one line. No text is kept at either end, so the text and the break take a line of their own.
@@ -28,7 +28,8 @@
 - A letter at the end of the first paragraph of a quote six deep, over 1 MB of small blocks.
 - Enter, then Backspace, at the end of the first block of 10 MB of flat prose, each pair putting the bytes back.
 - Ctrl+Z on a letter typed at the end of the first block of 1 MB of small blocks, timed to the block losing it.
-- Beside a peer, in the same document: a peer's letter written mid-document, read on the main thread from the write to the next frame; a letter at the end of the first block right after a peer's letter (key: the letter alone); and Ctrl+Z on a letter after 50 peer letters (key: the undo alone), the peer letters staying.
+- Beside a peer, in the same document: a peer's letter written mid-document, read on the main thread from the write to the next frame, and the same in an item mid-way down a 1 MB list; a letter at the end of the first block right after a peer's letter (key: the letter alone); and Ctrl+Z on a letter after 50 peer letters (key: the undo alone), the peer letters staying.
+- A copy right after a write, read on the main thread, in each of the keystroke gate's first-copy documents (1 MB of small blocks, a 1 MB quote, a 1 MB and a 10 MB list): a letter typed at the end of the first child and taken back by Backspace, then Ctrl+C from the middle of child 3 to the middle of child 4, timed from its keydown to the `copy` event and to the frame after. A copy that writes nothing fails.
 - Shift+Tab on a nested item under a blank line in the seventh item of a 5,000-item list, each undone.
 
 ## Edge cases
@@ -37,9 +38,11 @@
 - A plugin row whose paragraph sits at the top level or in a quote (no plugin took the construct), or a move row with no occurrence marked, reports not on this ref.
 - A peer row on a build whose bridge has no `peerWrite` reports not on this ref.
 - Under `--gate`, a row in `OUT_OF_GATE` skips and writes nothing.
+- A build that can't run a row ends only that build's half of it; the other builds still time it.
 
 ## Error cases
 
+- A row that fails on one build records the error as that build's result, still runs on the others, then fails.
 - A range or caret edit that leaves other bytes than its own (whitespace aside) fails the row, and so do typed letters that land anywhere but in one run at the caret.
 - A key that never reaches the page fails the row at its deadline, and so does a timed sample that changes nothing.
 - Undos that don't put the document back byte for byte fail the row.

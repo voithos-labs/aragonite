@@ -1,5 +1,5 @@
 // Times the perf A/B probe (`src/lib/e2e/perf-ab/gestures.spec.ts`) on git refs built side by side
-// on one machine, alternating them round by round so the machine's speed cancels out; `--gate`
+// on one machine, each row on every ref back to back so the machine's speed cancels out; `--gate`
 // exits non-zero when the tip got slower than a release (`perf-ab-verdict.mjs` judges).
 //   node scripts/ci/perf-ab.mjs --gate [ref] [tip=.]     (ref: the newest release tag by default)
 //   node scripts/ci/perf-ab.mjs --rounds 1 --grep 'range-' v0.11.5 next tip=.
@@ -136,35 +136,41 @@ function listRows(options) {
 	}
 }
 
-/** One round of the probe against one ref's preview: what each row reported. */
-function probe(ref, round, options) {
-	const tag = `${fileName(ref.name)}-r${round}`;
-	const results = path.join(options.work, 'results', tag);
+/** One round of the probe, every row timed on each ref in turn: what each row reported on each. */
+function probe(refs, round, options) {
+	const builds = refs.map((ref) => ({
+		name: ref.name,
+		url: ref.url,
+		results: path.join(options.work, 'results', `${fileName(ref.name)}-r${round}`)
+	}));
 	// A reused `--work` holds an earlier run's rows, which would read as this round's.
-	rmSync(results, { recursive: true, force: true });
-	console.log(`\n== round ${round}: ${ref.name} ==`);
+	for (const build of builds) rmSync(build.results, { recursive: true, force: true });
+	console.log(`\n== round ${round}: ${refs.map((ref) => ref.name).join(', ')} ==`);
 	const status = spawnSync(process.execPath, probeArgs(options), {
 		cwd: ROOT,
 		stdio: 'inherit',
 		env: {
 			...process.env,
-			PERF_AB_URL: ref.url,
-			PERF_AB_RESULTS: results,
-			PERF_AB_OUTPUT_DIR: path.join(options.work, 'test-results', tag),
+			PERF_AB_BUILDS: JSON.stringify(builds),
+			PERF_AB_ROUND: String(round),
+			PERF_AB_OUTPUT_DIR: path.join(options.work, 'test-results', `r${round}`),
 			...(options.gate && { PERF_AB_GATE: '1' })
 		}
 	}).status;
-	const rows = {};
-	for (const file of existsSync(results) ? readdirSync(results) : []) {
-		const result = JSON.parse(readFileSync(path.join(results, file), 'utf8'));
-		rows[result.id] = result;
+	const runs = builds.map((build) => {
+		const rows = {};
+		for (const file of existsSync(build.results) ? readdirSync(build.results) : []) {
+			const result = JSON.parse(readFileSync(path.join(build.results, file), 'utf8'));
+			rows[result.id] = result;
+		}
+		return { ref: build.name, round, rows };
+	});
+	if (status !== 0) {
+		// A row that failed on one ref says so in its result; a run that failed outright blames all.
+		const failed = runs.filter((r) => Object.values(r.rows).some((row) => row.error));
+		for (const r of failed.length > 0 ? failed : runs) r.error = `playwright exited ${status}`;
 	}
-	return {
-		ref: ref.name,
-		round,
-		...(status !== 0 && { error: `playwright exited ${status}` }),
-		rows
-	};
+	return runs;
 }
 
 /* ---- The command ---- */
@@ -250,14 +256,10 @@ async function main() {
 		mkdirSync(path.dirname(results), { recursive: true });
 		writeFileSync(results, JSON.stringify(run, null, 1) + '\n');
 	};
-	// Each round runs the refs in the other order, so no ref always takes a round's first place.
-	const inTurn = (round) => {
-		const live = run.refs.filter((ref) => !ref.error);
-		return round % 2 ? live : live.reverse();
-	};
 	const timeRounds = (first, count, probing) => {
 		for (let round = first; round < first + count; round++) {
-			for (const ref of inTurn(round)) run.runs.push(probe(ref, round, probing));
+			const live = run.refs.filter((ref) => !ref.error);
+			run.runs.push(...probe(live, round, probing));
 			save();
 		}
 	};

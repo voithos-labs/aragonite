@@ -271,7 +271,7 @@ export function abTable(run, verdict) {
 		: '';
 	const named = refs.map((ref) => `\`${ref.name}\` (${ref.sha ?? 'a ready checkout'})`);
 	const lines = [
-		`## Perf A/B: ${plural(run.rounds, 'round')}, refs alternating${again}`,
+		`## Perf A/B: ${plural(run.rounds, 'round')}, each row on every ref in turn${again}`,
 		'',
 		`Refs: ${named.join(', ')}.`,
 		'',

@@ -1,6 +1,6 @@
 name: Perf A/B
-# Times the perf A/B probe's gestures on several refs on one runner, alternating the refs round by
-# round (`scripts/ci/perf-ab.mjs`), since two separate CI runs swing by a factor of two on one row.
+# Times the perf A/B probe's gestures on several refs on one runner, each row on every ref back to
+# back (`scripts/ci/perf-ab.mjs`), since two separate CI runs swing by a factor of two on one row.
 # Fired by hand: `gh workflow run perf-ab.yml -f refs="v0.11.5 next <branch>"`, or for the release
 # gate `gh workflow run perf-ab.yml --ref <branch> -f gate=true`, which reads that branch against the
 # newest release tag (or `refs`, when given) and fails when a row got slower. The table lands in
