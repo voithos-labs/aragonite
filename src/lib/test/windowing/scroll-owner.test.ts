@@ -462,6 +462,7 @@ const NON_WRITES = [
 	'shows',
 	'visibleBand',
 	'release',
+	'scrolled',
 	'watchSize',
 	'roundOpen',
 	'onRoundClosed',

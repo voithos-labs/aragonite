@@ -180,6 +180,12 @@ export class EditorPage {
 	/** Opens the block menu by a right-click that keeps the selection (a block whole, a range, a
 	 *  caret, though macOS selects the word under it): Shift+F10 opens it in Chromium alone. */
 	async openBlockMenuAtSelection(): Promise<void> {
+		await this.rightClickAtSelection();
+		await this.page.getByRole('menu', { name: 'Block actions' }).waitFor();
+	}
+
+	/** A right-click on the selection, or at the caret: a block focused whole at its middle. */
+	async rightClickAtSelection(): Promise<void> {
 		const point = await this.page.evaluate(() => {
 			const whole = document.activeElement?.closest('[data-whole-block-input]');
 			const block = whole?.closest('[data-block-path]');
@@ -201,7 +207,6 @@ export class EditorPage {
 			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 		});
 		await this.page.mouse.click(point.x, point.y, { button: 'right' });
-		await this.page.getByRole('menu', { name: 'Block actions' }).waitFor();
 	}
 
 	/** `focusBlock` for any path, nested blocks and table cells included. */

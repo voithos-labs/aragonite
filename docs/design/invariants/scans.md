@@ -284,6 +284,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
 | G4.569 | A pending mark is promised by a format chord alone | L |
 | G4.601 | The host's image hook is called through one function, which lists the import in the box it lands in | L |
+| G4.610 | An item's marker is written only in the file where a join also sets its indent | L |
 
 ### The entries
 
@@ -756,7 +757,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.347 · A window covers a wait.** Given a tree that is the parse of its bytes, a byte splice reads from the highest block waiting at the change under a reading no line closes, until no block it read waits past it, and at the top level where the wait runs into a container (`schema/block-openers.ts :: waitingAboveThrough`). A tree wrong outside the window stays so. In a run with no blank line it parses the same bytes at N lines as at 4N, and its asks grow as the run does. `test/tree-operations/byte-splice.test.ts`, `splice-window-declared-reach.test.ts`, `test/perf/splice-look-cost.test.ts`.
 
-**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` the system clipboard's text. A second read sees less, or another clipboard. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
+**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData`, `clipboard.read` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` takes every text type and picture of the system clipboard in one `read` (`readText` only where a browser has no `read`). A second read sees less, or another clipboard, and Safari and Firefox ask the person again. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
 
 **G4.349 · A container line costs its child.** The range-edit layout lays out a container's lines one at a time (`ContainerMap.lineAt`), from the child holding the byte, each the line the whole pairing gives at every byte, spans dropped or just spliced. A range gesture lays out as many lines among 2,000 children as among 500, save what its cost rows declare, and a keystroke or a held range lays out none. `test/range-edit/layout-lines.property.test.ts`, `test/range-edit/cost.test.ts`, `test/perf/range-edit-window-cost.test.ts`.
 
@@ -831,3 +832,5 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.569 · Only a chord pends a format.** A key that empties a run takes its format with it, whichever route emptied it (`live-mode.md` § 4.3), so a call that toggles a pending mark outside the chord's command and the caret memory fails. The edge delete can't reach one at all: its dispatch is handed no pending marks. `lint/file-rules.test.ts`.
 
 **G4.601 · A picture import starts in one place.** A paste's, a drop's and an `importImages` call's pictures go to the host's import through `components/editor-root/paste.ts :: imported`, which lists the import in the box it will land in, so the box's drawing can draw the wait (`ctx.imports`). The hook (`onPasteImage`) read anywhere but the image arm, or the arm made or run anywhere else, fails it; asking whether there is a hook passes. `lint/file-rules.test.ts`.
+
+**G4.610 · One home for an item's style in its list.** Tab, a lift, an unwrap, a reorder and the items a lifted item takes in all join a list through `tree-operations/list/ordered-markers.ts`, where the item takes the list's marker and the indent of the item above it (the one below, if it lands first). A `.marker =` write anywhere else fails it. `lint/item-style-home.test.ts`.

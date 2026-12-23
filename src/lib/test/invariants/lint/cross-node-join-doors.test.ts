@@ -34,8 +34,8 @@ const NON_JOIN_CONCATENATIONS: Record<string, string> = {
 		'the conformance kit adds a marked line to a fixture leaf to find it after a rebuild: no join',
 	'src/lib/tree-operations/list/reconcile-task.ts':
 		"moves the task marker between the item's metadata and its own first line — one node's bytes, re-split",
-	'src/lib/tree-operations/list/list-builders.ts':
-		'a new item writes its opener line from its own indent and marker: one node’s bytes, re-split',
+	'src/lib/tree-operations/list/ordered-markers.ts':
+		'an item rebuilt at a new indent writes its opener line from that indent and its marker: one node’s bytes, re-split',
 	'src/lib/tree-operations/list/task-paragraph.ts':
 		'the first-slot reader gives back the spaces a marker line takes from the bytes it was handed: one write’s bytes, re-split',
 	'src/lib/schema/child-spans.ts':

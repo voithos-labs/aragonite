@@ -48,9 +48,9 @@ export interface ListTree {
 	/** The block at `top` in the scroll content, as deep as the mounted lists reach: an unmounted
 	 *  container stands in for its children. Null before the root list mounts. */
 	pathAt(top: number): number[] | null;
-	/** Picks the block to keep still from the tables and the scroll as they stand; the returned
-	 *  read says how far that block has moved since. Null with nothing to hold. */
-	holdForRound(): (() => HeldDelta) | null;
+	/** Picks the block to keep still from the tables and the scroll as they stand; `moved` says how
+	 *  far that block has moved since, `caret` whether it holds the caret. Null with nothing to hold. */
+	holdForRound(): { moved: () => HeldDelta; caret: boolean } | null;
 	/** Follows the block at `path` by id across the change a round is opening on: the read gives
 	 *  its path once the change has landed, or null when the change removed it. */
 	follow(path: readonly number[]): () => number[] | null;
@@ -142,13 +142,14 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		return path;
 	}
 
-	function holdForRound(): (() => HeldDelta) | null {
+	function holdForRound(): { moved: () => HeldDelta; caret: boolean } | null {
 		const scrollTop = deps.getScrollTop();
 		const rootTop = levelAt([])?.top() ?? null;
 		if (scrollTop === null || rootTop === null) return null;
 		const localTop = scrollTop - rootTop;
 		const candidates = [descend(localTop, true)];
-		if (candidates[0].some((step) => step.held.focused)) candidates.push(descend(localTop, false));
+		const caret = candidates[0].some((step) => step.held.focused);
+		if (caret) candidates.push(descend(localTop, false));
 		const before = candidates.map(
 			(steps) =>
 				walk(
@@ -171,7 +172,7 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 			}
 			return heldDelta(from, to);
 		}
-		return movedSince;
+		return { moved: movedSince, caret };
 	}
 
 	function follow(path: readonly number[]): () => number[] | null {

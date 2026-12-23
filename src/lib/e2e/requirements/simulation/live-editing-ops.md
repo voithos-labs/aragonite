@@ -26,6 +26,8 @@ round-trip and nested-state checks run over every step.
   lands outside the hidden `**`; one undo takes each back
 - `Backspace` at a heading's content start demotes the heading to a paragraph
   rather than merging it, and one undo puts the prefix back
+- Home then `Enter` on a heading whose text opens with `**` moves the whole
+  heading down, `#` and markers kept, and one undo puts it back
 - `Enter` inside a bold construct leaves both halves balanced: the split closes
   and reopens the construct instead of cutting the pair open
 - a click on a rendered link opens the link card; `Enter` in its field rewrites
