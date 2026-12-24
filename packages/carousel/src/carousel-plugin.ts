@@ -7,6 +7,7 @@
 import { colonLines, container, definePlugin } from '@voithos-labs/aragonite/plugin';
 import { svelteBlock } from '@voithos-labs/aragonite/svelte';
 import CarouselBlock from './CarouselBlock.svelte';
+import { moveLeft, moveRight } from './reorder';
 import { isEmpty, isPicture } from './strip';
 import { ungroup } from './ungroup';
 
@@ -41,7 +42,11 @@ export const carousel = definePlugin({
 					keywords: ['gallery', 'slideshow', 'images', 'pictures', 'photos'],
 					insert: ':::carousel\n\n:::\n'
 				},
-				actions: [{ label: 'Ungroup pictures', icon: 'columns-2', command: ungroup }],
+				actions: [
+					{ label: moveLeft.title, icon: 'arrow-left', command: moveLeft },
+					{ label: moveRight.title, icon: 'arrow-right', command: moveRight },
+					{ label: ungroup.title, icon: 'columns-2', command: ungroup }
+				],
 				draw: svelteBlock(CarouselBlock)
 			})
 		]

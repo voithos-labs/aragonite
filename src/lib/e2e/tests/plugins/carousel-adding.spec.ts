@@ -377,6 +377,30 @@ test.describe('the wait, and a failed import', () => {
 		await expect.poll(() => caption(page)).toBe('Picture 2 of 4, N');
 	});
 
+	test('while a picture waits, none moves by its dot or the menu', async ({ page }) => {
+		const editor = await open(page);
+		await setResponses(page, [{ markdown: N, hold: true }]);
+		await pickFiles(page, ['n.png']);
+		await called(page, 1);
+		await expect(page.locator('.carousel-dot.waiting')).toHaveCount(1);
+		const [first, last] = [
+			(await centreOf(page, '.carousel-dot', 0)) as { x: number; y: number },
+			(await centreOf(page, '.carousel-dot', 3)) as { x: number; y: number }
+		];
+		await page.mouse.move(first.x, first.y);
+		await page.mouse.down();
+		await page.mouse.move(last.x + 5, last.y, { steps: 5 });
+		await expect(page.locator('.carousel-tick')).toHaveCount(0);
+		await page.mouse.up();
+		await page.mouse.click(first.x, first.y, { button: 'right' });
+		for (const name of ['Move picture left', 'Move picture right'])
+			await expect(page.getByRole('menuitem', { name })).toBeDisabled();
+		await page.keyboard.press('Escape');
+		expect(await source(editor)).toBe(THREE);
+		await releaseImport(page);
+		await expect.poll(() => source(editor)).toBe(carousel(A, N, B, C));
+	});
+
 	test('the waiting picture stands alone: the slide shown before it is covered', async ({
 		page
 	}) => {

@@ -1624,7 +1624,9 @@ const RULES: FileRule[] = [
 		allowed: {
 			'src/lib/activation-click.ts': 'the press tracker itself',
 			'src/lib/components/image/ImageResizeHandles.svelte':
-				'a dev warning sizing a resize gesture, not a click told from a drag'
+				'a dev warning sizing a resize gesture, not a click told from a drag',
+			'packages/carousel/src/CarouselBlock.svelte':
+				'a plugin, which no tracker is handed: past 4 px the dots’ row takes the pointer, so the release clicks no dot'
 		},
 		reason:
 			'a second press record or threshold drifts from the first, so one route calls a release a click and another calls it a drag: ask `EditorServices.presses.travelled(e)`',

@@ -43,6 +43,8 @@ with real PNG files from disk; the `+` goes through the browser's file chooser.
 
 - A slow import: the picture, dimmed, stands in the frame, a ring stands among the dots, and the
   caption says "Adding n.png…"; the bytes don't change until it lands, then the frame shows it
+- While it waits no picture moves: a dot dragged along the row shows no tick and writes nothing, and
+  the menu's Move picture rows are greyed
 - The waiting picture stands alone: the slide the frame showed before doesn't show through it
 - A dropped picture waits the same way, through the editor's own drop
 - Drawn again after scrolling far away and back, the carousel still shows a picture waiting, and

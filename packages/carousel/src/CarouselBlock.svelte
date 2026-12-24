@@ -4,11 +4,14 @@
   list, laid out sideways and scrolled, so a caret, a find or an undo that lands in a hidden slide
   scrolls it into view and the shown slide is always read back from the scroll. Pictures waiting on
   the host's import (a paste's, a drop's, the `+`'s) stand in the frame, dimmed, until it answers.
+  A dot dragged along its row, or a menu row, moves its picture among the others.
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import {
+		neverACommand,
 		rendered,
+		type Block,
 		type ContainerDrawContext,
 		type ImportOutcome,
 		type ImportTicket,
@@ -17,6 +20,7 @@
 	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
+	import { landsAt, pictureSteps, slideMove } from './reorder';
 	import { isEmpty, isPicture, slideAt, slideHolding, stepTarget } from './strip';
 
 	let { block, ctx, Slot }: SvelteBlockProps<CarouselData, ContainerDrawContext> = $props();
@@ -24,6 +28,8 @@
 	// Past this many slides the dots give way to a counter, which a phone's title line can hold.
 	const MOST_DOTS = 10;
 	const STEP_MS = 180;
+	// A press on a dot that moves less than this is a click.
+	const DRAG_PX = 4;
 
 	/** Pictures waiting on the host's import. `slot` is the last one their ticket named, since a
 	 *  ticket whose pictures land names none. */
@@ -44,6 +50,11 @@
 	let fresh = $state.raw<{ from: number; to: number } | null>(null);
 	let picker = $state<HTMLInputElement>();
 	let gone = false;
+	/** The picture a dragged dot carries, and the slot it would land at: null where it stands. */
+	let lift = $state.raw<{ slide: Block; slot: number | null } | null>(null);
+	let dropLift: (() => void) | null = null;
+	// The dot last pressed, whose picture its right-click menu is about.
+	let pointed: Block | null = null;
 
 	const slides = $derived(block.children);
 	const count = $derived(slides.length);
@@ -70,14 +81,17 @@
 	const pending = $derived(viewing ? waits[0] : undefined);
 	/** The dots in document order: a slide's, a waiting picture's ring, and the drop's tick. */
 	const marks = $derived.by(() => {
-		const out: ({ slide: number } | { ring: boolean } | { tick: true })[] = [];
+		const out: ({ key: string } & ({ slide: number } | { ring: boolean } | { tick: true }))[] = [];
+		const drop = drag?.slot ?? lift?.slot;
 		for (let i = 0; i <= count; i++) {
-			if (drag?.slot === i) out.push({ tick: true });
-			waiting.forEach((slot, k) => slot === i && out.push({ ring: k === 0 }));
-			if (i < count) out.push({ slide: i });
+			if (drop === i) out.push({ key: 'tick', tick: true });
+			waiting.forEach((slot, k) => slot === i && out.push({ key: `ring ${k}`, ring: k === 0 }));
+			if (i < count) out.push({ key: `slide ${i}`, slide: i });
 		}
 		return out;
 	});
+	// A picture still importing holds its slot in the document as it stands, so none moves meanwhile.
+	const movable = $derived(ctx.mode.editable && count > 1 && waits.length === 0);
 	const dots = $derived(count + waiting.length);
 
 	/** The editor's child list, which the strip scrolls; its first child is the title row. */
@@ -96,6 +110,7 @@
 		const left = index * list.clientWidth;
 		const mine = ++steps;
 		shown = index;
+		pointed = null;
 		if (stacked) return;
 		if (still || reducedMotion() || Math.abs(start - left) < 1) {
 			stepping = false;
@@ -149,6 +164,74 @@
 		shown = slideAt(list.scrollLeft, list.clientWidth, count);
 	}
 
+	/** Moves slide `from` to stand at `to`, as one undo step, and shows it there; a caret on a slide
+	 *  goes along with it. */
+	async function movePicture(from: number, to: number) {
+		const { editor } = ctx;
+		const { writes, at: start } = slideMove(slides, from, to, editor.doc);
+		const inIt = caretSlide === from ? editor.selection!.head - slides[from].from : 0;
+		const stays = from === at;
+		const draft = editor.edit();
+		for (const { text, ...range } of writes) draft.replace(range, text);
+		const { ok } = await draft.commit(caretSlide === null ? {} : { caret: start + inIt });
+		await rendered();
+		if (ok && !gone) show(to, stays);
+	}
+
+	const steppers = {
+		meant: () => Math.max(pointed ? slides.indexOf(pointed) : at, 0),
+		can: (by: number) => movable && !!slides[steppers.meant() + by],
+		move: (by: number) => void movePicture(steppers.meant(), steppers.meant() + by)
+	};
+	$effect(() => void pictureSteps.set(block, steppers));
+
+	/** A press on `slide`'s dot, which carries the picture once it moves along the row. */
+	function pressDot(press: PointerEvent, slide: Block) {
+		pointed = slide;
+		if (press.button !== 0 || !movable) return;
+		const row = (press.currentTarget as HTMLElement).parentElement!;
+		const stop = new AbortController();
+		const heard = { capture: true, signal: stop.signal };
+		dropLift?.();
+		const end = (dropLift = () => {
+			stop.abort();
+			lift = null;
+		});
+		const from = () => (movable ? slides.indexOf(slide) : -1);
+		const move = (e: PointerEvent) => {
+			if (e.pointerId !== press.pointerId) return;
+			if (from() < 0) return end();
+			if (!lift && Math.abs(e.clientX - press.clientX) < DRAG_PX) return;
+			// The row holds the pointer from here, so the release is no click on a dot.
+			if (!lift) row.setPointerCapture(e.pointerId);
+			const slot = slotUnder(row, e.clientX);
+			lift = { slide, slot: landsAt(from(), slot) === from() ? null : slot };
+		};
+		const release = (e: PointerEvent) => {
+			if (e.pointerId !== press.pointerId) return;
+			const slot = lift?.slot ?? null;
+			end();
+			if (slot !== null && from() >= 0) void movePicture(from(), landsAt(from(), slot));
+		};
+		const key = (e: KeyboardEvent) => {
+			if (neverACommand(e) || e.key !== 'Escape' || !lift) return;
+			e.preventDefault();
+			e.stopPropagation();
+			end();
+		};
+		document.addEventListener('pointermove', move, heard);
+		document.addEventListener('pointerup', release, heard);
+		document.addEventListener('pointercancel', end, heard);
+		document.addEventListener('keydown', key, heard);
+	}
+
+	/** The slot under viewport `x` among the dots of `row`: how many have their middle left of it. */
+	const slotUnder = (row: HTMLElement, x: number) =>
+		[...row.querySelectorAll('.carousel-dot')].filter((dot) => {
+			const { left, right } = dot.getBoundingClientRect();
+			return (left + right) / 2 < x;
+		}).length;
+
 	/** Hands `files` to the host's import, to land as slides at `slot`. */
 	function add(files: readonly File[], slot: number) {
 		ctx.editor.importImages(files, { into: block, slot });
@@ -191,6 +274,7 @@
 		const off = ctx.editor.on('selection', ({ selection }) => follow(selection));
 		return () => {
 			gone = true;
+			dropLift?.();
 			list.removeEventListener('scroll', readScroll);
 			off();
 			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));
@@ -247,13 +331,14 @@
 	aria-roledescription="carousel"
 	aria-label={name}
 	onfocusin={followFocus}
+	onpointerdowncapture={() => (pointed = null)}
 >
 	{#if layout !== 'source'}
-		<div class="carousel-dots" contenteditable="false">
+		<div class="carousel-dots" class:carrying={!!lift} contenteditable="false">
 			{#if layout === 'strip' && dots > MOST_DOTS}
 				<span class="carousel-count" aria-hidden="true">{at + 1} / {count}</span>
 			{:else if layout === 'strip' && dots > 1}
-				{#each marks as mark, i (i)}
+				{#each marks as mark (mark.key)}
 					{#if 'tick' in mark}
 						<span class="carousel-tick"></span>
 					{:else if 'ring' in mark}
@@ -271,10 +356,12 @@
 							type="button"
 							tabindex="-1"
 							class="carousel-dot"
+							class:lifted={lift?.slide === slides[mark.slide]}
 							class:fresh={fresh && mark.slide >= fresh.from && mark.slide < fresh.to}
 							aria-hidden="true"
 							aria-label={`Picture ${mark.slide + 1}`}
 							aria-current={!viewing && mark.slide === at}
+							onpointerdown={(e) => pressDot(e, slides[mark.slide])}
 							onmousedown={(e) => e.preventDefault()}
 							onclick={() => step(mark.slide - at)}
 						></button>
@@ -448,6 +535,11 @@
 		cursor: pointer;
 		display: grid;
 		place-items: center;
+		/* A finger along the dots carries one, and never scrolls the page. */
+		touch-action: none;
+	}
+	.carousel-dots.carrying {
+		cursor: grabbing;
 	}
 	.carousel-dot::before {
 		content: '';
@@ -465,6 +557,10 @@
 	}
 	.carousel-dot[aria-current='true']::before {
 		background: var(--color-text-primary);
+		opacity: 1;
+	}
+	.carousel-dot.lifted::before {
+		background: var(--color-accent);
 		opacity: 1;
 	}
 	/* A picture still importing: a ring, not a dot, until its bytes land. */
