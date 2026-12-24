@@ -5,6 +5,7 @@ import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
 import { FALLBACK_CONTENT_WIDTH } from '../../windowing/typography-estimates';
+import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
 	buildImageEditBytes,
@@ -179,6 +180,22 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		if (!sel || !widgetSpanAt(getDoc(), sel, deps.reading)) selection.clearWidget();
 	}
 
+	/** Whether `widgetEl`, in the block at `path`, is in a strip's child (a carousel's slide) that shows
+	 *  only in part: on its way in or out. A child wider than its strip never fits, so it counts as in. */
+	function slidesPast(widgetEl: HTMLElement, path: readonly number[]): boolean {
+		for (let depth = path.length - 1; depth > 0; depth--) {
+			const holder = blockNodeAt(getDoc(), path.slice(0, depth));
+			if (!holder || tryGetBlockKindDescriptor(holder.kind)?.layout !== 'strip') continue;
+			const child = JSON.stringify(path.slice(0, depth + 1));
+			const slide = widgetEl.closest(`[data-block-path='${child}']`);
+			const frame = slide?.parentElement?.getBoundingClientRect();
+			if (!slide || !frame) return false;
+			const { left, right, width } = slide.getBoundingClientRect();
+			return width <= frame.width + 1 && (left < frame.left - 1 || right > frame.right + 1);
+		}
+		return false;
+	}
+
 	function syncOverlayToWidget(getOverlay: () => HTMLElement | null): () => void {
 		const noop = () => {};
 		const overlayEl = getOverlay();
@@ -193,6 +210,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 		const measure = () => {
 			const widgetEl = getSelectedImageFields()?.widgetEl;
 			if (!widgetEl) return;
+			const away = slidesPast(widgetEl, selection.widget!.paragraphPath);
 			if (widgetEl !== observed) {
 				stopObserving?.();
 				// At once, not a pass later: a resize drag needs the ring on the picture's edge this frame.
@@ -207,6 +225,8 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 			const top = wRect.top - eRect.top - borderTop + editorEl.scrollTop;
 			const left = wRect.left - eRect.left - borderLeft + editorEl.scrollLeft;
 			return () => {
+				// Clipped, not hidden, so an open alt field keeps focus and what's typed in it.
+				overlayEl.style.clipPath = away ? 'inset(50%)' : '';
 				overlayEl.style.top = `${top}px`;
 				overlayEl.style.left = `${left}px`;
 				overlayEl.style.width = `${wRect.width}px`;

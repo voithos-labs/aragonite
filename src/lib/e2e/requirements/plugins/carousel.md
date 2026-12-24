@@ -29,8 +29,9 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 ## User interactions
 
 - A picture clicked: Finn's picture UI shows and the arrows stay hidden, even with the pointer over the frame
-- ArrowDown onto the second picture: its picture UI shows and rides the 180 ms step with it, sitting on the picture once the strip rests
-- A picture selected, then a sideways swipe (a horizontal wheel) to the next slide: the picture UI goes off with its picture
+- ArrowRight or ArrowDown from a selected picture to the next, a small picture and a wide one: no picture UI shows, in the strip or outside it, on any frame of the step; once the strip rests it's on the new picture
+- A picture selected, then a sideways swipe (a horizontal wheel) to the next slide: the picture UI goes; swiped back, it's on its picture again
+- The same swipe with the alt field open: the field keeps focus and its text, and Enter still writes it
 - On a phone (touch, no hover): no arrows; a tapped dot still steps
 - On a phone column the empty hint (the long one, with an image import) wraps to two lines under the title and the box grows to hold it
 
@@ -48,3 +49,4 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The empty hint was laid over the blank slide from the box's foot, so on a phone its second line ran up over the title; every empty row ran at the 900 px column
 - A second press of the next arrow during a step stepped from the slide the strip was leaving, since the step's own scroll was read back as a swipe; every step row pressed once and waited
 - Finn's picture UI is drawn over the editor, outside the strip, and heard no scroll inside the editor, so a step left it 1,151px off its picture; the overlay rows moved pictures only by the page, an edit or a load
+- The picture UI jumped to the picture a step was bringing in, up to a frame's width off, and rode in with it; the overlay row read where it sat once the strip rested, never a frame on the way

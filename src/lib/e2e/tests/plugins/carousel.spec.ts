@@ -1,9 +1,10 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { skipUnlessSupported } from '../../browser-engine';
 import { edgeKey } from '../../platform-keys';
 import { count, findInput, openFind, typeQuery } from '../search/helpers';
-import { overlayDrift } from '../blocks/image/helpers';
+import { openImageField, overlayDrift } from '../blocks/image/helpers';
 import {
 	arrowShows,
 	carouselDoc,
@@ -18,8 +19,7 @@ import {
 
 // The carousel at rest, stepping and following the caret (`requirements/plugins/carousel.md`).
 
-const blockMenu = (page: import('@playwright/test').Page) =>
-	page.getByRole('menu', { name: 'Block actions' });
+const blockMenu = (page: Page) => page.getByRole('menu', { name: 'Block actions' });
 
 test.describe('the carousel at rest and stepping', () => {
 	test('at rest: the title line and its dots, the frame, the caption, no arrows', async ({
@@ -207,27 +207,95 @@ test.describe('the carousel follows the caret', () => {
 	});
 });
 
-// Finn's picture UI sits over the editor, outside the strip, so it has to hear the strip scroll.
+// Finn's picture UI sits over the editor, outside the strip, so it stays away while the strip moves.
 test.describe('the picture UI in the strip', () => {
 	const pictureAt = (slide: number) => `[data-block-path='[1,${slide + 1}]'] [data-image-widget]`;
+	const uiShows = (page: Page) =>
+		page
+			.locator('[data-image-overlay]')
+			.evaluateAll((els) => els.some((el) => getComputedStyle(el).clipPath === 'none'));
 
-	test('ArrowDown onto a hidden picture: its UI rides the step to it', async ({ page }) => {
-		const editor = await openCarousel(page);
-		await editor.focusBlockAtPath([1, 1], 0);
-		await page.keyboard.press('ArrowDown');
-		await expect(page.locator('[data-image-overlay]')).toBeVisible();
-		await expectShown(page, 1);
-		await expect.poll(() => overlayDrift(page, pictureAt(1))).toBeLessThanOrEqual(1);
-	});
+	/** Reads, each frame until `stop`, whether the picture UI shows with the strip between two slides,
+	 *  or outside the strip. */
+	const watchUi = (page: Page) =>
+		page.evaluate(() => {
+			const list = document.querySelector('.carousel .block-list')!;
+			const seen = { frames: 0, moving: 0, astray: [] as number[], stop: false };
+			(window as any).uiSeen = seen;
+			const read = () => {
+				const off = list.scrollLeft % list.clientWidth;
+				const moving = off > 1 && off < list.clientWidth - 1;
+				const ui = document.querySelector('[data-image-overlay]');
+				seen.frames++;
+				if (moving) seen.moving++;
+				if (ui && getComputedStyle(ui).clipPath === 'none') {
+					const [ring, strip] = [ui.getBoundingClientRect(), list.getBoundingClientRect()];
+					const out = Math.max(strip.left - ring.left, ring.right - strip.right);
+					if (moving || out > 1) seen.astray.push(Math.round(list.scrollLeft), Math.round(out));
+				}
+				if (!seen.stop) requestAnimationFrame(read);
+			};
+			requestAnimationFrame(read);
+		});
+	const uiSeen = (page: Page) =>
+		page.evaluate(() => {
+			const seen = (window as any).uiSeen;
+			seen.stop = true;
+			return seen as { frames: number; moving: number; astray: number[] };
+		});
 
-	test('a swipe sideways with a picture selected: its UI goes with it', async ({ page }) => {
+	// Small enough to stand whole in view well before the strip rests, and one as wide as the frame.
+	const SMALL = '![small](/test-fixtures/photos/sunset-120x80.png)';
+	for (const key of ['ArrowRight', 'ArrowDown'])
+		for (const next of [SMALL, PICTURES[2]])
+			test(`${key} from a selected picture to ${next.slice(2, 7)}: the UI shows once the strip rests`, async ({
+				page
+			}) => {
+				await openCarousel(page, carouselDoc([PICTURES[0], next]));
+				await clickInPlace(page.locator(pictureAt(0)));
+				await expect.poll(() => uiShows(page)).toBe(true);
+				await watchUi(page);
+				await page.keyboard.press(key);
+				await expectShown(page, 1);
+				await expect.poll(() => uiShows(page)).toBe(true);
+				await expect.poll(() => overlayDrift(page, pictureAt(1))).toBeLessThanOrEqual(1);
+				const { moving, astray } = await uiSeen(page);
+				expect(moving).toBeGreaterThan(0);
+				expect(astray).toEqual([]);
+			});
+
+	test('a swipe sideways with a picture selected: its UI goes, and comes back with it', async ({
+		page
+	}) => {
 		await openCarousel(page);
 		await clickInPlace(page.locator(pictureAt(0)));
-		await expect(page.locator('[data-image-overlay]')).toBeVisible();
+		await expect.poll(() => uiShows(page)).toBe(true);
 		await hoverInPlace(page.locator('.carousel'));
 		await page.mouse.wheel(700, 0);
 		await expectShown(page, 1);
+		await expect.poll(() => uiShows(page)).toBe(false);
+		await page.mouse.wheel(-700, 0);
+		await expectShown(page, 0);
+		await expect.poll(() => uiShows(page)).toBe(true);
 		await expect.poll(() => overlayDrift(page, pictureAt(0))).toBeLessThanOrEqual(1);
+	});
+
+	test('a swipe with the alt field open keeps the field, its focus and what was typed', async ({
+		page
+	}) => {
+		const editor = await openCarousel(page);
+		await clickInPlace(page.locator(pictureAt(0)));
+		const field = await openImageField(page);
+		await field.press(edgeKey('lineEnd'));
+		await page.keyboard.type(' at');
+		await hoverInPlace(page.locator('.carousel'), { position: { x: 20, y: 200 } });
+		await page.mouse.wheel(700, 0);
+		await expectShown(page, 1);
+		await expect.poll(() => uiShows(page)).toBe(false);
+		await expect(field).toBeFocused();
+		await page.keyboard.type(' eight');
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceContains('![The ridge at eight]');
 	});
 });
 
