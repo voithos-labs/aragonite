@@ -132,7 +132,10 @@ export function createKeyClaims(deps: KeyClaimsDeps): KeyClaims {
 
 	function leafTakes(e: KeyboardEvent, chord: string | null, kind: AnyBlockKind, path: number[]) {
 		if (rangeTakes(e)) return true;
-		if (deps.selection.widgetIn(path) && selectedWidgetKeeps(e)) return true;
+		if (deps.selection.widgetIn(path)) {
+			const bound = chord && leafKeyBinding(chord, { kind }, deps.commands);
+			if (selectedWidgetKeeps(e, bound ? bound.command : null)) return true;
+		}
 		const role = textKeyRole(e);
 		if (role === 'reads' || (role === 'writes' && !reading())) return true;
 		if (chord === null) return false;

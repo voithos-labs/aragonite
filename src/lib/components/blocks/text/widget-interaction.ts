@@ -56,6 +56,7 @@ import { hidesRowSource } from '../../../browser/painted';
 import { spanAround } from '../../../selection/multi-click';
 import { selectedWidgetKeeps } from './selected-widget-keys';
 import { caretEdgeKey, pageKey, typesCharacter } from '../../../schema/keybindings';
+import type { AnyCommandId } from '../../../schema/command-id';
 import { viewportPointAt, elementAtPoint } from '../../../browser/point';
 import {
 	findFirstEdgeWidget,
@@ -102,6 +103,8 @@ export interface WidgetInteractionDeps {
 	get reading(): Reading;
 	/** Whether a click follows a widget that goes somewhere, rather than showing its source. */
 	activationClick: ActivationClick;
+	/** The command a key names at this block, which says whether a selected widget keeps it. */
+	commandOf: (e: KeyboardEvent) => AnyCommandId | null;
 	/** Where the block's bytes are stored, read when a selected widget is replaced. */
 	storedAs: () => StoredAs;
 	/** Told when a click starts the caret fresh (`click-side.ts`), and forgotten when a source
@@ -667,7 +670,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		}
 		// A modified arrow a later handler would read a caret for stops here: no read answers the caret
 		// a selected widget keeps, so it would read offset 0. Any other modified chord goes on.
-		if (!selectedWidgetKeeps(e)) return passOn(e);
+		if (!selectedWidgetKeeps(e, deps.commandOf(e))) return passOn(e);
 		if (hasModifier(e)) {
 			e.preventDefault();
 			return true;

@@ -286,6 +286,7 @@
 		pinChipSide: edgeStep.pinChipSide,
 		textMoves,
 		activationClick,
+		commandOf: (e) => wiring.resolveChord(e, node.kind),
 		get reading() {
 			return reading;
 		}

@@ -45,6 +45,18 @@ test.describe('a selected image and the host’s keys', () => {
 		});
 	}
 
+	for (const [key, after] of [
+		['Alt+ArrowUp', '![alt](/test-fixtures/sample.png)\n\nBefore\n\nAfter\n'],
+		['Alt+ArrowDown', 'Before\n\nAfter\n\n![alt](/test-fixtures/sample.png)\n']
+	])
+		test(`${key} moves the image's block, and back again on the next press`, async ({ page }) => {
+			const editor = await selectImage(page);
+			await page.keyboard.press(key);
+			await editor.bridge.waitForSourceEquals(after);
+			await page.keyboard.press(key === 'Alt+ArrowUp' ? 'Alt+ArrowDown' : 'Alt+ArrowUp');
+			await editor.bridge.waitForSourceEquals(DOC);
+		});
+
 	test('a letter still replaces the image', async ({ page }) => {
 		const editor = await selectImage(page);
 		expect(await pressAndReadPrevented(page, 'x')).toBe(true);

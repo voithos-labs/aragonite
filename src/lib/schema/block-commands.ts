@@ -43,6 +43,9 @@ export type { CommandRun };
 // The two ids every block answers the same way, so they resolve here rather than per component.
 const MOVE_STEP: Partial<Record<string, -1 | 1>> = { 'block.moveUp': -1, 'block.moveDown': 1 };
 
+/** Whether `id` moves the block it runs on among its siblings, reading no caret to do it. */
+export const movesBlock = (id: AnyCommandId | null): boolean => id !== null && id in MOVE_STEP;
+
 /** Every command a key over a range runs after removing it: the built-ins, and each placed value
  *  command whose `overRange` asks for it. */
 export function afterRangeRemovalCommands(activation: PluginActivation): Set<AnyCommandId> {

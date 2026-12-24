@@ -98,6 +98,7 @@ export function harness(
 			return reading;
 		},
 		storedAs: () => topLevelStore(node, reading),
+		commandOf: () => null,
 		...extra
 	} as unknown as WidgetInteractionDeps;
 

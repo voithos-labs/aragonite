@@ -5,6 +5,8 @@
  * it claims.
  */
 
+import { movesBlock } from '../../../schema/block-commands';
+import type { AnyCommandId } from '../../../schema/command-id';
 import { textKeyRole } from '../../../schema/keybindings';
 import { hasModifier } from './click-snap-guard';
 
@@ -24,10 +26,11 @@ const NO_EDITING_DEFAULT = new Set([
 
 const FUNCTION_KEY = /^F\d{1,2}$/;
 
-/** Whether a selected widget keeps `e`: a modified chord goes on to the keymap unless it is an
- *  arrow, and a key with no editing default goes on to the host. */
-export function selectedWidgetKeeps(e: KeyboardEvent): boolean {
-	if (hasModifier(e)) return e.key.startsWith('Arrow') && !sidewaysWithNoCaret(e);
+/** Whether a selected widget keeps `e`, bound to `command` at its block. A modified arrow stays unless
+ *  it moves the block; any other modified chord, and a key with no editing default, goes on. */
+export function selectedWidgetKeeps(e: KeyboardEvent, command: AnyCommandId | null): boolean {
+	if (hasModifier(e))
+		return e.key.startsWith('Arrow') && !sidewaysWithNoCaret(e) && !movesBlock(command);
 	return !NO_EDITING_DEFAULT.has(e.key) && !FUNCTION_KEY.test(e.key);
 }
 
