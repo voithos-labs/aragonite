@@ -43,7 +43,7 @@ The pull request checks that npm's copy of your package carries the keyword and 
 | Plugin | Source | Supports the editor at | Conformance check |
 | --- | --- | --- | --- |
 | [`@voithos-labs/aragonite-admonitions`](https://www.npmjs.com/package/@voithos-labs/aragonite-admonitions) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1, 12 unchecked |
-| [`@voithos-labs/aragonite-carousel`](https://www.npmjs.com/package/@voithos-labs/aragonite-carousel) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1, 6 unchecked |
+| [`@voithos-labs/aragonite-carousel`](https://www.npmjs.com/package/@voithos-labs/aragonite-carousel) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1, 8 unchecked |
 | [`@voithos-labs/aragonite-details`](https://www.npmjs.com/package/@voithos-labs/aragonite-details) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1, 5 unchecked |
 | [`@voithos-labs/aragonite-emoji`](https://www.npmjs.com/package/@voithos-labs/aragonite-emoji) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1 |
 | [`@voithos-labs/aragonite-footnotes`](https://www.npmjs.com/package/@voithos-labs/aragonite-footnotes) | [repository](https://github.com/voithos-labs/aragonite) | `0.12.1` | passed on 0.12.1, 5 unchecked |
