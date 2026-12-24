@@ -40,7 +40,7 @@ Hand `plugins` to the editor. No options: it draws with your theme's tokens, so 
 
 - On React, Vue or plain JS, import `@voithos-labs/aragonite-carousel/style.css` beside the editor's.
 - The caption under a picture is its alt text.
-- The arrow keys walk the slides like any other blocks, and the carousel follows the caret. Alt+ArrowUp and Alt+ArrowDown move the slide you're on a place back or forward (past either end, the whole carousel moves).
+- The arrow keys walk the slides like any other blocks, and the carousel follows the caret. Alt+ArrowUp and Alt+ArrowDown move the whole carousel. To move one picture, drag its dot, or right-click it for "Move picture left" and "Move picture right".
 - "Ungroup pictures" in its menu turns it back into plain pictures, the title kept as a paragraph.
 
 ## Adding pictures
