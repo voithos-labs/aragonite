@@ -150,6 +150,11 @@ test.describe('the carousel at rest and stepping', () => {
 	test('eleven slides count instead of drawing dots; ten draw ten dots', async ({ page }) => {
 		const editor = await openCarousel(page, carouselDoc(manySlides(11)));
 		expect(await carouselState(page)).toMatchObject({ dots: 0, counter: '1 / 11' });
+		const [counter, title] = await Promise.all(
+			['.carousel-count', "[data-block-path='[1,0]']"].map((s) => page.locator(s).boundingBox())
+		);
+		const middle = (box: typeof counter) => box!.y + box!.height / 2;
+		expect(Math.abs(middle(counter) - middle(title))).toBeLessThan(1);
 		await editor.loadContent(carouselDoc(manySlides(10)));
 		await expect.poll(async () => (await carouselState(page)).dots).toBe(10);
 		expect((await carouselState(page)).counter).toBeNull();

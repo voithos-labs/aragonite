@@ -13,7 +13,7 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The third dot: the strip steps to the third picture, its caption "Cloud coming in"
 - Every slide stops a swipe, so a quick flick on a phone moves one picture on (the flick itself is the phone rows', `mobile/android.md`; here the slides' style is read)
 - With an image import, the pointer anywhere over the right end of the title line, top to foot: it's on a dot or on the `+`, never on the title or a gap between them, and the cursor is a hand
-- Eleven slides: a counter "1 / 11" in place of the dots; ten slides: ten dots
+- Eleven slides: a counter "1 / 11" in place of the dots, level with the title; ten slides: ten dots
 - ArrowDown from `Before`: the title line, then each picture in turn with the strip following, then the note; ArrowUp walks back
 - End then ArrowRight, and Home then ArrowLeft, walk the pictures the same way
 - "Ungroup pictures" in its menu: `Hike, May` as a paragraph, then the pictures as they stood, no colon lines, the caret at the first picture's start; one undo puts the box back

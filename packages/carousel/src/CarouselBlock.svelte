@@ -169,7 +169,8 @@
 	async function movePicture(from: number, to: number) {
 		const { editor } = ctx;
 		const { writes, at: start } = slideMove(slides, from, to, editor.doc);
-		const inIt = caretSlide === from ? editor.selection!.head - slides[from].from : 0;
+		const head = editor.selection?.head ?? 0;
+		const inIt = caretSlide === from ? Math.max(head - slides[from].from, 0) : 0;
 		const stays = from === at;
 		const draft = editor.edit();
 		for (const { text, ...range } of writes) draft.replace(range, text);
@@ -179,7 +180,8 @@
 	}
 
 	const steppers = {
-		meant: () => Math.max(pointed ? slides.indexOf(pointed) : at, 0),
+		// A write since the press can have replaced the dot's picture; the one shown stands in for it.
+		meant: () => (pointed && slides.includes(pointed) ? slides.indexOf(pointed) : at),
 		can: (by: number) => movable && !!slides[steppers.meant() + by],
 		move: (by: number) => void movePicture(steppers.meant(), steppers.meant() + by)
 	};
@@ -641,6 +643,7 @@
 		opacity: 1;
 	}
 	.carousel-count {
+		align-self: center;
 		font: 12px/1 var(--font-ui);
 		color: var(--color-ui-muted);
 		font-variant-numeric: tabular-nums;
