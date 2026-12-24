@@ -24,3 +24,6 @@ navigation" to the very URL it asked for.
 - A second navigation in CI's Firefox failed as interrupted, or on a truncated image: the readiness
   contract covered arriving at a page only, and no row navigated while the page it left was still
   loading, though the harness's showcase images are still downloading when most specs start.
+- The rows held every image from the first page's start. WebKit resolves `document.fonts.ready` only
+  after the load event, so an image the editor asked for before it hung `gotoReady` itself, which a
+  slow macOS runner met once. The held image now joins a page that is ready.

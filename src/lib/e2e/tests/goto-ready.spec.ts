@@ -3,8 +3,9 @@ import type { Page } from '@playwright/test';
 import { gotoReady, gotoUnhydrated, reloadReady } from '../goto-ready';
 
 // The navigation helpers leave a page only once it has finished loading
-// (`requirements/goto-ready.md`). The first page's images are held by resource type, so the rows
-// hold wherever the harness serves its images from.
+// (`requirements/goto-ready.md`). The held image joins the first page once it is ready: WebKit's
+// `document.fonts.ready`, which `gotoReady` awaits, waits for the load event, so an image held from
+// the start can hold the page's own arrival.
 
 const HELD_FOR = 300;
 
@@ -19,11 +20,16 @@ for (const [name, navigate] of NAVIGATIONS) {
 		const order: string[] = [];
 		let answer!: () => void;
 		const answered = new Promise<void>((resolve) => (answer = resolve));
+		await gotoReady(page, '/test/editor');
 		await page.route('**/*', async (route) => {
 			if (route.request().resourceType() === 'image') await answered;
 			await route.fallback();
 		});
-		await gotoReady(page, '/test/editor');
+		await page.evaluate(() => {
+			const held = new Image();
+			held.src = '/test-fixtures/sample.png?held';
+			document.body.append(held);
+		});
 		const loading = await page.evaluate(() => [...document.images].some((img) => !img.complete));
 		expect(loading, 'the first page holds an image still loading').toBe(true);
 
