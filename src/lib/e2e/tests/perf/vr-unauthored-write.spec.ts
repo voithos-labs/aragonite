@@ -194,6 +194,8 @@ async function findParagraph(editor: EditorPage, index: number): Promise<void> {
 	await findInput(editor.page).waitFor({ state: 'visible' });
 	await editor.page.keyboard.type(`Paragraph ${index} `);
 	await expect(count(editor.page)).toHaveText(/1\s+of\s+1/);
+	// Firefox scrolls the page back to a field just typed in, after the find has shown its match.
+	await settle(editor.page);
 	await editor.page.keyboard.press('Enter');
 	await settle(editor.page);
 }
