@@ -24,6 +24,16 @@ const PASTE_INTO = 2;
 const HEADINGS = Array.from({ length: 12 }, (_, i) => `## Heading number ${i + 1}`);
 const OUTLINE = `alpha beta gamma\n\n[[toc]]\n\n${HEADINGS.join('\n\n')}\n`;
 const OUTLINE_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=toc');
+// A carousel under a lead line, on the page with plugins in live mode, which draws it; filler below
+// gives the page something to scroll.
+const PICTURES = [
+	['first', 'mountain-500x350'],
+	['second', 'shot-500x300'],
+	['third', 'photo-600x400']
+].map(([alt, file]) => `![${alt}](/test-fixtures/photos/${file}.png)`);
+const FILLER = Array.from({ length: 24 }, (_, i) => `filler line ${i + 1}`).join('\n\n');
+const CAROUSEL = `lead line\n\n:::carousel Trip\n\n${PICTURES.join('\n\n')}\n\n:::\n\n${FILLER}\n`;
+const CAROUSEL_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=carousel');
 // Past a block's top edge by more than a line and well short of its middle.
 const PAST_EDGE = 40;
 // A last paragraph of one word, tight under a code block: the third block, which only a finger's
@@ -158,6 +168,31 @@ export const rows = {
 		const after = lineText(await source(ctx), PASTE_INTO);
 		const reasons = after === want ? [] : [`Paste left block ${PASTE_INTO} reading ${json(after)}`];
 		return { reasons, evidence: { missed, prompt, after } };
+	},
+
+	'a swipe steps a carousel, and a swipe up from its picture scrolls the page': async (ctx) => {
+		await ctx.fresh(CAROUSEL, CAROUSEL_URL);
+		await ctx.page.evaluate("window.__test.setPresentationMode('live')");
+		await sleep(1000);
+		const toScreen = await screenMap(ctx, 0);
+		const before = await ctx.page.evaluate(CAROUSEL_STATE);
+		ctx.device.screenshot('carousel-before');
+		const from = toScreen(before.left + before.width * 0.8, before.mid);
+		const to = toScreen(before.left + before.width * 0.2, before.mid);
+		const log = await logPointers(ctx, async () =>
+			ctx.device.swipe(from.x, from.y, to.x, to.y, 250)
+		);
+		const sideways = await ctx.page.evaluate(CAROUSEL_STATE);
+		ctx.device.screenshot('carousel-swiped');
+		const middle = toScreen(before.left + before.width / 2, before.mid);
+		ctx.device.swipe(middle.x, middle.y, middle.x, middle.y - 400, 300);
+		await sleep(1500);
+		const up = await ctx.page.evaluate(CAROUSEL_STATE);
+		ctx.device.screenshot('carousel-page-swiped');
+		return {
+			reasons: carouselReasons(before, sideways, up),
+			evidence: { before, sideways, up, pointerLog: log }
+		};
 	},
 
 	'the end handle drags a long-pressed word into the next block': async (ctx) => {
@@ -1098,6 +1133,37 @@ function menuNodes(ctx, name) {
 		if (!selfClosing) open.push(node);
 	}
 	return found;
+}
+
+// The strip's frame in page coordinates, how far it and the page have scrolled, and the caption.
+const CAROUSEL_STATE = `(() => {
+	const strip = document.querySelector('.carousel .block-list');
+	const frame = document.querySelector('.carousel [data-picture-line]').closest('.block-host');
+	const r = frame.getBoundingClientRect();
+	const s = strip.getBoundingClientRect();
+	return {
+		left: s.left, width: s.width, mid: (r.top + r.bottom) / 2,
+		scrolled: strip.scrollLeft, slide: strip.clientWidth,
+		page: document.querySelector('.editor').scrollTop + window.scrollY,
+		caption: document.querySelector('.carousel-caption')?.textContent.trim() ?? null
+	};
+})()`;
+
+// A sideways swipe lands square on the second picture; one up from it moves the page alone.
+function carouselReasons(before, sideways, up) {
+	const reasons = [];
+	const onSecond = (at) =>
+		Math.abs(at.scrolled - at.slide) <= 2 && !!at.caption?.includes('second');
+	if (before.scrolled !== 0) reasons.push(`the strip opened at ${before.scrolled}`);
+	if (!onSecond(sideways))
+		reasons.push(
+			`the swipe left the strip at ${sideways.scrolled} of ${sideways.slide} (${sideways.caption})`
+		);
+	if (sideways.page !== before.page) reasons.push('the sideways swipe moved the page');
+	if (!onSecond(up)) reasons.push(`the swipe up moved the strip to ${up.scrolled}`);
+	if (up.page - sideways.page < 100)
+		reasons.push(`the swipe up scrolled ${up.page - sideways.page}px`);
+	return reasons;
 }
 
 // Page coordinates to screen pixels, through block `index`'s editable and its screen box.

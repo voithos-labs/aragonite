@@ -18,6 +18,15 @@ const TABLE =
 // A table of contents a dozen headings long, most of a phone's screen, on the page with plugins.
 const HEADINGS = Array.from({ length: 12 }, (_, i) => `## Heading number ${i + 1}`);
 const OUTLINE = `alpha beta gamma\n\n[[toc]]\n\n${HEADINGS.join('\n\n')}\n`;
+// A carousel under a lead line, on the page with plugins in live mode, which draws it; filler below
+// gives the page something to scroll.
+const PICTURES = [
+	['first', 'mountain-500x350'],
+	['second', 'shot-500x300'],
+	['third', 'photo-600x400']
+].map(([alt, file]) => `![${alt}](/test-fixtures/photos/${file}.png)`);
+const FILLER = Array.from({ length: 24 }, (_, i) => `filler line ${i + 1}`).join('\n\n');
+const CAROUSEL = `lead line\n\n:::carousel Trip\n\n${PICTURES.join('\n\n')}\n\n:::\n\n${FILLER}\n`;
 // Past a block's top edge by more than a line and well short of its middle.
 const PAST_EDGE = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -99,6 +108,35 @@ export const rows = {
 			reasons.push(`the drag left ${JSON.stringify(after.editor)}`);
 		if (!after.nativeCollapsed) reasons.push('a native range stands beside the painted one');
 		return { reasons, evidence: { handle, after } };
+	},
+
+	'a swipe steps a carousel, and a swipe up from its picture scrolls the page': async (ctx) => {
+		await ctx.fresh(ctx.url.replace('/test/editor', '/test/plugins?seed=carousel'), CAROUSEL);
+		await ctx.run("window.__test.setPresentationMode('live'); return true");
+		await sleep(1000);
+		const at = await webToNative(ctx, 0);
+		if (!at) return { reasons: ['no native element for the line above the carousel'] };
+		const before = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-before').catch(() => {});
+		const swipe = async (fromX, fromY, toX, toY) => {
+			const [from, to] = [at(fromX, fromY), at(toX, toY)];
+			await mobile(ctx, 'dragFromToForDuration', {
+				duration: 0.1,
+				fromX: from.x,
+				fromY: from.y,
+				toX: to.x,
+				toY: to.y
+			});
+			await sleep(1500);
+		};
+		const { left, width, mid } = before;
+		await swipe(left + width * 0.8, mid, left + width * 0.2, mid);
+		const sideways = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-swiped').catch(() => {});
+		await swipe(left + width / 2, mid, left + width / 2, mid - 160);
+		const up = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-page-swiped').catch(() => {});
+		return { reasons: carouselReasons(before, sideways, up), evidence: { before, sideways, up } };
 	},
 
 	"a long press in a table cell makes the editor's range": async (ctx) => {
@@ -386,6 +424,36 @@ async function safariMenu(ctx) {
 		);
 	await ctx.web();
 	return labels;
+}
+
+// The strip's frame in page coordinates, how far it and the page have scrolled, and the caption.
+const CAROUSEL_STATE = `
+	const strip = document.querySelector('.carousel .block-list');
+	const frame = document.querySelector('.carousel [data-picture-line]').closest('.block-host');
+	const r = frame.getBoundingClientRect();
+	const s = strip.getBoundingClientRect();
+	return {
+		left: s.left, width: s.width, mid: (r.top + r.bottom) / 2,
+		scrolled: strip.scrollLeft, slide: strip.clientWidth,
+		page: document.querySelector('.editor').scrollTop + window.scrollY,
+		caption: document.querySelector('.carousel-caption')?.textContent.trim() ?? null
+	};`;
+
+// A sideways swipe lands square on the second picture; one up from it moves the page alone.
+function carouselReasons(before, sideways, up) {
+	const reasons = [];
+	const onSecond = (at) =>
+		Math.abs(at.scrolled - at.slide) <= 2 && !!at.caption?.includes('second');
+	if (before.scrolled !== 0) reasons.push(`the strip opened at ${before.scrolled}`);
+	if (!onSecond(sideways))
+		reasons.push(
+			`the swipe left the strip at ${sideways.scrolled} of ${sideways.slide} (${sideways.caption})`
+		);
+	if (sideways.page !== before.page) reasons.push('the sideways swipe moved the page');
+	if (!onSecond(up)) reasons.push(`the swipe up moved the strip to ${up.scrolled}`);
+	if (up.page - sideways.page < 100)
+		reasons.push(`the swipe up scrolled ${up.page - sideways.page}px`);
+	return reasons;
 }
 
 // A `mobile:` command, from the native context it runs in.

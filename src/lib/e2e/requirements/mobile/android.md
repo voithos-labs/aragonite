@@ -47,6 +47,10 @@ fails the row as the device's.
   first touch near it, so the second word sits well above it.
   - Miss-analysis: no phone row tapped Paste, and the desktop rows run with the clipboard
     permission already granted, so nothing met Chrome's prompt.
+- a swipe steps a carousel, and a swipe up from its picture scrolls the page: on the page with
+  plugins, a swipe left over a carousel's picture lands square on the second one, its alt text as the
+  caption, with the page still; a swipe up from that picture scrolls the page and the strip stays.
+  - Miss-analysis: touch over the strip ran only in emulation, which tapped a dot and never swiped.
 - the end handle drags a long-pressed word into the next block: a swipe from the editor's end
   handle on the first word into the next block grows the range there. The page hears the swipe's
   press, so the finger landed on the editor's handle, and no native range stands beside the
