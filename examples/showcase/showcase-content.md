@@ -66,6 +66,20 @@ Hmmm still have to demo. One sec. #pita
 > > Wise as you will have become, so full of experience,
 > > you’ll have understood by then what these Ithakas mean.
 
+:::carousel the road to Ithaka
+
+![Laistrygonians. they throw rocks](/demo/laistrygonians.jpg)
+
+![Cyclops. seems nice](/demo/cyclops.jpg)
+
+![Poseidon, in a mood](/demo/poseidon.jpg)
+
+![a harbor. finally](/demo/harbor.jpg)
+
+![Ithaka. worth it](/demo/ithaka.jpg)
+
+:::
+
 
 ## what is?
 who **am** i, *where* do i come from, and where am ~~i~~ going? `system reboot`. `searching...` 
