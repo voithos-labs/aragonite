@@ -102,7 +102,7 @@ below
 		await page.locator('[data-image-widget] img').click();
 		await expect(page.locator('[data-image-overlay]')).toBeVisible();
 		await rightClickImage(page);
-		expect(await menuRows(page)).toEqual(rows);
+		expect(await menuRows(page)).toEqual([...rows, 'Move up', 'Move down']);
 		await page.keyboard.press('Escape');
 
 		await load(`text ${IMAGE} after\n`);

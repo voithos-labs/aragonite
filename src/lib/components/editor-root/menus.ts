@@ -1,7 +1,7 @@
 /**
  * Editor-root menus: the block context menu (a right-click on a block runs its kind's actions and
  * its plugin type's rows; prose and a selection get the clipboard rows, the plugins' selection
- * action rows, and prose an insert flyout; each menu here but a selection's has Move up and Move
+ * action rows, and prose an insert flyout; each menu here but a selected range's has Move up and Move
  * down; over a link or a widget that goes somewhere, an "Edit link" row first; over an image, its
  * copy rows beside Copy; and inside a plugin type's block, that type's rows as one flyout).
  * The open menu is `$state` in `Editor.svelte`, written through `setMenu`; a menu takes no focus,
@@ -503,8 +503,10 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			if (!selected && !selectionCoversPoint(deps.selection, root, e.clientX, e.clientY)) {
 				deps.placeMenuCaret(e.clientX, e.clientY);
 			}
+			// A picture held whole sits in one block, which the move rows move; a range has no one block.
+			const moves = !selected || deps.selection.widget !== null;
 			// Top-level prose is where a sibling block makes sense.
-			openClipboardMenu(root, point, host, path, !selected && prose, !selected, pictureRows);
+			openClipboardMenu(root, point, host, path, !selected && prose, moves, pictureRows);
 			return;
 		}
 		if (holdsSelection(deps.selection, root)) deps.placeMenuCaret(e.clientX, e.clientY);

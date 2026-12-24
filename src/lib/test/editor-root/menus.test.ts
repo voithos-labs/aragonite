@@ -329,7 +329,7 @@ describe('editor-root menus: the right-click', () => {
 			expect(h.move.run).not.toHaveBeenCalled();
 		});
 
-		it('stay off a menu over a selection, which acts on the selection', () => {
+		it('stay off a menu over a selected range, which acts on the range', () => {
 			const h = harness();
 			selectInside(h.prose.firstElementChild!);
 			h.rightClick(h.prose.firstElementChild!);
