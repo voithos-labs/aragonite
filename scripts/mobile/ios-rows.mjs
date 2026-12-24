@@ -182,7 +182,11 @@ export const rows = {
 		const pressed = await pressWord(ctx, 0, 'outline-press');
 		if (pressed.reasons) return pressed;
 		const handle = await ctx.run(HANDLE_BOX);
-		if (!handle) return { reasons: ['no editor handle at the end of the long-pressed word'] };
+		if (!handle)
+			return {
+				reasons: ['no editor handle at the end of the long-pressed word'],
+				evidence: pressed
+			};
 		const at = await webToNative(ctx, 0);
 		const top = await ctx.run(
 			`return document.querySelector("[data-block-path='[1]']").getBoundingClientRect().top`
@@ -357,31 +361,33 @@ async function setRange(ctx) {
 
 // A long press on block `index`'s first word, then what it left: the page's state and Safari's menu.
 // A loaded Simulator can drop the hold or deliver it as a tap, so a hold the page didn't hear
-// whole is held once more; one it heard whole stands, whatever it took.
+// whole is held again, twice at most (the hold after a lost release can be lost too); one it heard
+// whole stands, whatever it took.
 async function pressWord(ctx, index, name) {
 	const at = await webToNative(ctx, index);
 	if (!at) return { reasons: [`no native element for block ${index}`] };
 	const box = await webBox(ctx, index);
 	let pressed;
-	for (let holds = 1; holds <= 2; holds++) {
+	for (let holds = 1; holds <= 3; holds++) {
 		const log = await logEvents(ctx, () => holdAt(ctx, at(box.left + 20, box.mid)));
 		await ctx.screenshot(name).catch(() => {});
 		const heard = holdHeard(log);
 		pressed = { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx), holds, heard };
-		if (holds === 2 || heard.whole) break;
+		if (holds === 3 || heard.whole) break;
 		console.log(`ios re-hold: ${name}: the page heard ${JSON.stringify(heard)}`);
 	}
 	return pressed;
 }
 
 // How the page heard a hold: its touch's first end, if any, and whether that reads as a long press
-// (no end yet, a cancel, which Safari sends when it takes the touch, or a release past 400 ms).
+// (a cancel, which Safari sends when it takes the touch, or a release past 400 ms). The Simulator
+// can lose a hold's release, and then the press of the touch after it, so neither reads as one.
 function holdHeard(log) {
-	const start = log.find((e) => e.type === 'touchstart' || e.type === 'pointerdown');
-	if (!start) return { whole: false, heard: 'nothing' };
+	const start = log.find((e) => e.type === 'pointerdown');
+	if (!start) return { whole: false, heard: 'no press' };
 	const ends = ['touchend', 'pointerup', 'pointercancel'];
 	const end = log.find((e) => e.t >= start.t && ends.includes(e.type));
-	if (!end) return { whole: true, heard: 'no release' };
+	if (!end) return { whole: false, heard: 'no release' };
 	const ms = end.t - start.t;
 	return { whole: end.type === 'pointercancel' || ms >= 400, heard: `${end.type} after ${ms} ms` };
 }
