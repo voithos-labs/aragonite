@@ -350,8 +350,10 @@ class NodeBlock {
 		const of = state.reading.definitions();
 		if (state.pieces?.at === at && state.pieces.of === of) return state.pieces.pieces;
 		const path = pathOf(state);
-		const place = (offset: number) => (path ? state.reading.byteOf(path, offset) : null);
-		const pieces = path ? piecesOf(state.node.raw, state.reading.inline(state.node), place) : [];
+		// Not kept: a block asked mid-write, before the editor says where it stands now, is placed later.
+		if (!path) return [];
+		const place = (offset: number) => state.reading.byteOf(path, offset);
+		const pieces = piecesOf(state.node.raw, state.reading.inline(state.node), place);
 		state.pieces = { at, of, pieces };
 		return pieces;
 	}

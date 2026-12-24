@@ -206,6 +206,27 @@ describe('a held block, through a write whose runs went unread', () => {
 	});
 });
 
+describe('a held block whose pieces are read before the editor says where it moved to', () => {
+	// Miss-analysis: every row read the pieces once the write was over, never while a render was
+	// still on the block's old place.
+	it('gives them once it is placed, at the same version', () => {
+		const h = makeTopHarness('zero\n\none\n\ntwo\n');
+		const read = createDocumentRead({
+			getDoc: () => h.deps.doc,
+			measured: h.deps.starts.read,
+			typeOf: (kind) => ({ name: kind, label: kind }),
+			reading: { grammar: defaultGrammarView, resolver: undefined, resolverSignature: '' },
+			version: h.contentVersion,
+			source: () => serialize(h.deps.doc)
+		});
+		const node = h.deps.doc.children[2];
+		const two = read.blockOf(node, [1]);
+		expect(two.pieces).toEqual([]);
+		read.blockOf(node, [2]);
+		expect(two.pieces.map((piece) => piece.text)).toEqual(['two']);
+	});
+});
+
 describe('a held block, read as the writes go by, past what the log of runs holds', () => {
 	// Miss-analysis: no row made more writes than the log keeps, so nothing ran the step that
 	// drops its oldest half and moves the version its first entry stands for.
