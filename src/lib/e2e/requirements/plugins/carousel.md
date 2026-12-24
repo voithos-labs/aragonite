@@ -11,6 +11,8 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The next arrow: the strip steps to the second picture, the second dot is current, the caption names picture 2 of 3, the note below holds still and a caret in `After` stays there
 
 - The third dot: the strip steps to the third picture, its caption "Cloud coming in"
+- Every slide stops a swipe, so a quick flick on a phone moves one picture on (the flick itself is the phone rows', `mobile/android.md`; here the slides' style is read)
+- With an image import, the pointer anywhere over the right end of the title line, top to foot: it's on a dot or on the `+`, never on the title or a gap between them, and the cursor is a hand
 - Eleven slides: a counter "1 / 11" in place of the dots; ten slides: ten dots
 - ArrowDown from `Before`: the title line, then each picture in turn with the strip following, then the note; ArrowUp walks back
 - End then ArrowRight, and Home then ArrowLeft, walk the pictures the same way
@@ -50,3 +52,5 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - A second press of the next arrow during a step stepped from the slide the strip was leaving, since the step's own scroll was read back as a swipe; every step row pressed once and waited
 - Finn's picture UI is drawn over the editor, outside the strip, and heard no scroll inside the editor, so a step left it 1,151px off its picture; the overlay rows moved pictures only by the page, an edit or a load
 - The picture UI jumped to the picture a step was bringing in, up to a frame's width off, and rode in with it; the overlay row read where it sat once the strip rested, never a frame on the way
+- A flick on a phone went past a picture, since the strip stopped at the nearest slide to where the flick died; the phone row swiped slowly
+- The `+` was shorter than its line, so the title's text cursor showed above, below and beside it; the rows pressed its centre

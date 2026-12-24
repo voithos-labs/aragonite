@@ -326,7 +326,7 @@
 	class:dragging={!!drag}
 	data-layout={layout}
 	style:--carousel-dots={dots > MOST_DOTS ? 4 : dots > 1 ? dots : 0}
-	style:--carousel-add={adds ? '24px' : '0px'}
+	style:--carousel-add={adds ? '20px' : '0px'}
 	role="group"
 	aria-roledescription="carousel"
 	aria-label={name}
@@ -489,6 +489,8 @@
 		min-width: 0;
 		overflow: hidden;
 		scroll-snap-align: start;
+		/* One flick, one picture, however fast. */
+		scroll-snap-stop: always;
 		background: var(--color-bg-secondary);
 	}
 	/* A slide, and the frame while a picture waits in it, lay their picture out by one rule, so the
@@ -523,12 +525,13 @@
 		right: 0;
 		height: calc(1.6em + 4px);
 		display: flex;
-		align-items: center;
 		z-index: 1;
+		cursor: default;
 	}
+	/* Each dot, and the `+`, is a button the title line's full height, so no strip of the title shows
+	   its text cursor between them. */
 	.carousel-dot {
 		width: 14px;
-		height: 18px;
 		padding: 0;
 		border: none;
 		background: transparent;
@@ -597,18 +600,27 @@
 		background: var(--color-accent);
 	}
 	.carousel-add {
-		width: 24px;
-		height: 24px;
+		width: 20px;
 		display: grid;
 		place-items: center;
 		padding: 0;
 		border: none;
-		border-radius: var(--radius-ui, 3px);
 		background: transparent;
 		color: var(--color-ui-muted);
 		cursor: pointer;
 		opacity: 0;
 		transition: opacity 120ms ease-out;
+	}
+	/* The hover square, behind the sign: rounding the button itself would open gaps at its corners. */
+	.carousel-add::before {
+		content: '';
+		width: 20px;
+		height: 20px;
+		border-radius: var(--radius-ui, 3px);
+	}
+	.carousel-add svg,
+	.carousel-add::before {
+		grid-area: 1 / 1;
 	}
 	.carousel-add svg {
 		width: 14px;
@@ -619,8 +631,10 @@
 		stroke-linecap: round;
 	}
 	.carousel-add:hover {
-		background: var(--color-ui-faint);
 		color: var(--color-text-primary);
+	}
+	.carousel-add:hover::before {
+		background: var(--color-ui-faint);
 	}
 	.carousel:is(:hover, :focus-within) .carousel-add,
 	.carousel[data-layout='empty'] .carousel-add {
@@ -863,7 +877,9 @@
 		}
 		.carousel-dot {
 			width: 18px;
-			height: 24px;
+		}
+		.carousel-add {
+			width: 24px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

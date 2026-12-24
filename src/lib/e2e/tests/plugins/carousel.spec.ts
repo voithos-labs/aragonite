@@ -107,6 +107,46 @@ test.describe('the carousel at rest and stepping', () => {
 			await expectShown(page, 1);
 		});
 
+	test('every slide stops a swipe, however fast', async ({ page }) => {
+		await openCarousel(page);
+		// The flick itself is a phone's: a driver's touch starts no fling on a desktop engine.
+		const stops = await page
+			.locator('.carousel .block-list > .block-host:not(:first-child)')
+			.evaluateAll((slides) => slides.map((slide) => getComputedStyle(slide).scrollSnapStop));
+		expect(stops).toEqual(['always', 'always', 'always']);
+	});
+
+	test('the title line’s right end is dots and the `+` from top to foot, with no gap between', async ({
+		page
+	}) => {
+		await openCarousel(page, carouselDoc(), 'live', true);
+		await hoverInPlace(page.locator('.carousel'));
+		const { hits, cursors, offCentre } = await page.evaluate(() => {
+			const boxOf = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+			const [row, add, line] = [
+				boxOf('.carousel-dots'),
+				boxOf('.carousel-add'),
+				boxOf("[data-block-path='[1,0]']")
+			];
+			const [hits, cursors] = [new Set<string>(), new Set<string>()];
+			for (let x = row.left + 0.5; x < row.right; x++)
+				for (let y = line.top + 0.5; y < line.bottom; y++) {
+					const hit = document.elementFromPoint(x, y)!;
+					hits.add(hit.closest('.carousel-dot, .carousel-add')?.classList[0] ?? 'neither');
+					cursors.add(getComputedStyle(hit).cursor);
+				}
+			const mid = ({ top, height }: DOMRect) => top + height / 2;
+			return {
+				hits: [...hits].sort(),
+				cursors: [...cursors],
+				offCentre: Math.abs(mid(add) - mid(boxOf('.carousel-dot')))
+			};
+		});
+		expect(hits).toEqual(['carousel-add', 'carousel-dot']);
+		expect(cursors).toEqual(['pointer']);
+		expect(offCentre).toBeLessThan(0.5);
+	});
+
 	test('eleven slides count instead of drawing dots; ten draw ten dots', async ({ page }) => {
 		const editor = await openCarousel(page, carouselDoc(manySlides(11)));
 		expect(await carouselState(page)).toMatchObject({ dots: 0, counter: '1 / 11' });
