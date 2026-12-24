@@ -31,7 +31,8 @@ const clamp = (index: number, count: number) => Math.min(Math.max(index, 0), cou
 /** A carousel with nothing in it yet: no child holds any text. */
 export const isEmpty = (box: Block) => box.children.every((child) => isBlankText(child.text));
 
-/** A line holding pictures and nothing else but spaces: a slide its caption names by the alt. */
-export const isPicture = (slide: Block) =>
-	slide.pieces.some((piece) => piece.kind === 'image') &&
+/** A line holding pictures and nothing else but spaces: a slide its caption names by the alt. A
+ *  write can take a slide away before the caret or the strip has moved off it, so none is no picture. */
+export const isPicture = (slide: Block | undefined) =>
+	!!slide?.pieces.some((piece) => piece.kind === 'image') &&
 	slide.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));

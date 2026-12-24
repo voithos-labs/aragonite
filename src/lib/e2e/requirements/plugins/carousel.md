@@ -25,6 +25,7 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The step slides over 180 ms: right after the press the strip hasn't moved yet; with reduced motion it is there at once (not run on Firefox, whose driver emulates no media)
 - The caret on the picture with no alt: the caption says "Add alt text"; that picture shown with the caret elsewhere: the caption is blank
 - An edit in the third picture's line, the strip stepped back to the first, then Ctrl+Z: the strip shows the third again
+- The caret in the last slide as that slide goes (its picture then its blank line deleted; a line opened after it, taken back or undone): the carousel stays drawn and shows the slide the caret is in
 - Find of a word in a text slide off to the side: the strip shows that slide
 - Empty, as the insert row writes it (`:::carousel` and `:::` with a blank line between): the title line says "Title" and one line says "No pictures yet." (with a host that imports images, it goes on "Drop or paste some, or add pictures.", the last two words a button); no frame, dots or caption. A box with no line between its colon lines says the same
 
@@ -51,6 +52,7 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The empty hint was laid over the blank slide from the box's foot, so on a phone its second line ran up over the title; every empty row ran at the 900 px column
 - A second press of the next arrow during a step stepped from the slide the strip was leaving, since the step's own scroll was read back as a swipe; every step row pressed once and waited
 - Finn's picture UI is drawn over the editor, outside the strip, and heard no scroll inside the editor, so a step left it 1,151px off its picture; the overlay rows moved pictures only by the page, an edit or a load
+- The last slide taken away with the caret in it (a delete, an undo) broke the drawing, which read the slide the caret had stood in; the removal rows took a middle slide or left the caret outside
 - The picture UI jumped to the picture a step was bringing in, up to a frame's width off, and rode in with it; the overlay row read where it sat once the strip rested, never a frame on the way
 - A flick on a phone went past a picture, since the strip stopped at the nearest slide to where the flick died; the phone row swiped slowly
 - The `+` was shorter than its line, so the title's text cursor showed above, below and beside it; the rows pressed its centre

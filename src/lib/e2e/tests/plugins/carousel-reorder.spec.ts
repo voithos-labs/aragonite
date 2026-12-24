@@ -3,7 +3,7 @@ import { test, expect } from '../../fixtures';
 import { skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { fingerDrag } from '../../touch';
-import { dragBetweenPoints } from './helpers';
+import { dragBetweenPoints, type PluginsPage } from './helpers';
 import {
 	carouselDoc,
 	carouselState,
@@ -100,6 +100,138 @@ test.describe('the carousel moves whole', () => {
 			await editor.undo();
 			await editor.bridge.waitForSourceEquals(source);
 		});
+});
+
+/** Films the strip each frame while `act` runs and for 20 frames after: each place it was seen in, in
+ *  slides, with the current dot and the caption. */
+async function film(page: Page, act: () => Promise<unknown>): Promise<string[]> {
+	await page.evaluate(() => {
+		const seen: string[] = [];
+		let left = Infinity;
+		const frame = () => {
+			const box = document.querySelector('.carousel')!;
+			const list = box.querySelector('.block-list')!;
+			const dot = [...box.querySelectorAll('.carousel-dot')].findIndex(
+				(d) => d.getAttribute('aria-current') === 'true'
+			);
+			const caption = box.querySelector('.carousel-caption')!.textContent!.trim();
+			const now = `${(list.scrollLeft / list.clientWidth).toFixed(2)} ${dot} ${caption}`;
+			if (seen.at(-1) !== now) seen.push(now);
+			if (left-- > 0) requestAnimationFrame(frame);
+		};
+		requestAnimationFrame(frame);
+		(window as any).__film = async () => {
+			left = 20;
+			while (left > 0) await new Promise(requestAnimationFrame);
+			return seen;
+		};
+	});
+	await act();
+	return page.evaluate(() => (window as any).__film());
+}
+
+test.describe('the strip stays on its picture as blocks move', () => {
+	const THIRD = '2.00 2 Picture 3 of 3, Cloud coming in';
+	/** Opens on the third picture, still. */
+	async function openOnThird(page: Page): Promise<PluginsPage> {
+		const editor = await openCarousel(page);
+		await clickInPlace(page.locator('.carousel-dot').nth(2));
+		await expectShown(page, 2);
+		return editor;
+	}
+	const picture = (page: Page) => page.locator("[data-block-path='[1,3]'] img");
+	const select = async (page: Page) => {
+		await clickInPlace(picture(page));
+		await expect(page.locator('[data-image-overlay]')).toBeVisible();
+	};
+
+	// [what moves, what stands ready first, the move, the document after]
+	type Ready = (editor: PluginsPage, page: Page) => Promise<unknown>;
+	const ROWS: [string, Ready, Ready, string][] = [
+		[
+			'Alt+ArrowDown, the caret on the title',
+			(editor) => editor.focusBlockAtPath([1, 0], 14),
+			(_, page) => page.keyboard.press('Alt+ArrowDown'),
+			DOWN
+		],
+		[
+			'Alt+ArrowDown, the picture selected',
+			(_, page) => select(page),
+			(_, page) => page.keyboard.press('Alt+ArrowDown'),
+			DOWN
+		],
+		[
+			'Alt+ArrowUp, the picture selected',
+			(_, page) => select(page),
+			(_, page) => page.keyboard.press('Alt+ArrowUp'),
+			UP
+		],
+		[
+			'Move down in the menu',
+			(_, page) => clickInPlace(picture(page), { button: 'right' }),
+			(_, page) => clickInPlace(page.getByRole('menuitem', { name: 'Move down', exact: true })),
+			DOWN
+		],
+		[
+			'its grip dragged down',
+			(_, page) => hoverInPlace(picture(page)),
+			async (_, page) => {
+				const grip = page.locator("[data-block-path='[1]'] > .block-drag-handle svg");
+				const r = (await grip.boundingBox())!;
+				const from = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+				await dragBetweenPoints(page, from, await edgeOf(page, '[3]', 'top'));
+			},
+			DOWN
+		],
+		[
+			'the block below moved up past it',
+			(editor) => editor.focusBlockAtPath([2, 1], 0),
+			(_, page) => page.keyboard.press('Alt+ArrowUp'),
+			`Before\n\n${NOTE}\n\n${box(A, B, C)}\n\nAfter\n`
+		]
+	];
+	for (const [name, ready, move, after] of ROWS)
+		test(`${name}, then undo and redo: no frame shows another`, async ({ page }) => {
+			const editor = await openOnThird(page);
+			await ready(editor, page);
+			const seen = await film(page, async () => {
+				await move(editor, page);
+				await editor.bridge.waitForSourceEquals(after);
+				await editor.undo();
+				await editor.bridge.waitForSourceEquals(carouselDoc());
+				await editor.redo();
+				await editor.bridge.waitForSourceEquals(after);
+			});
+			expect(seen).toEqual([THIRD]);
+		});
+
+	test('undo of a dragged dot: the strip goes with the picture shown', async ({ page }) => {
+		const editor = await openCarousel(page);
+		await editor.focusBlockAtPath([3], 2);
+		await holdDot(page, 0, 3);
+		await page.mouse.up();
+		await editor.bridge.waitForSourceEquals(documentOf(B, C, A));
+		await expectShown(page, 2);
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals(carouselDoc());
+		await expectShown(page, 0);
+		expect((await carouselState(page)).caption).toBe('Picture 1 of 3, The ridge');
+	});
+
+	test('a swipe under way stays where the finger has it as another person writes above', async ({
+		page
+	}) => {
+		const editor = await openOnThird(page);
+		const left = await page.locator('.carousel .block-list').evaluate(async (list) => {
+			(list as HTMLElement).style.scrollSnapType = 'none';
+			list.scrollLeft = 1.4 * list.clientWidth;
+			await new Promise(requestAnimationFrame);
+			return list.scrollLeft;
+		});
+		await page.evaluate(() => (window as any).__test.peerWrite(6, 6, ' it\n\nall'));
+		await editor.waitForRenderFlush();
+		expect((await carouselState(page)).left).toBe(left);
+	});
 });
 
 /** The middle of dot `at`, and of the gap before dot `slot` (or past the last one). */
@@ -222,6 +354,38 @@ test.describe('a picture dragged by its dot', () => {
 		await expectShown(page, 0);
 	});
 
+	test('a release the page never heard: the pointer’s next move, no button down, lets go', async ({
+		page
+	}) => {
+		const source = carouselDoc();
+		const editor = await openCarousel(page, source);
+		await holdDot(page, 0, 3);
+		const { x: clientX, y: clientY } = await gapAt(page, 3);
+		await page
+			.locator('.carousel-dots')
+			.dispatchEvent('pointermove', { isPrimary: true, buttons: 0, clientX, clientY });
+		await expect(page.locator('.carousel-tick')).toHaveCount(0);
+		await page.mouse.up();
+		await editor.waitForRenderFlush();
+		expect(await editor.bridge.getSource()).toBe(source);
+	});
+
+	test('a picture taken away while a dot is held past it: the release writes nothing', async ({
+		page
+	}) => {
+		const editor = await openCarousel(page);
+		await holdDot(page, 0, 3);
+		await editor.bridge.page.evaluate((gone) => {
+			const at = (window as any).__test.getSource().indexOf(gone);
+			(window as any).__test.peerWrite(at, at + gone.length, '');
+		}, `${B}\n\n`);
+		await editor.bridge.waitForSourceEquals(documentOf(A, C));
+		await page.mouse.up();
+		await expect(page.locator('.carousel-dots.carrying')).toHaveCount(0);
+		await editor.waitForRenderFlush();
+		expect(await editor.bridge.getSource()).toBe(documentOf(A, C));
+	});
+
 	test('in a quote, and with CRLF lines, every other byte stands', async ({ page }) => {
 		const lines = (...slides: string[]) =>
 			[
@@ -277,6 +441,18 @@ test.describe('a picture dragged by its dot on touch', () => {
 		);
 		await editor.bridge.waitForSourceEquals(after);
 		await expectShown(page, 2);
+	});
+
+	test('a touch the browser takes back writes nothing', async ({ page }) => {
+		skipUnlessSupported(page, 'touch');
+		skipUnlessSupported(page, 'cdp');
+		const editor = await openCarousel(page);
+		await fingerDrag(page, await dotAt(page, 0), await gapAt(page, 3), {
+			held: () => expect(page.locator('.carousel-tick')).toHaveCount(1),
+			end: 'touchCancel'
+		});
+		await expect(page.locator('.carousel-dots.carrying')).toHaveCount(0);
+		expect(await editor.bridge.getSource()).toBe(carouselDoc());
 	});
 });
 

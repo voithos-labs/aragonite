@@ -50,20 +50,24 @@
 	let fresh = $state.raw<{ from: number; to: number } | null>(null);
 	let picker = $state<HTMLInputElement>();
 	let gone = false;
+	/** The slides' texts as last drawn. */
+	let texts: string[] = [];
 	/** The picture a dragged dot carries, and the slot it would land at: null where it stands. */
 	let lift = $state.raw<{ slide: Block; slot: number | null } | null>(null);
-	let dropLift: (() => void) | null = null;
-	// The dot last pressed, whose picture its right-click menu is about.
+	/** The dot under a held button, and where along the row it was pressed. */
+	let held: { slide: Block; x: number } | null = null;
+	// The dot last right-clicked, whose picture the menu is about.
 	let pointed: Block | null = null;
 
-	const slides = $derived(block.children);
+	// A copy, since a move hands over the same block and list, whose reads answer anew.
+	const slides = $derived([...block.children]);
 	const count = $derived(slides.length);
 	const empty = $derived(isEmpty(block));
 	const layout = $derived(ctx.mode.markers === 'shown' ? 'source' : empty ? 'empty' : 'strip');
 	const stacked = $derived(layout !== 'strip');
 	const at = $derived(Math.min(shown, Math.max(count - 1, 0)));
-	const current = $derived(slides[at]);
-	const alt = $derived(current && isPicture(current) ? trimWhitespace(current.textContent) : '');
+	const pictured = $derived(isPicture(slides[at]));
+	const alt = $derived(pictured ? trimWhitespace(slides[at].textContent) : '');
 	// A caret beside a slide's lone picture holds that picture selected.
 	const pictureSelected = $derived(caretSlide !== null && isPicture(slides[caretSlide]));
 	const name = $derived(
@@ -171,60 +175,57 @@
 		const { writes, at: start } = slideMove(slides, from, to, editor.doc);
 		const head = editor.selection?.head ?? 0;
 		const inIt = caretSlide === from ? Math.max(head - slides[from].from, 0) : 0;
-		const stays = from === at;
 		const draft = editor.edit();
 		for (const { text, ...range } of writes) draft.replace(range, text);
 		const { ok } = await draft.commit(caretSlide === null ? {} : { caret: start + inIt });
 		await rendered();
-		if (ok && !gone) show(to, stays);
+		if (ok && !gone) show(to);
 	}
 
 	const steppers = {
-		// A write since the press can have replaced the dot's picture; the one shown stands in for it.
+		// A write since then can have replaced the dot's picture; the one shown stands in for it.
 		meant: () => (pointed && slides.includes(pointed) ? slides.indexOf(pointed) : at),
 		can: (by: number) => movable && !!slides[steppers.meant() + by],
 		move: (by: number) => void movePicture(steppers.meant(), steppers.meant() + by)
 	};
 	$effect(() => void pictureSteps.set(block, steppers));
 
-	/** A press on `slide`'s dot, which carries the picture once it moves along the row. */
-	function pressDot(press: PointerEvent, slide: Block) {
-		pointed = slide;
-		if (press.button !== 0 || !movable) return;
-		const row = (press.currentTarget as HTMLElement).parentElement!;
-		const stop = new AbortController();
-		const heard = { capture: true, signal: stop.signal };
-		dropLift?.();
-		const end = (dropLift = () => {
-			stop.abort();
-			lift = null;
-		});
-		const from = () => (movable ? slides.indexOf(slide) : -1);
-		const move = (e: PointerEvent) => {
-			if (e.pointerId !== press.pointerId) return;
-			if (from() < 0) return end();
-			if (!lift && Math.abs(e.clientX - press.clientX) < DRAG_PX) return;
-			// The row holds the pointer from here, so the release is no click on a dot.
-			if (!lift) row.setPointerCapture(e.pointerId);
-			const slot = slotUnder(row, e.clientX);
-			lift = { slide, slot: landsAt(from(), slot) === from() ? null : slot };
-		};
-		const release = (e: PointerEvent) => {
-			if (e.pointerId !== press.pointerId) return;
-			const slot = lift?.slot ?? null;
-			end();
-			if (slot !== null && from() >= 0) void movePicture(from(), landsAt(from(), slot));
-		};
-		const key = (e: KeyboardEvent) => {
-			if (neverACommand(e) || e.key !== 'Escape' || !lift) return;
-			e.preventDefault();
-			e.stopPropagation();
-			end();
-		};
-		document.addEventListener('pointermove', move, heard);
-		document.addEventListener('pointerup', release, heard);
-		document.addEventListener('pointercancel', end, heard);
-		document.addEventListener('keydown', key, heard);
+	const letGo = () => void (held = lift = null);
+
+	function press(e: PointerEvent & { currentTarget: HTMLElement }, slide: Block) {
+		if (!e.isPrimary || e.button) return;
+		held = { slide, x: e.clientX };
+		// So the row hears a pointer that leaves it; the release is still a click on the dot.
+		e.currentTarget.setPointerCapture(e.pointerId);
+	}
+
+	/** A pressed dot carries its picture once the pointer moves along the row. */
+	function carry(e: PointerEvent & { currentTarget: HTMLElement }) {
+		if (!held || !e.isPrimary) return;
+		const from = movable ? slides.indexOf(held.slide) : -1;
+		// No button held: the release was lost.
+		if (!e.buttons || from < 0) return letGo();
+		if (!lift && Math.abs(e.clientX - held.x) < DRAG_PX) return;
+		// The row holds the pointer from here, so the release is no click on the dot.
+		if (!lift) e.currentTarget.setPointerCapture(e.pointerId);
+		const slot = slotUnder(e.currentTarget, e.clientX);
+		lift = { slide: held.slide, slot: landsAt(from, slot) === from ? null : slot };
+	}
+
+	function release(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		const from = lift && movable ? slides.indexOf(lift.slide) : -1;
+		const slot = lift?.slot ?? null;
+		letGo();
+		// A write since the last move can have taken slides away.
+		if (from >= 0 && slot !== null && slot <= count) void movePicture(from, landsAt(from, slot));
+	}
+
+	function escape(e: KeyboardEvent) {
+		if (!lift || e.key !== 'Escape' || neverACommand(e)) return;
+		e.preventDefault();
+		e.stopPropagation();
+		letGo();
 	}
 
 	/** The slot under viewport `x` among the dots of `row`: how many have their middle left of it. */
@@ -276,7 +277,6 @@
 		const off = ctx.editor.on('selection', ({ selection }) => follow(selection));
 		return () => {
 			gone = true;
-			dropLift?.();
 			list.removeEventListener('scroll', readScroll);
 			off();
 			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));
@@ -301,11 +301,22 @@
 		});
 	});
 
-	// Back from source mode or the empty state the strip lays out again, so the shown slide is put back.
+	// A write leaves the strip on the picture it showed, before a paint: where that one stands now, or
+	// put back where it was, since a box moved in the page (or stacked by source mode) loses its scroll.
 	$effect(() => {
-		if (!stacked) untrack(() => show(at, true));
+		void stacked;
+		const now = slides.map((slide) => slide.text);
+		untrack(() => {
+			const text = texts[shown];
+			const went = now[shown] === text ? -1 : now.findIndex((t, i) => t === text && t !== texts[i]);
+			texts = now;
+			if (went >= 0) show(went, true);
+			else if (at && !stepping && !strip().scrollLeft) show(at, true);
+		});
 	});
 </script>
+
+<svelte:window onkeydowncapture={escape} />
 
 {#snippet note()}
 	{#if failure}
@@ -333,10 +344,18 @@
 	aria-roledescription="carousel"
 	aria-label={name}
 	onfocusin={followFocus}
-	onpointerdowncapture={() => (pointed = null)}
+	oncontextmenucapture={() => (pointed = null)}
 >
 	{#if layout !== 'source'}
-		<div class="carousel-dots" class:carrying={!!lift} contenteditable="false">
+		<div
+			class="carousel-dots"
+			class:carrying={!!lift}
+			role="presentation"
+			contenteditable="false"
+			onpointermove={carry}
+			onpointerup={release}
+			onlostpointercapture={(e) => (!lift || e.target === e.currentTarget) && letGo()}
+		>
 			{#if layout === 'strip' && dots > MOST_DOTS}
 				<span class="carousel-count" aria-hidden="true">{at + 1} / {count}</span>
 			{:else if layout === 'strip' && dots > 1}
@@ -363,7 +382,8 @@
 							aria-hidden="true"
 							aria-label={`Picture ${mark.slide + 1}`}
 							aria-current={!viewing && mark.slide === at}
-							onpointerdown={(e) => pressDot(e, slides[mark.slide])}
+							oncontextmenu={() => (pointed = slides[mark.slide])}
+							onpointerdown={(e) => press(e, slides[mark.slide])}
 							onmousedown={(e) => e.preventDefault()}
 							onclick={() => step(mark.slide - at)}
 						></button>
@@ -448,7 +468,7 @@
 				<span class="carousel-said">Picture {at + 1} of {count}{alt ? ',' : ''}</span>
 				{#if alt}
 					{alt}
-				{:else if caretSlide === at && current && isPicture(current)}
+				{:else if caretSlide === at && pictured}
 					<span class="carousel-hint" aria-hidden="true">Add alt text</span>
 				{/if}
 			{/if}

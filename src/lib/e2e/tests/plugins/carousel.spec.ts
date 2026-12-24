@@ -252,6 +252,29 @@ test.describe('the carousel follows the caret', () => {
 	});
 });
 
+test.describe('the last slide taken away with the caret in it', () => {
+	// [how, the keys from the last picture, the slides left]
+	const ROWS: [string, string[], number][] = [
+		['its picture selected and deleted, then its blank line', Array(3).fill('Backspace'), 2],
+		['a line opened after it, then taken back', ['Enter', 'Backspace'], 3],
+		['a line opened after it, then undone', ['Enter', 'ControlOrMeta+z'], 3]
+	];
+	for (const [how, keys, left] of ROWS)
+		test(`${how}: the carousel shows the slide the caret is in`, async ({ page }) => {
+			const editor = await openCarousel(page);
+			await editor.focusBlockAtPath([1, 3], PICTURES[2].length);
+			await expectShown(page, 2);
+			for (const key of keys) {
+				await page.keyboard.press(key);
+				await editor.waitForRenderFlush();
+			}
+			await expect(page.locator('.carousel-dot')).toHaveCount(left);
+			await expectShown(page, left - 1);
+			expect((await carouselState(page)).dot).toBe(left - 1);
+			expect(await caretPath(editor)).toEqual([1, left]);
+		});
+});
+
 // Finn's picture UI sits over the editor, outside the strip, so it stays away while the strip moves.
 test.describe('the picture UI in the strip', () => {
 	const pictureAt = (slide: number) => `[data-block-path='[1,${slide + 1}]'] [data-image-widget]`;

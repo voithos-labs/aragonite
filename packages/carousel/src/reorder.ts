@@ -40,7 +40,7 @@ export function slideMove(
 	{ text: source, eol }: Pick<Doc, 'text' | 'eol'>
 ): SlideMove {
 	const order = [...slides];
-	order.splice(to, 0, ...order.splice(from, 1));
+	order.splice(to, 0, order.splice(from, 1)[0]);
 	// Read off the document, so a slide's later lines keep the marks of a quote or a list around it.
 	const linesOf = (slide: Block) => source.slice(slide.from, slide.to).replace(/\r?\n$/, '');
 	/** The blank line two slides put side by side with none between them need after index `i`, or one
