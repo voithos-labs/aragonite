@@ -1,7 +1,7 @@
 /**
  * Editor-root menus: the block context menu (a right-click on a block runs its kind's actions and
  * its plugin type's rows; prose and a selection get the clipboard rows, the plugins' selection
- * action rows, and prose an insert flyout; each menu here but a selection's has Move up and Move
+ * action rows, and prose an insert flyout; each menu here but a selected range's has Move up and Move
  * down; over a link or a widget that goes somewhere, an "Edit link" row first; over an image, its
  * copy rows beside Copy; and inside a plugin type's block, that type's rows as one flyout).
  * The open menu is `$state` in `Editor.svelte`, written through `setMenu`; a menu takes no focus,
@@ -53,6 +53,7 @@ import { stampWrites, type DocumentStamps } from '../../editor-actions/commit/do
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuOverSelection } from '../../invariants/menu-over-selection';
 import type { ActionGroup, ActionRows, SelectionActions } from './selection-actions';
+import { holdBlock, type DocumentBytes, type HeldRange } from '../../selection/range-bytes';
 
 export interface BlockMenuModel {
 	x: number;
@@ -65,6 +66,9 @@ export interface BlockMenuModel {
 	closed?: () => void;
 	/** Told as the pointer comes onto the menu (true) and leaves it (false). */
 	pointer?: (inside: boolean) => void;
+	/** Whether the menu takes ArrowUp, ArrowDown and Enter from the caret: false for rows a resting
+	 *  pointer opened, which leave the caret every key but Escape. */
+	takesKeys: boolean;
 }
 
 export interface RootMenusDeps {
@@ -76,6 +80,8 @@ export interface RootMenusDeps {
 	blockEdit: Pick<BlockEditActions, 'deleteBlock' | 'replaceRaw'>;
 	/** A draft watching the block at `path`, which a write from anywhere else marks stale. */
 	openDraft(spec: DraftSpec, path: readonly number[]): Draft;
+	/** The document's bytes, where a row that writes after a wait holds its block. */
+	bytes: DocumentBytes;
 	/** The caret the menu opens over: where the right-click's press pointed, so a right-click on
 	 *  prose acts at the pointer; the event's point when no press opened the menu. */
 	placeMenuCaret(x: number, y: number): boolean;
@@ -120,19 +126,25 @@ export interface RootMenus {
 	onRootContextMenu(event: MouseEvent): void;
 	/** Opens the editor's menu with one action's rows at `point`, following `anchorEl` through a
 	 *  scroll; the handle reads whether it's still open. */
-	openGroup(
-		group: ActionGroup,
-		point: Point,
-		anchorEl: Element,
-		pointer?: (inside: boolean) => void
-	): OpenRows;
+	openGroup(group: ActionGroup, point: Point, anchorEl: Element, opens: MenuOpening): OpenRows;
+}
+
+/** How a menu opens: whether it takes the caret's keys, and who hears the pointer on it. */
+export interface MenuOpening {
+	takesKeys: boolean;
+	pointer?: (inside: boolean) => void;
 }
 
 /** What `openRows` hands back. */
 export interface OpenRows {
 	readonly isOpen: boolean;
 	close(): void;
+	/** The person asked for the rows after all: they take ArrowUp, ArrowDown and Enter from now on. */
+	takeKeys(): void;
 }
+
+/** The handle of rows that never opened. */
+export const UNOPENED_ROWS: OpenRows = Object.freeze({ isOpen: false, close() {}, takeKeys() {} });
 
 const EDIT_LINK = 'link.edit';
 
@@ -189,13 +201,20 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		groups: readonly ActionGroup[],
 		label: string,
 		build: (rows: ActionRows) => MenuEntry[],
-		pick: (id: string) => void,
-		pointer?: (inside: boolean) => void
+		pick: (id: string, at: readonly number[] | null) => void,
+		block: HeldRange | null,
+		{ takesKeys, pointer }: MenuOpening
 	): OpenRows {
 		let model: BlockMenuModel | null = null;
 		const ours = () => model !== null && deps.currentMenu()?.closed === model.closed;
 		const close = () => void (ours() && deps.setMenu(null));
-		const redraw = () => void (ours() && deps.setMenu({ ...model!, items: build(rows) }));
+		// The stored model stays the one on screen, so late rows and handed-over keys keep each other.
+		const show = (change: Partial<BlockMenuModel>) => {
+			if (!ours()) return;
+			model = { ...model!, ...change };
+			deps.setMenu(model);
+		};
+		const redraw = () => show({ items: build(rows) });
 		const rows = deps.actions.rows(groups, redraw, close);
 		model = {
 			...point,
@@ -204,18 +223,24 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			label,
 			pick: (id) => {
 				if (rows.pick(id)) return;
+				const at = block?.now()?.start.path ?? null;
 				deps.setMenu(null);
-				pick(id);
+				pick(id, at);
 			},
-			closed: rows.closed,
-			pointer
+			closed: () => {
+				rows.closed();
+				block?.release();
+			},
+			pointer,
+			takesKeys
 		};
 		deps.setMenu(model);
 		return {
 			get isOpen() {
 				return ours();
 			},
-			close
+			close,
+			takeKeys: () => void (model?.takesKeys || show({ takesKeys: true }))
 		};
 	}
 
@@ -223,7 +248,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		group: ActionGroup,
 		point: Point,
 		anchorEl: Element,
-		pointer?: (inside: boolean) => void
+		opens: MenuOpening
 	): OpenRows {
 		return showMenu(
 			point,
@@ -232,7 +257,8 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			group.action.label,
 			(rows) => rows.entries(),
 			() => {},
-			pointer
+			null,
+			opens
 		);
 	}
 
@@ -356,40 +382,53 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			...insert
 		];
 		const anchor = anchorOn(anchorEl, point);
-		showMenu(point, anchor, deps.actions.atSelection(), BLOCK_ACTIONS_LABEL, build, (id) => {
+		const pick = (id: string, at: readonly number[] | null) => {
 			if (id === EDIT_LINK) return deps.editLinkAtCaret();
 			if (runClipboardRow(id)) return;
 			const picture = pictureRows.find((r) => r.id === id);
 			if (picture) return void picture.run();
-			const typeRow = flyout?.rows.find((r) => r.id === id) ?? moves.find((r) => r.id === id);
+			// Read again where the block is now; nothing once a write landed inside it.
+			const own = at && [...(typeFlyout(at)?.rows ?? []), ...(withMoves ? moveRows(at) : [])];
+			const typeRow = own?.find((r) => r.id === id);
 			if (typeRow) return void (typeRow.disabled || typeRow.run());
 			const row = rows.find((r) => r.id === id);
 			if (row && withInsert) void deps.insertBelow(rowMarkdown(row));
+		};
+		const groups = deps.actions.atSelection();
+		showMenu(point, anchor, groups, BLOCK_ACTIONS_LABEL, build, pick, holdBlock(deps.bytes, path), {
+			takesKeys: true
 		});
 	}
 
 	function openBlockActions(point: Point, host: HTMLElement, path: number[], node: NodeView): void {
-		const noun = blockNoun(node, deps.reading);
-		const actions = blockActionsFor(
-			node,
-			noun,
-			typeRows(node, path),
-			moveRows(path),
-			pictureBlockRows(node, host)
-		);
-		const index = path[0];
-		// A row may write after a slow clipboard read; one the block changed under, or a `source`
-		// swap outran, writes nothing.
-		const contextFor = (draft: Draft, closed: () => boolean): BlockActionContext =>
+		const actionsAt = (at: readonly number[], block: NodeView) =>
+			blockActionsFor(
+				block,
+				blockNoun(block, deps.reading),
+				typeRows(block, at),
+				moveRows(at),
+				pictureBlockRows(block, host)
+			);
+		// A row may write after a slow clipboard read: at its block where its bytes are by then, and
+		// nowhere once a write replaced them or a `source` swap outran it.
+		const contextFor = (
+			at: number[],
+			block: NodeView,
+			held: HeldRange | null,
+			closed: () => boolean
+		): BlockActionContext =>
 			stampWrites(
 				{
-					node,
-					path,
+					node: block,
+					path: at,
 					deleteBlock: async () => {
-						await deps.blockEdit.deleteBlock(index, 'keyless');
+						await deps.blockEdit.deleteBlock(at[0], 'keyless');
 					},
-					replaceRaw: async (raw: string) =>
-						!closed() && !draft.stale && (await deps.blockEdit.replaceRaw(index, raw)),
+					replaceRaw: async (raw: string) => {
+						const at = held?.now();
+						held?.release();
+						return !closed() && !!at && (await deps.blockEdit.replaceRaw(at.anchor.path[0], raw));
+					},
 					transformPaste: (clip) => {
 						const { grammar } = deps.reading;
 						const read = () => readBlocks(clip.text, { grammar, scope: 'document' });
@@ -400,21 +439,37 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 				deps.stamps.current(),
 				deps.stamps
 			);
+		const shown = holdBlock(deps.bytes, path);
+		const items = actionsAt(path, node).map(({ id, label, icon, disabled }) => ({
+			id,
+			label,
+			icon,
+			disabled
+		}));
 		deps.setMenu({
 			...point,
 			anchor: anchorOn(host, point),
-			items: actions.map(({ id, label, icon, disabled }) => ({ id, label, icon, disabled })),
+			items,
 			label: BLOCK_ACTIONS_LABEL,
+			takesKeys: true,
 			pick: (id) => {
+				const at = shown?.now()?.start.path;
 				deps.setMenu(null);
-				const action = actions.find((a: BlockContextAction) => a.id === id);
+				const block = at && blockNodeAt(deps.getDoc(), at);
+				if (!at || !block || block.kind !== node.kind) return;
+				const action = actionsAt(at, block).find((a: BlockContextAction) => a.id === id);
 				if (!action || action.disabled) return;
 				// Opened at the pick, so an edit to the block before the row writes refuses it.
 				let closed = false;
-				const draft = deps.openDraft({ close: () => (closed = true) }, path);
-				const run = action.run(contextFor(draft, () => closed));
-				void Promise.resolve(run).finally(() => draft.end());
-			}
+				const draft = deps.openDraft({ close: () => (closed = true) }, at);
+				const held = holdBlock(deps.bytes, at);
+				const run = action.run(contextFor(at, block, held, () => closed));
+				void Promise.resolve(run).finally(() => {
+					draft.end();
+					held?.release();
+				});
+			},
+			closed: () => shown?.release()
 		});
 	}
 
@@ -448,8 +503,10 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 			if (!selected && !selectionCoversPoint(deps.selection, root, e.clientX, e.clientY)) {
 				deps.placeMenuCaret(e.clientX, e.clientY);
 			}
+			// A picture held whole sits in one block, which the move rows move; a range has no one block.
+			const moves = !selected || deps.selection.widget !== null;
 			// Top-level prose is where a sibling block makes sense.
-			openClipboardMenu(root, point, host, path, !selected && prose, !selected, pictureRows);
+			openClipboardMenu(root, point, host, path, !selected && prose, moves, pictureRows);
 			return;
 		}
 		if (holdsSelection(deps.selection, root)) deps.placeMenuCaret(e.clientX, e.clientY);

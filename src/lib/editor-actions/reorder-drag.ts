@@ -15,10 +15,12 @@ import type { InlineReading } from '../core/inline/inline-cache';
 import type { NodeView } from '../core/node-views';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { isGridDescriptor, tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
+import type { HeldRange } from '../selection/range-bytes';
 
 export interface ReorderDragOverlay {
 	setGhost(g: { clientX: number; clientY: number; label: string } | null): void;
-	setLine(l: { left: number; top: number; width: number } | null): void;
+	/** A line across the gap, or down it where `height` is given (a strip's children sit side by side). */
+	setLine(l: { left: number; top: number; width: number; height?: number } | null): void;
 }
 
 export interface ReorderDragContext {
@@ -31,6 +33,8 @@ export interface ReorderDragContext {
 	/** The document and its reading, which name the dragged block on the ghost. */
 	getDoc: DocumentGetter;
 	reading: InlineReading;
+	/** The dragged block held from the press, so a write elsewhere leaves it the one that moves. */
+	holdBlock(path: readonly number[]): HeldRange | null;
 	/** Aborted on editor unmount, ending a drag whose pointerup would never arrive. */
 	lifetimeSignal?: AbortSignal;
 }
@@ -81,13 +85,26 @@ function startSession(
 	const fromIndex = indexOf(dragHost);
 	const group = dragHost.parentElement;
 	if (!fromPath || fromIndex === null || !group) return null;
+	// Where in the path the unit's own index sits, as `indexOf` reads it.
+	const depth = fromPath.length - (dragHost.getAttribute('data-block-path') ? 1 : 2);
 	const node = blockNodeAt(ctx.getDoc(), fromPath);
 	const label = node ? ghostLabel(dragHost, node, ctx.reading) : 'Block';
 	// The container this unit moves within (null at top level). Marked for the drag's
 	// duration so a move confined to it reads as intentional, not broken.
 	const scopeEl = scopeBox(group);
+	// Declared, not read off boxes: one child alone can't show which way its siblings run.
+	const parent = blockNodeAt(ctx.getDoc(), fromPath.slice(0, -1));
+	const sideways = !!parent && tryGetBlockKindDescriptor(parent.kind)?.layout === 'strip';
 
-	let dropTo: number | null = null;
+	// The index of the sibling the line shows the drop before.
+	let before: number | null = null;
+	let landing: number[] | null = null;
+
+	/** The container the line is drawn in, as its children's paths read now. */
+	function groupPath(): string | null {
+		const child = group!.querySelector<HTMLElement>(':scope > .reorder-host');
+		return (child && pathFor(child)?.slice(0, depth).join()) ?? null;
+	}
 
 	function siblings(): { index: number; rect: DOMRect }[] {
 		const out: { index: number; rect: DOMRect }[] = [];
@@ -103,30 +120,34 @@ function startSession(
 
 	function process(clientX: number, clientY: number): void {
 		const sibs = siblings();
-		// rawR is the original index to drop before; removing the dragged item shifts later indices
-		// down one, so a downward drop is adjusted to land where the line showed.
-		let rawR = sibs.length ? sibs[sibs.length - 1].index + 1 : fromIndex! + 1;
-		let line = sibs.length
-			? {
-					left: sibs[sibs.length - 1].rect.left,
-					top: sibs[sibs.length - 1].rect.bottom,
-					width: sibs[sibs.length - 1].rect.width
-				}
-			: null;
+		const last = sibs.at(-1);
+		let rawR = last ? last.index + 1 : fromIndex! + 1;
+		let line = last ? lineAt(last.rect, true) : null;
 		for (const s of sibs) {
-			if (clientY < s.rect.top + s.rect.height / 2) {
+			const pointerBefore = sideways
+				? clientX < s.rect.left + s.rect.width / 2
+				: clientY < s.rect.top + s.rect.height / 2;
+			if (pointerBefore) {
 				rawR = s.index;
-				line = { left: s.rect.left, top: s.rect.top, width: s.rect.width };
+				line = lineAt(s.rect, false);
 				break;
 			}
 		}
-		dropTo = rawR <= fromIndex! ? rawR : rawR - 1;
+		before = rawR;
 		ctx.overlay.setGhost({ clientX, clientY, label });
 		if (line) ctx.overlay.setLine(line);
 	}
 
+	/** The line at the start or the end edge of `rect`, across a stack or down a strip. */
+	function lineAt(rect: DOMRect, end: boolean) {
+		if (sideways)
+			return { left: end ? rect.right : rect.left, top: rect.top, width: 2, height: rect.height };
+		return { left: rect.left, top: end ? rect.bottom : rect.top, width: rect.width };
+	}
+
 	return {
 		begin(down: PointerEvent) {
+			const held = ctx.holdBlock(fromPath!);
 			scopeEl?.classList.add('reorder-scope');
 			createPointerDragSession(down, {
 				// The grip sets `touch-action: none`, so a finger on it drags the block.
@@ -134,11 +155,18 @@ function startSession(
 				onMove: (p) => process(p.clientX, p.clientY),
 				// A drop commits only on release, never on cancel, Escape or unmount.
 				onEnd: (reason) => {
-					if (reason === 'up' && dropTo !== null && dropTo !== fromIndex) {
-						void ctx.moveReorderUnit(fromPath!, dropTo);
-					}
+					const from = landing?.[depth];
+					if (reason !== 'up' || !landing || from === undefined || before === null) return;
+					if (landing.slice(0, depth).join() !== groupPath()) return;
+					// Removing the dragged block shifts later indices down one, so a downward drop
+					// lands where the line showed.
+					const to = before <= from ? before : before - 1;
+					if (to !== from) void ctx.moveReorderUnit(landing, to);
 				},
+				// Runs before `onEnd`; nothing moves once a write landed inside the block.
 				onTeardown: () => {
+					landing = held?.now()?.start.path ?? null;
+					held?.release();
 					scopeEl?.classList.remove('reorder-scope');
 					ctx.overlay.setGhost(null);
 					ctx.overlay.setLine(null);

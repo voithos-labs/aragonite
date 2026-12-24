@@ -10,19 +10,25 @@ import { reorderChildrenWithTrivia } from '../tree-operations/reorder';
 import type { FixedUpEdit } from '../tree-operations/fix-up/apply';
 import {
 	placeInList,
+	resolveDrop,
 	resolveNudgeUnit,
-	resolveReorderUnit,
 	type NudgeMove,
 	type ReorderUnit
 } from '../tree-operations/reorder-unit';
-import { blockNodeAt, documentBody, nodeAt } from '../tree-operations/node-primitives';
-import { numberingOfList, renumberOrderedList } from '../tree-operations/list/ordered-markers';
+import { blockNodeAt, documentBody } from '../tree-operations/node-primitives';
+import {
+	numberingOfList,
+	renumberOrderedList,
+	standMovedItem
+} from '../tree-operations/list/ordered-markers';
 import { getStateForNode } from '../block-lists/state-registry';
 import { containerScopeState } from '../tree-operations/parent-scope';
 import { readCurrentSelection } from '../selection/native-bridge';
 import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
 import type { SelectionPoint } from '../selection/primitives';
 import type { EditorActionsDeps, UndoController } from './deps';
+import type { Change } from '../core/change';
+import { blockRange, byteIn } from './commit/change-record';
 
 /** Each move resolves to whether it landed. */
 export interface ReorderAction {
@@ -72,9 +78,13 @@ export function createReorderAction(
 			return { path: moved, offset: CURSOR_START };
 		};
 
+		const child = (i: number) => [...unit.parentPath, i];
+		const exact = () =>
+			movedBytes(child(unit.index), child(unit.index + Math.sign(to - unit.index)), child(to));
 		if (unit.scope === 'document') {
 			return controller.commitStructural({
 				snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
+				exact,
 				op: {
 					kind: 'reorder',
 					detail: { from: unit.index, to },
@@ -107,6 +117,7 @@ export function createReorderAction(
 			// A drop can land after autoscroll carried the parent's mounted part out of the window.
 			state: containerScopeState({ resolveState: getStateForNode }, parent),
 			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
+			exact,
 			op: {
 				kind: 'reorder',
 				detail: { from: unit.index, to },
@@ -124,6 +135,7 @@ export function createReorderAction(
 					deps.reading.grammar
 				);
 				landedAt = moved.landing;
+				standMovedItem(scope.node, landedAt, scope.place, scope.sharing, deps.reading.grammar);
 				settled = scope.describeEdit({ moved: { to: landedAt, uncovered: moved.uncovered } });
 				// Only an ordered list renumbers, from the first place the move touched.
 				const from = Math.min(unit.index, landedAt);
@@ -142,24 +154,30 @@ export function createReorderAction(
 		});
 	}
 
-	function resolveAndClamp(
-		fromPath: number[],
-		computeTo: (currentIndex: number) => number
-	): { unit: ReorderUnit; to: number } | null {
-		const unit = resolveReorderUnit(deps.doc, fromPath);
-		if (!unit) return null;
-		const parent = unit.scope === 'document' ? deps.doc : nodeAt(deps.doc, unit.parentPath);
-		const total = parent?.children?.length ?? 0;
-		const to = Math.max(0, Math.min(computeTo(unit.index), total - 1));
-		if (to === unit.index) return null;
-		return { unit, to };
+	/** The block at `moved` moved past the one at `over`, as bytes before the move: its bytes and the
+	 *  blank lines up to `next`, the block beside it, go out, and come in on the far side of `over`. */
+	function movedBytes(moved: number[], next: number[], over: number[]): Change[] | null {
+		const [own, beside, past] = [moved, next, over].map(bytesOf);
+		if (!own || !past || !beside) return null;
+		const down = beside.from > own.from;
+		const text = deps.bytes.source();
+		const [lo, hi, cut, at] = down
+			? [own.from, beside.from, own.to, past.to]
+			: [beside.to, own.to, own.from, past.from];
+		const out = { from: lo, to: hi, insert: '' };
+		const into = { from: at, to: at, insert: text.slice(cut, hi) + text.slice(lo, cut) };
+		return down ? [out, into] : [into, out];
 	}
 
-	async function run(
-		fromPath: number[],
-		computeTo: (currentIndex: number) => number
-	): Promise<boolean> {
-		const target = resolveAndClamp(fromPath, computeTo);
+	/** Where the bytes of the block at `path` start and end, past its blank lines. */
+	function bytesOf(path: readonly number[]): { from: number; to: number } | null {
+		const of = deps.bytes.measured();
+		const range = blockRange(of.doc, path);
+		return range && { from: byteIn(of, range.from), to: byteIn(of, range.to) };
+	}
+
+	async function run(fromPath: number[], toIndex: number): Promise<boolean> {
+		const target = resolveDrop(deps.doc, fromPath, toIndex);
 		if (!target) return false;
 		// Drop any cross-block selection so the overlay does not fight the move; the commit's
 		// landing places the caret again when the caller wants it.
@@ -206,22 +224,31 @@ export function createReorderAction(
 		const itemPath = [...item.listPath, item.index];
 		const rides = !caret || itemPath.every((index, depth) => caret.path[depth] === index);
 		const tail = caret ? caret.path.slice(itemPath.length) : [];
+		const facingPath = [...facing.listPath, facing.index];
+		const down = item.listPath.at(-1)! < facing.listPath.at(-1)!;
+		const [upper, lower] = down ? [item, facing] : [facing, item];
 		return controller.commitMultiScope({
-			scopes: [scopeAt(item.listPath), scopeAt(facing.listPath)],
+			// The lower run goes first, so the upper run's fix-up reads the bytes the trade left below it.
+			scopes: [scopeAt(lower.listPath), scopeAt(upper.listPath)],
 			snapshot: { path: docPathFrom(snapshot.path), offset: snapshot.offset },
-			mutate: ([own, other]) => {
+			exact: () => movedBytes(itemPath, facingPath, facingPath),
+			mutate: ([low, up]) => {
+				const [own, other] = down ? [up, low] : [low, up];
 				// Read before the trade, which changes the numbers both runs show.
 				const ownNumbering = own.place && numberingOfList(own.place);
 				const otherNumbering = other.place && numberingOfList(other.place);
 				const [moving] = own.children.splice(item.index, 1, other.children[facing.index]);
 				other.children.splice(facing.index, 1, moving);
 				const { grammar } = deps.reading;
+				// The upper item stands first, so the lower one stands at its new indent.
+				standMovedItem(up.node, upper.index, up.place, up.sharing, grammar);
+				standMovedItem(low.node, lower.index, low.place, low.sharing, grammar);
 				if (ownNumbering)
 					renumberOrderedList(own.node, item.index, ownNumbering, own.sharing, grammar);
 				if (otherNumbering)
 					renumberOrderedList(other.node, facing.index, otherNumbering, other.sharing, grammar);
 				const traded = (at: number) => ({ op: 'replace', at, count: 1, newCount: 1 }) as const;
-				return [traded(item.index), traded(facing.index)];
+				return [traded(lower.index), traded(upper.index)];
 			},
 			op: {
 				kind: 'reorder',
@@ -235,7 +262,7 @@ export function createReorderAction(
 			landing: () =>
 				rides
 					? {
-							path: docPathFrom([...facing.listPath, facing.index, ...tail]),
+							path: docPathFrom([...facingPath, ...tail]),
 							offset: caret?.offset ?? CURSOR_START
 						}
 					: null
@@ -245,7 +272,7 @@ export function createReorderAction(
 	return {
 		// A drop leaves the caret out, since focusing a block opens whatever a caret opens there (an
 		// equation's source); the keyboard nudge moves the caret with the block.
-		moveReorderUnit: (fromPath, toIndex) => run(fromPath, () => toIndex),
+		moveReorderUnit: run,
 		nudgeReorderUnit: (fromPath, dir) => {
 			const move = resolveNudgeUnit(deps.doc, fromPath, dir);
 			if (!move) return Promise.resolve(false);

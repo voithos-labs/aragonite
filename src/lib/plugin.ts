@@ -10,6 +10,9 @@ export type {
 	BlockType,
 	Contribution,
 	Editor,
+	ImportOutcome,
+	ImportPlace,
+	ImportTicket,
 	Plugin,
 	PluginError,
 	PluginList,
@@ -83,10 +86,13 @@ export type {
 // What a block type's `height` reads besides the block: the editor's width and type metrics.
 export type { HeightMetrics } from './schema/height-estimates';
 export type { Mode } from './presentation-mode';
-export type { View } from './schema/view';
+export type { Pin, View } from './schema/view';
 export type { Selection, SelectionInput } from './schema/selection-read';
 // What `editor.on` hears; `EditInfo` pairs each operation name with its detail.
-export type { Change, EditInfo, EditorError, Events } from './editor-events';
+export type { Change } from './core/change';
+// Where a byte your plugin keeps stands after an edit's `changes`.
+export { mapPos } from './tree-operations/byte-changes';
+export type { EditInfo, EditorError, Events } from './editor-events';
 // Text read as an editor running these plugins reads it, with no editor mounted.
 export { grammar } from './components/editor-root/headless-grammar';
 export type { Grammar } from './components/editor-root/headless-grammar';
@@ -160,3 +166,6 @@ export { createScanIndex } from './scan-index';
 // A keydown handler of your own that acts on a key starts with `if (neverACommand(e)) return;`,
 // the question every editor keydown handler asks first.
 export { neverACommand } from './browser/composition';
+// Resolves once the editor's render of every state write made before the call is in the DOM, in
+// either Svelte mode: await it before focusing or measuring what your block's last write drew.
+export { rendered } from './rendered';

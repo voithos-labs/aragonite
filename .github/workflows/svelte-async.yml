@@ -1,0 +1,92 @@
+name: Svelte async mode
+# Svelte 6 compiles every component in async mode, where Svelte's own `tick()` waits a frame or a
+# timer. This run builds and tests the editor that way, to see what moves before the upgrade.
+# Not a required check, and dispatch-only while it is red: it reports, it gates nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SVELTE_ASYNC: '1'
+
+# Actions pinned to commit SHAs (a major tag is mutable); bump SHA and comment together.
+jobs:
+  playwright-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: v
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+  async-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: examples/consumer
+      - run: npx svelte-kit sync
+        working-directory: examples/consumer
+      # A hung file would hold the shard to the job's limit, so the run is cut short of it and the
+      # summary says the shard has no report.
+      - run: |
+          timeout 1200 npx vitest run --shard=${{ matrix.shard }} \
+            --reporter=dot --reporter=json --outputFile=unit-results.json
+      - if: always()
+        run: node scripts/ci/async-summary.mjs unit-results.json "${{ matrix.shard }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: async-unit-${{ strategy.job-index }}
+          path: unit-results.json
+          if-no-files-found: ignore
+
+  async-e2e:
+    needs: playwright-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+      options: --user 1001
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/e2e-setup
+        timeout-minutes: 10
+        with:
+          engine: chromium
+      - env:
+          E2E_SHARD: ${{ matrix.shard }}
+          E2E_SHARD_PLAN: ${{ runner.temp }}/shard-list.txt.plan.json
+        run: |
+          node scripts/ci/e2e-shards.mjs "$E2E_SHARD" "$RUNNER_TEMP/shard-list.txt"
+          npx playwright test --test-list "$RUNNER_TEMP/shard-list.txt"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: async-e2e-${{ strategy.job-index }}
+          path: |
+            test-results/ci-summary.json
+            test-results/**/error-context.md
+          if-no-files-found: ignore

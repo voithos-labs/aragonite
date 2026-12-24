@@ -3,13 +3,16 @@
 // open chord.
 import { createMenuPresence } from '#lib/components/menu/menu-presence.svelte.js';
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { mount, unmount, flushSync, tick } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
-import { createEditorEvents } from '#lib/editor-events.js';
 import LinkCard from '#lib/components/link-card/LinkCard.svelte';
 import LinkCardHost from '#lib/components/link-card/LinkCardHost.svelte';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
-import { createLinkCardState } from '#lib/components/link-card/link-card-state.svelte.js';
+import {
+	createLinkCardState,
+	type LinkCardOptions
+} from '#lib/components/link-card/link-card-state.svelte.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 import type { InlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import type { CaretRestore } from '#lib/selection/caret-restore.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
@@ -129,12 +132,13 @@ describe('IME guard', () => {
 
 	// ── The host's document-level Escape ────────────────────────────────────────
 
-	async function mountHost() {
+	async function mountHost(hold: LinkCardOptions['hold'] = standingHold) {
 		const card = createLinkCardState({
 			onOpen: () => {},
 			canOpen: () => true,
 			canEnter: () => true,
-			canOpenCreate: () => true
+			canOpenCreate: () => true,
+			hold
 		});
 		const restore = vi.fn();
 		const target = document.createElement('div');
@@ -144,7 +148,6 @@ describe('IME guard', () => {
 			props: {
 				card,
 				inlineRange: {} as InlineRangeCommit,
-				events: createEditorEvents(),
 				getDoc: () => parse('Visit [example](https://example.com) now\n'),
 				getEditorEl: () => target,
 				measureRange: () => [],
@@ -155,16 +158,30 @@ describe('IME guard', () => {
 				caretRestore: { save: vi.fn(), saveCurrent: vi.fn(), restore } as CaretRestore,
 				menuPresence: createMenuPresence({ isReading: () => false }),
 				commands: commandContext(),
-				textMoves: createTextMoves()
+				track: () => () => {}
 			}
 		});
 		card.enter({ path: [0], sourceStart: 6 });
 		flushSync();
-		// The card takes focus a tick after its anchor is placed, so the Escape that restores the
+		// The card takes focus a render after its anchor is placed, so the Escape that restores the
 		// caret finds the card holding it.
-		await tick();
+		await rendered();
 		return { card, restore, destroy: trackApp(app) };
 	}
+
+	it('a write inside the target closes the card and lets go of its bytes', async () => {
+		let written = $state(false);
+		const release = vi.fn();
+		const { card, destroy } = await mountHost((span) => ({
+			now: () => (written ? null : span),
+			release
+		}));
+		expect(card.getTarget()).not.toBeNull();
+		written = true;
+		flushSync();
+		expect([card.getTarget(), release.mock.calls.length]).toEqual([null, 1]);
+		void destroy();
+	});
 
 	describe('Escape cancelling a conversion does not close the card', () => {
 		it('the composing Escape is ignored; the plain one closes and restores the caret', async () => {

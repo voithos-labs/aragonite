@@ -4,7 +4,7 @@
  * the parent, no unwrap dispatch; the factories add those.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { CURSOR_END } from '../block-component';
 import type { CstNode } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
@@ -143,6 +143,16 @@ export function contentUpdate(
 		// resolves as a write that landed and the block puts its caret back without a repaint.
 		if (write.unchanged)
 			return withStoredCaret(Promise.resolve(true), caret, write.storedOffset, true, open);
+		// Peer changes waiting on this write (a composition's) land first, and it's written past them.
+		if (scope.peersWaiting()) {
+			const before = scope.children()[index]?.raw ?? '';
+			const over = scope.overWaiting(
+				index,
+				{ before, after: write.text, caret, began: preEditOffset },
+				op
+			);
+			if (over) return withStoredCaret(over, caret, write.storedOffset, false, open);
+		}
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
 		const done = scope.typeIn(index, preEditOffset, history, async () => {
@@ -161,7 +171,7 @@ export function contentUpdate(
 			if (!written.wrote) return false;
 			keepsCaret = !written.relanding;
 			if (!written.relanding) return true;
-			await tick();
+			await rendered();
 			const relanding = unlessFocusMoved(written.relanding);
 			if (relanding) await scope.land(relanding);
 			return true;

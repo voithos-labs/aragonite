@@ -7,6 +7,8 @@ import type { BlockComponent } from '../block-component';
 
 export interface LandsRestoredCaret {
 	landRestoredCaret(offset: number): void;
+	/** Whether the caret is in a form field the block draws and lands it in. */
+	holdsFieldCaret?(): boolean;
 }
 
 export function landsRestoredCaret(

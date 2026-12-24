@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEV } from 'esm-env';
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import {
 	registerBlockListState,
 	getStateForNode,
@@ -86,7 +86,7 @@ describe('state-registry', () => {
 				registerBlockListState(node, stateWithRefs(true));
 				registerBlockListState(node, stateWithRefs(true));
 
-				await tick();
+				await rendered();
 				const fires = takeDevWarns();
 				expect(fires).toHaveLength(1);
 				expect(fires[0].message).toContain('two live components');
@@ -102,7 +102,7 @@ describe('state-registry', () => {
 			registerBlockListState(node, stateWithRefs(true));
 			loser.innerBlockRefs[0] = undefined;
 
-			await tick();
+			await rendered();
 			expect(takeDevWarns()).toEqual([]);
 		});
 
@@ -114,7 +114,7 @@ describe('state-registry', () => {
 			registerBlockListState(node, stateWithRefs(true));
 			registerBlockListState(node, stateWithRefs(true));
 
-			await tick();
+			await rendered();
 			// The second clash (the 2nd against the 3rd) is still current and reports; the first is not.
 			expect(takeDevWarns()).toHaveLength(1);
 		});
@@ -123,7 +123,7 @@ describe('state-registry', () => {
 			const node = makeFakeNode();
 			registerBlockListState(node, makeFakeState());
 
-			await tick();
+			await rendered();
 			expect(takeDevWarns()).toEqual([]);
 		});
 	});

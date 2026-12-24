@@ -70,8 +70,12 @@ export const CONTENT_EMPTY_ATTR = 'data-content-empty';
  *  container's opener line); `chromeStampPaints` says when, mirrored in `styles/editor.css`. */
 export const SOURCE_AT_CARET_ATTR = 'data-source-at-caret';
 
-/** Set on the editor root while a primary press is held (`components/editor-root/focus.ts`), so a
- *  row the press focuses keeps the paint the press began with until the release. */
+/** Set in live mode on the opening line of a `:::` type with one name, in place of
+ *  {@link SOURCE_AT_CARET_ATTR}: the name never shows there, title or none. */
+export const NAME_HIDDEN_ATTR = 'data-name-hidden';
+
+/** Set on the editor root while a primary press is held (`components/editor-root/focus.svelte.ts`),
+ *  so a row the press focuses keeps the paint the press began with until the release. */
 export const PRESS_HELD_ATTR = 'data-press-held';
 
 /** The class the preview-inline reveal trigger sets and this walk's hiding rule reads, defined
@@ -149,6 +153,7 @@ export function hidesRowSource(row: Element): boolean {
 /** The stylesheet's condition for painting bare markers, focus read by containment: focus inside an
  *  empty construct; for a titled source row, its host's `data-focused` or focus with no press held. */
 function chromeStampPaints(container: Element): boolean {
+	if (container.hasAttribute(NAME_HIDDEN_ATTR)) return false;
 	const active = container.ownerDocument.activeElement;
 	const focused = active !== null && container.contains(active);
 	if (container.hasAttribute(CONTENT_EMPTY_ATTR)) return focused;

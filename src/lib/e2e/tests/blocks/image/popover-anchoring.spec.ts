@@ -1,6 +1,6 @@
 import { test, expect } from '../../../fixtures';
 import { EditorPage } from '../../../editor-page';
-import { waitForAllImagesLoaded } from './helpers';
+import { overlayDrift, waitForAllImagesLoaded } from './helpers';
 
 test.describe('image popover anchoring', () => {
 	let editor: EditorPage;
@@ -50,6 +50,9 @@ test.describe('image popover anchoring', () => {
 	// A sibling image's slow reload moves the selected widget without resizing it, so listening
 	// only for `ResizeObserver`, `edit` and window resize strands the popover over the wrong image.
 	test('overlay re-anchors when a sibling image finishes loading and reflows', async ({ page }) => {
+		// Tall enough that the reflow leaves the image in view; the editor scrolling it back into
+		// view would re-anchor the overlay before the load does.
+		await page.setViewportSize({ width: 1280, height: 1000 });
 		await editor.loadContent(
 			'![one|400](/test-fixtures/sample.png)\n\n![two|200](/test-fixtures/sample.png)\n'
 		);
@@ -71,12 +74,8 @@ test.describe('image popover anchoring', () => {
 					})
 				)
 		);
-		const stale = await page.evaluate(() => {
-			const overlay = document.querySelector('[data-image-overlay]') as HTMLElement;
-			const w2 = document.querySelectorAll('[data-image-widget]')[1] as HTMLElement;
-			return overlay.getBoundingClientRect().top - w2.getBoundingClientRect().top;
-		});
-		expect(Math.abs(stale)).toBeGreaterThan(20);
+		const moved = (await page.locator('[data-image-widget]').nth(1).boundingBox())!.y - w2Box.y;
+		expect(Math.abs(moved), 'the picture moved').toBeGreaterThan(20);
 
 		await page.evaluate(() => {
 			const img = document.querySelectorAll('[data-image-widget] img')[0] as HTMLImageElement;
@@ -95,8 +94,8 @@ test.describe('image popover anchoring', () => {
 			.toBeLessThanOrEqual(1);
 	});
 
-	// A web font's swap moves the text above the image without resizing anything the overlay
-	// watched, and the font set's `loadingdone` is the one sign of it.
+	// A web font's swap moves the text above the image; where it resizes nothing, the font set's
+	// `loading` and `ready` are the one sign of it in every engine.
 	test('overlay re-anchors when a font load moves the text above it', async ({ page }) => {
 		await editor.loadContent(
 			'# heading\n\nfiller paragraph one.\n\n![cat|200](/test-fixtures/sample.png)\n'
@@ -113,16 +112,38 @@ test.describe('image popover anchoring', () => {
 				return overlay.getBoundingClientRect().top - image.getBoundingClientRect().top;
 			});
 		expect(Math.abs(await gap())).toBeLessThanOrEqual(1);
+		const before = (await widget.boundingBox())!.y;
 
-		// The swapped face is taller: the heading grows, and nothing the overlay watched resized.
+		// The swapped face is taller: the heading grows and pushes the image down.
 		await page.evaluate(() => {
 			const heading = document.querySelector('.editor [data-block-path="[0]"]') as HTMLElement;
 			heading.style.fontSize = '64px';
 		});
 		await editor.waitForResizeObserverFlush();
-		expect(Math.abs(await gap())).toBeGreaterThan(20);
+		const moved = (await widget.boundingBox())!.y - before;
+		expect(Math.abs(moved), 'the picture moved').toBeGreaterThan(20);
 
-		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loadingdone')));
+		await page.evaluate(() => document.fonts.dispatchEvent(new Event('loading')));
 		await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(1);
+	});
+
+	// A scroller inside the document moves the image without resizing it or editing anything,
+	// and its scroll fires on that scroller alone; a host's CSS gives the quote one here.
+	test('overlay follows an image in a box that scrolls inside the document', async ({ page }) => {
+		await page.addStyleTag({
+			content: '.editor .blockquote-block { max-height: 160px; overflow-y: auto; }'
+		});
+		await editor.loadContent(
+			'> ![cat|200](/test-fixtures/sample.png)\n>\n> one\n>\n> two\n>\n> three\n>\n> four\n'
+		);
+		await waitForAllImagesLoaded(page);
+		const cat = page.locator('[data-image-widget]').first();
+		await cat.click();
+		await page.locator('.md-image-properties').waitFor({ state: 'visible' });
+		const at = (await cat.boundingBox())!;
+		await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+		await page.mouse.wheel(0, 60);
+		await expect.poll(async () => (await cat.boundingBox())!.y).toBeLessThan(at.y - 30);
+		await expect.poll(() => overlayDrift(page, '[data-image-widget]')).toBeLessThanOrEqual(1);
 	});
 });

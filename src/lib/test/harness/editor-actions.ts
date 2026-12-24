@@ -14,8 +14,6 @@ import type { CstNode, Document } from '#lib/core/nodes.js';
 import { documentLineEnding } from '#lib/core/lines.js';
 import { asEditorX, asDocPath, docPathFrom } from '#lib/core/coordinate-spaces.js';
 import type { CaretMemory } from '#lib/caret/caret-memory.js';
-import type { BlockPendingMarks } from '#lib/caret/pending-marks.js';
-import type { InlineMarkKind } from '#lib/schema/inline-construct-policy.js';
 import type { EditorActionsDeps, UndoController } from '#lib/editor-actions/deps.js';
 import type { CommitScope, ScopeCommitArgs } from '#lib/editor-actions/block-edit-scope.js';
 import type { ContainerBlockComponentDeps } from '#lib/editor-actions/container-block-component.js';
@@ -122,12 +120,6 @@ export function makeCaretMemory(x: number | null = null): Mocked<CaretMemory> {
 	return spyEvery({ ...stubCaretMemory(), column: () => column });
 }
 
-/** A block's pending marks that list every kind a toggle pends, for a test of what pends them. */
-export function recordingPendingMarks(): BlockPendingMarks & { pended: InlineMarkKind[] } {
-	const pended: InlineMarkKind[] = [];
-	return { pended, toggle: (kind) => void pended.push(kind), end: () => {} };
-}
-
 // ── BlockListState ───────────────────────────────────────────────────────────
 
 /** The production state over `getNode` with every child outside the render window, so no ref
@@ -195,6 +187,8 @@ export function makeCommitScopeStub(
 		},
 		typeIn: (_i, _offset, _history, work) => work(),
 		typeLeaf: () => ({ wrote: false }),
+		peersWaiting: () => false,
+		overWaiting: () => null,
 		at: (i, subPath, offset) => ({ path: docPathFrom([i, ...subPath]), offset }),
 		// No render window here: every ref counts as mounted.
 		async land(pos) {
@@ -316,7 +310,9 @@ export function makeStubContainerEdit(): ContainerEditActions {
 		land: vi.fn(async () => 'placed' as const),
 		removeWhole: vi.fn(async () => false),
 		beside: () => null,
-		reportCommitError: vi.fn()
+		reportCommitError: vi.fn(),
+		overWaiting: () => null,
+		peersWaiting: () => false
 	};
 }
 

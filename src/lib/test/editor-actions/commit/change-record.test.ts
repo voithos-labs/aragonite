@@ -1,7 +1,11 @@
 // A draft's range mapped through what one write changed: moved past text written before it, kept
 // clear of text written at its edges, and refused when text may have gone inside it.
 import { describe, it, expect } from 'vitest';
+import fc from 'fast-check';
 import { parse } from '#lib/core/parser.js';
+import type { DocumentView } from '#lib/core/node-views.js';
+import { serialize } from '#lib/core/serializer.js';
+import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { fixtureGrammar } from '#lib/test/harness/fixture-grammar.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import type { GrammarView } from '#lib/schema/block-openers.js';
@@ -12,10 +16,13 @@ import {
 	changeAfter,
 	pairsStay,
 	partLengths,
+	partPositionIn,
 	positionAt,
 	rangeThrough,
 	type PartRange
 } from '#lib/editor-actions/commit/change-record.js';
+import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
+import { arbLawDocument } from '../../range-laws/shapes';
 
 /** The change from `before` to `after` (read under `grammar`), the keystroke's typed text ending
  *  at `typedEnd` (a block and an offset into it), and `[from, to)` of `before` as a part range. */
@@ -29,7 +36,7 @@ function through(
 	const was = parse(before);
 	const capture = captureChange(was, null);
 	const now = parse(after, { grammar });
-	const change = changeAfter(now, capture, typedEnd)!;
+	const change = changeAfter(now, capture, typedEnd, null)!;
 	const lengths = partLengths(was);
 	const range: PartRange = { from: positionAt(lengths, from), to: positionAt(lengths, to) };
 	const moved = rangeThrough(range, change);
@@ -110,5 +117,33 @@ describe("a block's range", () => {
 
 	it('is null for a path that holds no block', () => {
 		expect([blockRange(doc, [3]), blockRange(doc, [1, 4])]).toEqual([null, null]);
+	});
+});
+
+// A draft reads a byte its caller found by the kept starts back through them, with no walk.
+describe('a byte as a part position, read off the kept starts', () => {
+	const SEED = freshOrFixedSeed(20261217);
+	const shapes: DocumentView[] = [
+		parse(''),
+		parse('\n\n\n'),
+		parse('one\n\n\n\ntwo\n\n\n'),
+		{ ...parse('one\n\ntwo'), prefix: '---\n' },
+		...fc.sample(arbLawDocument, { seed: SEED, numRuns: 60 }).map((source) => parse(source))
+	];
+
+	it(`is the one the parts' lengths give at every byte, seed ${SEED}`, () => {
+		const fails: string[] = [];
+		for (const doc of shapes) {
+			const lengths = partLengths(doc);
+			const laid = measured(doc);
+			const length = doc.prefix.length + serialize(doc).length;
+			for (let at = 0; at <= length + 1; at++) {
+				const read = partPositionIn(laid, at);
+				const walked = positionAt(lengths, at);
+				if (read.part !== walked.part || read.offset !== walked.offset)
+					fails.push(JSON.stringify([doc.prefix, serialize(doc), at, read, walked]));
+			}
+		}
+		expect(fails.slice(0, 4)).toEqual([]);
 	});
 });

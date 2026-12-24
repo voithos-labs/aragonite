@@ -31,11 +31,28 @@ export function waitForFirstImageLoaded(page: Page): Promise<void> {
 }
 
 // Every widget's picture, none at all included: a spec staging one image's reflow against another
-// needs both decoded, and a row table can run the same wait over a shape with no picture.
-export async function waitForAllImagesLoaded(page: Page): Promise<void> {
-	const images = page.locator(WIDGET_IMAGE);
+// needs both decoded. `within` leaves out a picture elsewhere that the spec is holding back.
+export async function waitForAllImagesLoaded(page: Page, within = ''): Promise<void> {
+	const images = page.locator(`${within} ${WIDGET_IMAGE}`);
 	if ((await images.count()) > 0) await waitForImagesDecoded(images);
 }
+
+/** How far the picture overlay sits off the widget `selector` names: the largest gap between
+ *  their matching edges, in px, or null with either missing. */
+export const overlayDrift = (page: Page, selector: string) =>
+	page.evaluate((selector) => {
+		const overlay = document.querySelector('[data-image-overlay]');
+		const widget = document.querySelector(selector);
+		if (!overlay || !widget) return null;
+		const a = overlay.getBoundingClientRect();
+		const b = widget.getBoundingClientRect();
+		return Math.max(
+			Math.abs(a.left - b.left),
+			Math.abs(a.top - b.top),
+			Math.abs(a.right - b.right),
+			Math.abs(a.bottom - b.bottom)
+		);
+	}, selector);
 
 /** The document caret: the native range count and the editor's own read of the selection. */
 export async function documentCaret(page: Page): Promise<[number, unknown]> {
@@ -130,7 +147,7 @@ export async function dropNativeCaret(page: Page): Promise<void> {
 		!isWebKit(page)
 	);
 	await page.evaluate(() =>
-		(window as unknown as { __test: { drainTick(): Promise<void> } }).__test.drainTick()
+		(window as unknown as { __test: { drainRender(): Promise<void> } }).__test.drainRender()
 	);
 }
 

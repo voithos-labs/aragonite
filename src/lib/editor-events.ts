@@ -11,15 +11,9 @@ import type { EditorSelection } from './selection/primitives';
 import type { OpDescriptor, OperationDetailMap, OperationKind } from './schema/operations';
 import type { Doc } from './schema/doc-view';
 import type { Selection } from './schema/selection-read';
+import type { Change } from './core/change';
 
 // ── What `Editor.on` hears ───────────────────────────────────────────────
-
-/** Bytes `from` to `to` of the document before a write gave way to `insert`. */
-export interface Change {
-	readonly from: number;
-	readonly to: number;
-	readonly insert: string;
-}
 
 /** One write as it lands: its operation and detail, the document after it, and what it replaced,
  *  worked out only when `changes` is read. */
@@ -30,6 +24,9 @@ export type EditInfo = {
 		readonly doc: Doc;
 		readonly changes: readonly Change[];
 		readonly timestamp: number;
+		/** What `applyChanges` or a draft's `commit` was given as `origin`; unset for the editor's own
+		 *  writes, undo and redo. */
+		readonly origin?: unknown;
 	};
 }[OperationKind];
 
@@ -106,14 +103,27 @@ const HEARD_ON: { [K in keyof Events]: Heard<K> } = {
 /** Derived per operation from `OperationDetailMap`; see `schema/operations.ts`. */
 export type EditEvent = {
 	[K in OperationKind]: undefined extends OperationDetailMap[K]
-		? { op: K; path: number[]; detail?: OperationDetailMap[K]; timestamp: number }
-		: { op: K; path: number[]; detail: OperationDetailMap[K]; timestamp: number };
+		? { op: K; path: number[]; detail?: OperationDetailMap[K]; timestamp: number; origin?: unknown }
+		: { op: K; path: number[]; detail: OperationDetailMap[K]; timestamp: number; origin?: unknown };
 }[OperationKind];
+
+/** Whether a host made the write, not the person: its draft, or a peer's change it handed over. */
+export function byHost(e: EditEvent): boolean {
+	return (
+		e.op === 'applyChanges' ||
+		(e.op === 'replaceBlock' && (e.detail as { source?: string } | undefined)?.source === 'draft')
+	);
+}
 
 /** The cast is sound by construction: both types come from `OperationDetailMap`, which
  *  TypeScript cannot narrow as a correlated union. */
-export function toEditEvent(op: OpDescriptor, path: number[], timestamp: number): EditEvent {
-	return { op: op.kind, path, detail: op.detail, timestamp } as EditEvent;
+export function toEditEvent(
+	op: OpDescriptor,
+	path: number[],
+	timestamp: number,
+	origin?: unknown
+): EditEvent {
+	return { op: op.kind, path, detail: op.detail, timestamp, origin } as EditEvent;
 }
 
 export type SelectionChangeEvent = EditorSelection | null;

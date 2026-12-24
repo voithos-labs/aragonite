@@ -127,6 +127,8 @@ interface AmbientRangeBase {
 export interface TitleRowLook {
 	readonly label: string;
 	readonly className?: string;
+	/** Its `:::` type has one name, so there is no other to type and live mode never shows it. */
+	readonly oneName?: boolean;
 }
 
 export type AmbientPrefix =

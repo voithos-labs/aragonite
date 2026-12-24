@@ -4,7 +4,7 @@
  * the block into view. One per editor, built in `Editor.svelte`; nothing else scrolls for a landing.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 import { CURSOR_START, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
@@ -21,7 +21,7 @@ import { widgetTabStopEndingAt } from '../core/inline/inline-widgets';
 import { componentAt, descendTo, type ChildList } from '../block-lists/child-list';
 import { landsRestoredCaret } from './restored-caret';
 import { caretTargetFor } from './caret-target';
-import { applySelectionToDom, type HeldRangeInput } from './native-bridge';
+import { applySelectionToDom, holdRestoredRange, type HeldRangeInput } from './native-bridge';
 import { readNativeSelection } from '../browser/selection-read';
 import type { CaretWriter } from '../browser/caret-writer';
 import { caretRectAt, caretRectAtRaw, lineHeightOf } from '../browser/visual-lines';
@@ -52,6 +52,9 @@ export interface LandOptions {
 	stamp?: number;
 	/** The caret goes where a removal left it, which caret memory records past its forget. */
 	removal?: true;
+	/** The person was away when a write they didn't make landed: no caret is put down, and a range
+	 *  goes back into the selection state alone, with nothing of the browser's touched. */
+	away?: boolean;
 }
 
 /** `'stale'`: an undo, redo or document swap happened while the landing waited, so it placed
@@ -74,6 +77,9 @@ export interface CaretLanding {
 	): Promise<SelectionRestoreOutcome>;
 	/** Mount `pos` and park a caret there without ending a live range. */
 	park(pos: CaretPosition): Promise<boolean>;
+	/** Runs `run` with every landing it makes putting down no caret and taking no focus: a write
+	 *  that lands after the person moved on. */
+	still<T>(run: () => Promise<T>): Promise<T>;
 	/** Mount the block at `path` and hand back its component, for a caller that dispatches to it. */
 	mount(
 		path: readonly number[],
@@ -88,6 +94,9 @@ export interface CaretLanding {
 	/** A key just moved the selection's moving end: its block mounts (a cell takes the caret) and
 	 *  the page scrolls the least distance that shows the end. */
 	showSelectionEnd(): Promise<void>;
+	/** Whether the person's focus is off this editor's text: in another editor, a field of a host's,
+	 *  a plugin's or the editor's own, or nowhere. A field its block lands the caret in is text. */
+	away(): boolean;
 	/** Bumped by every undo, redo, document swap and the unmount: a landing that waited across one
 	 *  is stale. */
 	generation(): number;
@@ -108,6 +117,8 @@ export interface CaretLandingDeps {
 	getBlockBoxByPath: BlockElLookup;
 	/** The editor's own element. */
 	getEditorRoot(): HTMLElement | null;
+	/** Whether the focus is on the document, not in a form field or a host's content. */
+	focusInText(): boolean;
 	/** Where a restored range's parked caret goes when neither end holds text. */
 	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
@@ -134,6 +145,8 @@ function firstLineBox(el: HTMLElement): DOMRectReadOnly {
 
 export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	let generation = 0;
+	// Above zero while a landing the person moved on from runs (`still`).
+	let stilled = 0;
 	/** True while the tree generation `stamp` names is still the one in place. */
 	const at = (stamp: number) => () => generation === stamp;
 
@@ -157,11 +170,11 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 	/** The only place a landing writes a scroll position. `caret` measures the position that must
 	 *  show in the block, the browser's caret unless the caller says otherwise; with none, the block. */
-	async function bringIntoView(
+	function bringIntoView(
 		leafPath: readonly number[],
 		reveal: RevealPolicy,
 		caret: (el: HTMLElement) => DOMRectReadOnly | null = caretLine
-	): Promise<void> {
+	): void {
 		const scroll = deps.scroll;
 		if (reveal === 'mount' || !scroll) return;
 		const el = deps.getBlockElByPath([...leafPath]);
@@ -177,7 +190,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	}
 
 	async function showGap(): Promise<void> {
-		await tick();
+		await rendered();
 		// A live gap caret holds focus on its proxy, the box around the boundary.
 		const proxy = document.activeElement;
 		if (!deps.selectionState.gapCaret || !(proxy instanceof HTMLElement)) return;
@@ -200,12 +213,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		const focus = deps.selectionState.focus;
 		if (!focus) {
 			const leaf = nativeFocusLeaf();
-			if (leaf) await bringIntoView(leaf, 'into-view');
+			if (leaf) bringIntoView(leaf, 'into-view');
 			return;
 		}
 		const end = deps.selectionState.cellLandingFor(focus);
 		await descendTo(deps.root, end.path, { current: at(generation) });
-		await bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
+		bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
 		// The caret stays in the block the range began in, whose keys serve the range, until a far end
 		// windows that block out. Then an end with text takes it, so a composition has somewhere to go.
 		const node = blockNodeAt(deps.getDoc(), end.path);
@@ -265,6 +278,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		reveal: RevealPolicy,
 		opts: LandOptions = {}
 	): Promise<LandingOutcome> {
+		if (stilled || opts.away) return 'stale';
 		const target = caretTargetFor(deps.getDoc(), pos);
 		if (!target) return 'unresolvable';
 		const component = await descendTo(deps.root, target.leafPath, { current: at(stamp) });
@@ -285,7 +299,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			const opened = component.openBreak?.(lines) ?? false;
 			assertInvariant('open-lines-reopened', () => checkOpenLinesReopened(lines, opened));
 		}
-		await bringIntoView(target.leafPath, reveal);
+		bringIntoView(target.leafPath, reveal);
 		if (reading) {
 			assertInvariant('reading-landing-leaves-no-caret', () =>
 				checkReadingLandingLeavesNoCaret(
@@ -304,7 +318,9 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	): Promise<SelectionRestoreOutcome> {
 		const reveal = opts.reveal ?? 'into-view';
 		const stamp = opts.stamp ?? generation;
+		if (stilled || generation !== stamp) return 'unplaced';
 		if (isGapSelection(selection)) {
+			if (opts.away) return 'unplaced';
 			return restoreGapCaret(selection.gapCaret, {
 				getDoc: deps.getDoc,
 				selectionState: deps.selectionState,
@@ -327,6 +343,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			return target ? { path: [...target.leafPath], offset: target.offset } : cell;
 		};
 		const route = deps.selectionState.restoreRoute(anchor, focus);
+		if (opts.away) {
+			// A range the write emptied is a caret, which nobody away has.
+			if (route === 'collapsed') return 'unplaced';
+			holdRestoredRange(deps.selectionState, { anchor, focus }, route);
+			return 'applied';
+		}
 		const holdsCaret = route === 'collapsed' || route === 'custom';
 		const mountPath = holdsCaret ? caretAt(focus).path : focus.path;
 		if (route === 'collapsed') {
@@ -344,7 +366,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			placeWithoutScrolling(() =>
 				focusWithoutCaret(readingTarget, readingCaret.path, readingCaret.offset)
 			);
-			await bringIntoView(mountPath, reveal);
+			bringIntoView(mountPath, reveal);
 			return mounted ? 'applied' : 'unplaced';
 		}
 		const placed = placeWithoutScrolling(() =>
@@ -377,14 +399,14 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		);
 		if (route === 'collapsed' && placed) {
 			assertInvariant('restored-caret-focus', () => {
-				// A block drawn in place of its text isn't asked: one opens its source a tick later,
+				// A block drawn in place of its text isn't asked: one opens its source a render later,
 				// and block math's restore is a known gap.
 				const root = deps.getEditorRoot();
 				if (root && drawnWithoutText(root, mountPath)) return null;
 				return checkRestoredCaretFocus(deps.getBlockBoxByPath(mountPath));
 			});
 		}
-		await bringIntoView(mountPath, reveal);
+		bringIntoView(mountPath, reveal);
 		return mounted && placed ? 'applied' : 'unplaced';
 	}
 
@@ -394,16 +416,33 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 
 		restore: (selection, opts = {}) => restoreAt(selection, opts, false),
 		restoreEdit: (selection, opts = {}) => restoreAt(selection, opts, true),
+		async still(run) {
+			stilled++;
+			try {
+				return await run();
+			} finally {
+				stilled--;
+			}
+		},
 
 		park,
 
 		mount: (path, opts) => descendTo(deps.root, path, { ...opts, current: at(generation) }),
 		followArrival(path) {
-			// A block showing its source on arrival focuses a tick after the move hands it the caret.
-			void tick().then(() => showArrival(path));
+			// A block showing its source on arrival focuses a render after the move hands it the caret.
+			void rendered().then(() => showArrival(path));
 		},
 		showGap,
 		showSelectionEnd,
+		away() {
+			if (deps.focusInText()) return false;
+			// A diagram's source is a form field and still the document's text; a range held beside it
+			// would take the focus back out of it.
+			const path =
+				!deps.selectionState.ownsRange && findBlockPathForElement(document.activeElement);
+			const component = path && componentAt(deps.root, path);
+			return !(component && landsRestoredCaret(component) && component.holdsFieldCaret?.());
+		},
 		generation: () => generation,
 		noteTreeSwap: () => {
 			generation++;

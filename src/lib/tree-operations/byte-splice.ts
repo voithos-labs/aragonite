@@ -20,7 +20,8 @@ import { isBlankParagraph } from '../core/parser';
 import { splitLines } from '../core/lines';
 import { readAsOpened } from '../schema/opened-reading';
 import { assignChildIdsDeep, keepRunDeep } from '../block-id';
-import { changedBytes, narrowed, writtenLines, type ByteChange } from './byte-changes';
+import { changedBytes, trimmedChange, writtenLines } from './byte-changes';
+import type { Change } from '../core/change';
 import { containerWindow, standsBelow, textAfter, windowStart } from './container-window';
 import { spliceMany } from './splice-many';
 import { recordSpliceRead } from '../perf/instruments';
@@ -72,7 +73,7 @@ export function applied(doc: DocumentView, reading: SpliceReading): DocumentView
 export function spliceReading(
 	measured: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	grammar: GrammarView
 ): SpliceReading | null {
 	const last = lastReading.get(measured);
@@ -93,13 +94,13 @@ const lastReading = new WeakMap<
 	Measured,
 	{
 		before: string;
-		changes: readonly ByteChange[];
+		changes: readonly Change[];
 		grammar: GrammarView;
 		reading: SpliceReading | null;
 	}
 >();
 
-const sameChanges = (a: readonly ByteChange[], b: readonly ByteChange[]) =>
+const sameChanges = (a: readonly Change[], b: readonly Change[]) =>
 	a.length === b.length &&
 	a.every((c, i) => c.from === b[i].from && c.to === b[i].to && c.insert === b[i].insert);
 
@@ -108,7 +109,7 @@ const sameChanges = (a: readonly ByteChange[], b: readonly ByteChange[]) =>
 export function topLevelReading(
 	measured: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	grammar: GrammarView
 ): SpliceReading | null {
 	return readAgain(measured, before, changes, grammar, false);
@@ -117,7 +118,7 @@ export function topLevelReading(
 function readAgain(
 	measured: Measured,
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	grammar: GrammarView,
 	inside: boolean
 ): SpliceReading | null {
@@ -194,16 +195,16 @@ function readAgain(
 
 	/** The top-level block every byte `changes` change lies in, past its blank lines, and those
 	 *  bytes; null when they reach more than one block. */
-	function insideOneBlock(changes: readonly ByteChange[]) {
-		const bytes = changes.flatMap((change) => narrowed(before, change));
+	function insideOneBlock(changes: readonly Change[]) {
+		const bytes = changes.flatMap((change) => trimmedChange(before, change, null));
 		const block = bytes.length > 0 ? starts.holding(bytes[0].from) : -1;
-		const inBlock = (change: ByteChange) =>
+		const inBlock = (change: Change) =>
 			change.from >= starts.rawStart(block) && change.to <= starts.end(block);
 		return block >= 0 && bytes.every(inBlock) ? { block, changes: bytes } : null;
 	}
 
 	/** The window from `start` to the document's end, its trailing blank line included. */
-	function readTail(start: number, made: readonly ByteChange[]) {
+	function readTail(start: number, made: readonly Change[]) {
 		const read = readOpened(changedBytes(before, start, before.length, made), grammar);
 		// An emptied document keeps one empty paragraph, with no bytes of its own.
 		const blocks = read.children.length > 0 || start > 0 ? read.children : [emptyBlock()];
@@ -256,7 +257,7 @@ interface Span {
 	lo: number;
 	hi: number;
 	top: boolean;
-	changes: ByteChange[];
+	changes: Change[];
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

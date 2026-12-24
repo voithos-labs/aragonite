@@ -4,7 +4,7 @@
 // Driven with a real parse and the real selection state, never a branch on kind.
 import { recordingWrite } from '#lib/test/harness/editor-actions.js';
 import { describe, it, expect } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import {
 	createTextClipboard,
@@ -98,7 +98,6 @@ function harness(source: string, sourceStart: number, options: HarnessOptions = 
 			holdInsertion: () => createInsertionRecords([]).hold({}, null)
 		},
 		pasteOffset: (caret: number) => caret,
-		onPasteImage: () => undefined,
 		endTypingBurst: () => {},
 		selection,
 		crossBlock: options.crossBlockDeclines ? { handlePaste: async () => false } : trap,
@@ -221,7 +220,7 @@ describe('createTextClipboard: claimRootClipboard', () => {
 		const cut = harness('lead![cat](x)\n', 4);
 		const cutEvent = capturingEvent();
 		cut.handlers.claimRootClipboard({ ...cutEvent, type: 'cut' } as never);
-		await tick();
+		await rendered();
 		expect(cutEvent.payload()).toBe('![cat](x)');
 		expect(cut.commits[0]).toEqual({ index: 0, raw: 'lead\n', before: 4, after: 4 });
 	});
@@ -250,7 +249,7 @@ describe('createTextClipboard: claimRootClipboard', () => {
 		const { handlers, commits } = harness('lead![cat](x)\n', 4, { readOnly: true });
 		const event = capturingEvent();
 		handlers.claimRootClipboard({ ...event, type: 'cut' } as never);
-		await tick();
+		await rendered();
 		expect(event.wrote()).toBe(true);
 		expect(commits).toEqual([]);
 	});
@@ -298,7 +297,6 @@ function foldSettleHarness() {
 			holdInsertion: () => createInsertionRecords([]).hold({}, null)
 		},
 		pasteOffset: (caret: number) => caret,
-		onPasteImage: () => undefined,
 		endTypingBurst: () => {},
 		selection,
 		crossBlock: { handlePaste: async () => false, handleCut: async () => false },
@@ -329,8 +327,8 @@ describe('createTextClipboard: a mutation waits for the reveal fold it triggered
 	it('holds the cut splice until the fold’s write settles', async () => {
 		const { handlers, order, releaseWrite } = foldSettleHarness();
 		const cut = handlers.onCut(capturingEvent() as never);
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 
 		expect(order).toEqual([]);
 
@@ -344,8 +342,8 @@ describe('createTextClipboard: a mutation waits for the reveal fold it triggered
 		let settled = false;
 		const answer = handlers.preparePaste();
 		void answer?.settled?.then(() => (settled = true));
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 
 		expect(settled).toBe(false);
 

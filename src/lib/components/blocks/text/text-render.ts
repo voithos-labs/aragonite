@@ -96,6 +96,8 @@ export interface TextRenderDeps {
 	/** The range drawn as a widget's shown source, read in the render pass so opening or closing
 	 *  it re-renders the block. */
 	shownSource: () => RawRange | null;
+	/** Whether the block is a `:::` opening line whose name never shows (`NAME_HIDDEN_ATTR`). */
+	hidesName: () => boolean;
 }
 
 export interface TextRender {
@@ -238,7 +240,10 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 	// empty block's caret anchor.
 	function ensureBr(el: HTMLElement): void {
 		const display = deps.getDisplayText();
-		if (display.endsWith('\n')) return anchorEmptyLastLine(el);
+		// With no title a hidden name leaves the caret nothing to stand beside but the anchor.
+		if (display.endsWith('\n') || (deps.hidesName() && holdsOnlyMarkerChrome(el))) {
+			return anchorEmptyLastLine(el);
+		}
 		if (display !== '') return;
 		const hasAnchorBr = [...el.querySelectorAll('br')].some(
 			(br) => !br.closest('[data-decoration-island]')

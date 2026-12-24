@@ -36,7 +36,8 @@ function seamOver(scope: CommitScope): BlockEditActions {
 		consulted as BlockEditActions,
 		(index) => scope.children()[index],
 		GRAMMAR,
-		() => '\n'
+		() => '\n',
+		() => false
 	);
 }
 

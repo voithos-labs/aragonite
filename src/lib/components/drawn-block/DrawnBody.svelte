@@ -31,7 +31,8 @@
 </script>
 
 <script lang="ts">
-	import { getAllContexts, getContext, mount, tick, unmount, untrack } from 'svelte';
+	import { getAllContexts, getContext, mount, unmount, untrack } from 'svelte';
+	import { rendered } from '../../rendered';
 	import { on } from 'svelte/events';
 	import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
 	import type { BlockComponent } from '../../block-component';
@@ -268,7 +269,7 @@
 			return focused();
 		},
 		get depends() {
-			return keys?.keys() ?? NO_ANSWERS;
+			return keys?.keys() ?? NONE;
 		},
 		source,
 		get typed() {
@@ -287,6 +288,13 @@
 			return closedNow();
 		},
 		setClosed,
+		get drag() {
+			const slot = dragSlot();
+			return slot === null ? null : { slot };
+		},
+		get imports() {
+			return importsHere();
+		},
 		leave(edge, x) {
 			if (!box || !target) return;
 			box.leave(edge, x === undefined ? null : editorXOf(target, x));
@@ -296,7 +304,9 @@
 
 	const read = () =>
 		services ? services.read.blockOf(node, myPath) : makeBlock(node, DETACHED_READING, null);
-	const NO_ANSWERS: readonly string[] = Object.freeze([]);
+	const dragSlot = () => (container && services?.dragSlot(myPath)) ?? null;
+	const importsHere = () => (container && services?.importsIn(myPath)) || NONE;
+	const NONE: readonly never[] = Object.freeze([]);
 
 	// ── Mount, update, destroy ────────────────────────────────────────────────
 
@@ -360,7 +370,7 @@
 				if (!made.save || !mountedOn.stamp?.live) return destroyDrawing(made);
 				// Read now: once the render is done, the props belong to a destroyed component.
 				const at = { path: myPath, node };
-				void tick().then(() => {
+				void rendered().then(() => {
 					if (stays(at)) saveOf(made);
 					destroyDrawing(made);
 				});
@@ -417,7 +427,15 @@
 		const mode = editorDoc.reading.mode();
 		return {
 			written: [node.raw, typed],
-			shown: [myPath.join(), mode, policies.theme(), focused(), closedNow()]
+			shown: [
+				myPath.join(),
+				mode,
+				policies.theme(),
+				focused(),
+				closedNow(),
+				dragSlot(),
+				importsHere().length
+			]
 		};
 	}
 

@@ -18,6 +18,15 @@ const TABLE =
 // A table of contents a dozen headings long, most of a phone's screen, on the page with plugins.
 const HEADINGS = Array.from({ length: 12 }, (_, i) => `## Heading number ${i + 1}`);
 const OUTLINE = `alpha beta gamma\n\n[[toc]]\n\n${HEADINGS.join('\n\n')}\n`;
+// A carousel under a lead line, on the page with plugins in live mode, which draws it; filler below
+// gives the page something to scroll.
+const PICTURES = [
+	['first', 'mountain-500x350'],
+	['second', 'shot-500x300'],
+	['third', 'photo-600x400']
+].map(([alt, file]) => `![${alt}](/test-fixtures/photos/${file}.png)`);
+const FILLER = Array.from({ length: 24 }, (_, i) => `filler line ${i + 1}`).join('\n\n');
+const CAROUSEL = `lead line\n\n:::carousel Trip\n\n${PICTURES.join('\n\n')}\n\n:::\n\n${FILLER}\n`;
 // Past a block's top edge by more than a line and well short of its middle.
 const PAST_EDGE = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -101,6 +110,35 @@ export const rows = {
 		return { reasons, evidence: { handle, after } };
 	},
 
+	'a swipe steps a carousel, and a swipe up from its picture scrolls the page': async (ctx) => {
+		await ctx.fresh(ctx.url.replace('/test/editor', '/test/plugins?seed=carousel'), CAROUSEL);
+		await ctx.run("window.__test.setPresentationMode('live'); return true");
+		await sleep(1000);
+		const at = await webToNative(ctx, 0);
+		if (!at) return { reasons: ['no native element for the line above the carousel'] };
+		const before = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-before').catch(() => {});
+		const swipe = async (fromX, fromY, toX, toY) => {
+			const [from, to] = [at(fromX, fromY), at(toX, toY)];
+			await mobile(ctx, 'dragFromToForDuration', {
+				duration: 0.1,
+				fromX: from.x,
+				fromY: from.y,
+				toX: to.x,
+				toY: to.y
+			});
+			await sleep(1500);
+		};
+		const { left, width, mid } = before;
+		await swipe(left + width * 0.8, mid, left + width * 0.2, mid);
+		const sideways = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-swiped').catch(() => {});
+		await swipe(left + width / 2, mid, left + width / 2, mid - 160);
+		const up = await ctx.run(CAROUSEL_STATE);
+		await ctx.screenshot('carousel-page-swiped').catch(() => {});
+		return { reasons: carouselReasons(before, sideways, up), evidence: { before, sideways, up } };
+	},
+
 	"a long press in a table cell makes the editor's range": async (ctx) => {
 		await ctx.fresh(ctx.url, TABLE);
 		const at = await webToNative(ctx, 0);
@@ -144,7 +182,11 @@ export const rows = {
 		const pressed = await pressWord(ctx, 0, 'outline-press');
 		if (pressed.reasons) return pressed;
 		const handle = await ctx.run(HANDLE_BOX);
-		if (!handle) return { reasons: ['no editor handle at the end of the long-pressed word'] };
+		if (!handle)
+			return {
+				reasons: ['no editor handle at the end of the long-pressed word'],
+				evidence: pressed
+			};
 		const at = await webToNative(ctx, 0);
 		const top = await ctx.run(
 			`return document.querySelector("[data-block-path='[1]']").getBoundingClientRect().top`
@@ -318,13 +360,36 @@ async function setRange(ctx) {
 }
 
 // A long press on block `index`'s first word, then what it left: the page's state and Safari's menu.
+// A loaded Simulator can drop the hold or deliver it as a tap, so a hold the page didn't hear
+// whole is held again, twice at most (the hold after a lost release can be lost too); one it heard
+// whole stands, whatever it took.
 async function pressWord(ctx, index, name) {
 	const at = await webToNative(ctx, index);
 	if (!at) return { reasons: [`no native element for block ${index}`] };
 	const box = await webBox(ctx, index);
-	await holdAt(ctx, at(box.left + 20, box.mid));
-	await ctx.screenshot(name).catch(() => {});
-	return { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx) };
+	let pressed;
+	for (let holds = 1; holds <= 3; holds++) {
+		const log = await logEvents(ctx, () => holdAt(ctx, at(box.left + 20, box.mid)));
+		await ctx.screenshot(name).catch(() => {});
+		const heard = holdHeard(log);
+		pressed = { after: await ctx.run(SNAPSHOT), menu: await safariMenu(ctx), holds, heard };
+		if (holds === 3 || heard.whole) break;
+		console.log(`ios re-hold: ${name}: the page heard ${JSON.stringify(heard)}`);
+	}
+	return pressed;
+}
+
+// How the page heard a hold: its touch's first end, if any, and whether that reads as a long press
+// (a cancel, which Safari sends when it takes the touch, or a release past 400 ms). The Simulator
+// can lose a hold's release, and then the press of the touch after it, so neither reads as one.
+function holdHeard(log) {
+	const start = log.find((e) => e.type === 'pointerdown');
+	if (!start) return { whole: false, heard: 'no press' };
+	const ends = ['touchend', 'pointerup', 'pointercancel'];
+	const end = log.find((e) => e.t >= start.t && ends.includes(e.type));
+	if (!end) return { whole: false, heard: 'no release' };
+	const ms = end.t - start.t;
+	return { whole: end.type === 'pointercancel' || ms >= 400, heard: `${end.type} after ${ms} ms` };
 }
 
 // What a long press leaves: the word as the editor's range at `path` (a cell's, inside a table),
@@ -365,6 +430,36 @@ async function safariMenu(ctx) {
 		);
 	await ctx.web();
 	return labels;
+}
+
+// The strip's frame in page coordinates, how far it and the page have scrolled, and the caption.
+const CAROUSEL_STATE = `
+	const strip = document.querySelector('.carousel .block-list');
+	const frame = document.querySelector('.carousel [data-picture-line]').closest('.block-host');
+	const r = frame.getBoundingClientRect();
+	const s = strip.getBoundingClientRect();
+	return {
+		left: s.left, width: s.width, mid: (r.top + r.bottom) / 2,
+		scrolled: strip.scrollLeft, slide: strip.clientWidth,
+		page: document.querySelector('.editor').scrollTop + window.scrollY,
+		caption: document.querySelector('.carousel-caption')?.textContent.trim() ?? null
+	};`;
+
+// A sideways swipe lands square on the second picture; one up from it moves the page alone.
+function carouselReasons(before, sideways, up) {
+	const reasons = [];
+	const onSecond = (at) =>
+		Math.abs(at.scrolled - at.slide) <= 2 && !!at.caption?.includes('second');
+	if (before.scrolled !== 0) reasons.push(`the strip opened at ${before.scrolled}`);
+	if (!onSecond(sideways))
+		reasons.push(
+			`the swipe left the strip at ${sideways.scrolled} of ${sideways.slide} (${sideways.caption})`
+		);
+	if (sideways.page !== before.page) reasons.push('the sideways swipe moved the page');
+	if (!onSecond(up)) reasons.push(`the swipe up moved the strip to ${up.scrolled}`);
+	if (up.page - sideways.page < 100)
+		reasons.push(`the swipe up scrolled ${up.page - sideways.page}px`);
+	return reasons;
 }
 
 // A `mobile:` command, from the native context it runs in.

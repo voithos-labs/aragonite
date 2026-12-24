@@ -2,7 +2,8 @@
 // Miss-analysis: each correction had its own tests and its own pick of the held block, so no test
 // ran one focused layout through every route that changes a list's heights.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type { MeasuredHeightOracle } from '../../windowing/height-estimator';
 import type { CstNode } from '../../core/nodes';
 import type { ListWindowing } from '../../windowing/list-windowing.svelte';
@@ -13,7 +14,7 @@ import {
 	resetPerfInstruments
 } from '../../perf/instruments';
 import {
-	focusFollowing,
+	focusOn,
 	makePara,
 	mountListWindowing,
 	type MountedListWindowing
@@ -59,20 +60,15 @@ function mount(): Fixture {
 	const ids = $state(Array.from({ length: COUNT }, (_, i) => idOf(i)));
 	let widthVersion = $state(0);
 	const oracle = liveOracle();
-	const focus = focusFollowing(ids, FOCUSED);
+	const focus = focusOn(ids, FOCUSED);
 	const scope = mountListWindowing({
 		children,
 		ids,
 		oracle,
 		listHeight: COUNT * HEIGHT,
 		getWidthVersion: () => widthVersion,
-		getFocusPath: focus.getFocusPath
+		getFocusIds: focus.getFocusIds
 	});
-	const cleanup = scope.cleanup;
-	scope.cleanup = () => {
-		focus.stop();
-		cleanup();
-	};
 	scope.port.setScrollTop(SCROLL_TOP);
 	return {
 		scope,
@@ -98,8 +94,8 @@ function mount(): Fixture {
 }
 
 async function settleMeasures(): Promise<void> {
-	await tick();
-	await tick();
+	await rendered();
+	await rendered();
 }
 
 /** The focused block's top relative to the viewport's top, by the height table. */
@@ -217,7 +213,7 @@ describe('list-windowing: every height change holds the focused block below the 
 			const f = mount();
 			const before = focusedScreenTop(f);
 			await route.change(f);
-			await tick();
+			await rendered();
 			expect(focusedScreenTop(f)).toBe(before);
 			f.scope.cleanup();
 		});
@@ -236,7 +232,7 @@ describe('list-windowing: a reorder that moves the focused block leaves the page
 			f.children.splice(to, 0, child);
 			f.ids.splice(to, 0, id);
 			flushSync();
-			await tick();
+			await rendered();
 			expect(f.scope.port.scrollTop()).toBe(SCROLL_TOP);
 			f.scope.cleanup();
 		});
@@ -272,10 +268,10 @@ describe('list-windowing: a reorder that moves the focused block leaves the page
 			f.children.splice(FOCUSED_INDEX - 1, 0, child);
 			f.ids.splice(FOCUSED_INDEX - 1, 0, id);
 			flushSync();
-			await tick();
+			await rendered();
 			const before = focusedScreenTop(f);
 			await change(f);
-			await tick();
+			await rendered();
 			expect(focusedScreenTop(f)).toBe(before);
 			f.scope.cleanup();
 		});
@@ -290,12 +286,12 @@ describe('list-windowing: only a rebuild checks whether the focused block moved'
 		const height = await f.mountChanged();
 		height.px = GROWN;
 		f.scope.windowing.measureChildNow(CHANGED);
-		await tick();
+		await rendered();
 		const afterMeasure = perfSnapshot().neighbourPasses;
 		f.children.splice(1, 1);
 		f.ids.splice(1, 1);
 		flushSync();
-		await tick();
+		await rendered();
 		const afterRebuild = perfSnapshot().neighbourPasses;
 		f.scope.cleanup();
 		disablePerfInstruments();

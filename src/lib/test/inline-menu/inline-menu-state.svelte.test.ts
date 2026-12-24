@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { parse } from '#lib/core/parser.js';
 import type { DocumentView } from '#lib/core/node-views.js';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';
@@ -13,6 +13,7 @@ import { listGrammar } from '#lib/schema/own-syntax.js';
 import { fixtureReading } from '../harness/fixture-grammar';
 import { idleDraftRegistry } from '../harness/drafts';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 
 // `%%…%%` takes its bytes ahead of any code span inside it, in an editor that lists the plugin.
 const masker = definePlugin({
@@ -88,6 +89,7 @@ function harness(
 		showsSource: () => false,
 		editorFor: () => ({}) as Editor,
 		pickDraft: () => idleDraftRegistry().edit(),
+		hold: standingHold,
 		endBurst: () => {},
 		events,
 		report: (error) => errors.push(error.cause),
@@ -102,11 +104,11 @@ function harness(
 			const raw = doc.children[path[0]].raw;
 			write(path[0], raw.slice(0, start) + bytes + raw.slice(end));
 			events.emit('edit', typedEdit(path));
-			await tick();
+			await rendered();
 			caret = caretAfter;
 			landed.push(caretAfter);
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 			return true;
 		},
 		undoStep: async (_path, _offset, run) => void (await run())
@@ -120,7 +122,7 @@ function harness(
 			arrived = true;
 			events.emit('selectionChange', null);
 		}
-		await tick();
+		await rendered();
 	}
 
 	return {
@@ -154,11 +156,11 @@ function harness(
 				write(block, raw.slice(0, at) + ch + raw.slice(at));
 				caret = at + 1;
 				events.emit('edit', typedEdit([block]));
-				await tick();
+				await rendered();
 			}
 		},
 		/** Keys whose bytes have landed but whose read has not run: the `edit` is out and its read
-		 *  waits a tick, or the `edit` itself is still deferred. */
+		 *  waits a render, or the `edit` itself is still deferred. */
 		typeUnread(text: string, { notified = true } = {}) {
 			const raw = doc.children[block]?.raw ?? '';
 			const at = caret ?? raw.length;
@@ -174,7 +176,7 @@ function harness(
 			write(block, raw.slice(0, at) + text + raw.slice(at));
 			caret = at + text.length;
 			events.emit('edit', typedEdit([block]));
-			await tick();
+			await rendered();
 		},
 		/** The caret reaches a block no read has seen and its first byte lands in the same read:
 		 *  the line Enter just made, typed on before the split's own change is read. */
@@ -186,7 +188,7 @@ function harness(
 			write(index, text + doc.children[index].raw);
 			caret = text.length;
 			events.emit('edit', typedEdit([index]));
-			await tick();
+			await rendered();
 		},
 		/** The bytes land a read ahead of the caret that typed them. */
 		async typeWithLateCaret(text: string) {
@@ -195,33 +197,33 @@ function harness(
 			const at = caret ?? raw.length;
 			write(block, raw.slice(0, at) + text + raw.slice(at));
 			events.emit('edit', typedEdit([block]));
-			await tick();
+			await rendered();
 			caret = at + text.length;
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 		},
 		/** Bytes changing under a caret that does not follow them: an undo, a remote rewrite. */
 		async rewrite(raw: string) {
 			await settle();
 			write(block, raw);
 			events.emit('edit', typedEdit([block]));
-			await tick();
+			await rendered();
 		},
 		/** A write that is not typing lands its bytes and its caret as one change: a pick's draft. */
 		async land(raw: string, offset: number) {
 			write(block, raw);
 			caret = offset;
 			events.emit('edit', typedEdit([block]));
-			await tick();
+			await rendered();
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 		},
 		/** Move the caret with no edit: an arrow key, a click. */
 		async moveTo(offset: number | null) {
 			arrived = true;
 			caret = offset;
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 		}
 	};
 }
@@ -550,9 +552,9 @@ describe('asynchronous menus', () => {
 		expect(pending.map((p) => p.query)).toEqual(['', 'w']);
 
 		pending[1].resolve([row('work')]);
-		await tick();
+		await rendered();
 		pending[0].resolve([row('stale')]);
-		await tick();
+		await rendered();
 		expect(h.menu.getOpen()!.items.map((i) => i.id)).toEqual(['work']);
 	});
 
@@ -687,6 +689,7 @@ describe('a table cell', () => {
 			showsSource: () => false,
 			editorFor: () => ({}) as Editor,
 			pickDraft: () => idleDraftRegistry().edit(),
+			hold: standingHold,
 			endBurst: () => {},
 			events,
 			report: () => {},
@@ -706,12 +709,12 @@ describe('a table cell', () => {
 			commits,
 			async type(text: string) {
 				events.emit('selectionChange', null);
-				await tick();
+				await rendered();
 				for (const ch of text) {
 					cell.raw = cell.raw.slice(0, caret) + ch + cell.raw.slice(caret);
 					caret += 1;
 					events.emit('edit', typedEdit(CELL));
-					await tick();
+					await rendered();
 				}
 			}
 		};

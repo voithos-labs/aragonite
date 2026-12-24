@@ -20,8 +20,8 @@ export interface TocOptions {
 /** A table of contents: list `toc`, or `toc({ maxDepth: 3 })`, in an editor's plugins. */
 export const toc = definePlugin<TocOptions>({
 	name: 'toc',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	defaults: { maxDepth: MAX_HEADING_DEPTH },
 	contributes: ({ maxDepth }) => ({
 		blocks: [

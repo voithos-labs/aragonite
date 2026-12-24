@@ -4,7 +4,8 @@
 // only when asked.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
-import type { Change, EditInfo, Events } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
+import type { EditInfo, Events } from '#lib/editor-events.js';
 import { modeOf } from '#lib/presentation-mode.js';
 import {
 	disablePerfInstruments,
@@ -70,7 +71,7 @@ describe('edit', () => {
 		const [info] = await heard(editor, 'edit', () => typeAt(m, [2], 'para oneX'));
 		expect(other[0]).toBe(info);
 		expect([info.op, info.doc.text, info.doc.current]).toEqual(['input', m.source(), true]);
-		expect(info.changes).toEqual([{ from: 19, to: 29, insert: '\npara oneX\n' }]);
+		expect(info.changes).toEqual([{ from: 28, to: 28, insert: 'X' }]);
 		expect(applied(DOC, info.changes)).toBe(m.source());
 	});
 

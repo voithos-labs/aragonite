@@ -22,24 +22,24 @@
 <line x1="584" y1="356" x2="584" y2="361" stroke="#c3c2b7" stroke-width="1"/>
 <text x="584" y="378" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="#898781" text-anchor="middle">10 MB</text>
 <text x="342" y="398" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#898781" text-anchor="middle">document size (log-spaced) · vertical axis is log scale</text>
-<polygon points="100,320.32349718643513 342,320.32349718643513 584,320.32349718643513 584,326.2442351947627 342,326.2442351947627 100,327.5698948632185" fill="#2a78d6" opacity="0.16"/>
-<polyline points="100,324.97057578134087 342,323.7449906214504 584,323.14911789721936" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linecap="round"/>
-<circle cx="100" cy="324.97057578134087" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<circle cx="342" cy="323.7449906214504" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<circle cx="584" cy="323.14911789721936" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<polyline points="100,268.7144310476469 342,207.3398582899156 584,125.7720059420248" fill="none" stroke="#eb6834" stroke-width="2" stroke-linecap="round"/>
-<circle cx="100" cy="268.7144310476469" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="100" y="256.7144310476469" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">15 ms</text>
-<circle cx="342" cy="207.3398582899156" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="342" y="195.3398582899156" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">97 ms</text>
-<circle cx="584" cy="125.7720059420248" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="584" y="113.7720059420248" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">1.2 s</text>
-<circle cx="636" cy="121.7720059420248" r="4" fill="#eb6834"/>
-<text x="646" y="125.7720059420248" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">single giant paragraph</text>
-<text x="646" y="141.7720059420248" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the whole file as one block,</text>
-<text x="646" y="157.7720059420248" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the recorded exception</text>
-<circle cx="636" cy="319.14911789721936" r="4" fill="#2a78d6"/>
-<text x="646" y="323.14911789721936" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">8 other fixture shapes</text>
-<text x="646" y="339.14911789721936" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">band and median, 2.4 ms</text>
-<text x="646" y="355.14911789721936" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">to 3.0 ms at every size</text>
+<polygon points="100,296.7493083567613 342,305.744219352116 584,302.46120865288697 584,311.8034400962299 342,314.40275917810754 100,312.64697199852924" fill="#2a78d6" opacity="0.16"/>
+<polyline points="100,309.3968465196596 342,311.8034400962299 584,305.74421935211603" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linecap="round"/>
+<circle cx="100" cy="309.3968465196596" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="342" cy="311.8034400962299" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="584" cy="305.74421935211603" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<polyline points="100,260.7254850952082 342,202.39598753148908 584,120.94061711194627" fill="none" stroke="#eb6834" stroke-width="2" stroke-linecap="round"/>
+<circle cx="100" cy="260.7254850952082" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="100" y="248.72548509520823" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">19 ms</text>
+<circle cx="342" cy="202.39598753148908" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="342" y="190.39598753148908" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">113 ms</text>
+<circle cx="584" cy="120.94061711194627" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="584" y="108.94061711194627" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">1.4 s</text>
+<circle cx="636" cy="116.94061711194627" r="4" fill="#eb6834"/>
+<text x="646" y="120.94061711194627" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">single giant paragraph</text>
+<text x="646" y="136.94061711194627" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the whole file as one block,</text>
+<text x="646" y="152.94061711194627" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the recorded exception</text>
+<circle cx="636" cy="301.74421935211603" r="4" fill="#2a78d6"/>
+<text x="646" y="305.74421935211603" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">8 other fixture shapes</text>
+<text x="646" y="321.74421935211603" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">band and median, 3.6 ms</text>
+<text x="646" y="337.74421935211603" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">to 6.2 ms at every size</text>
 </svg>

@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { isChromium } from './browser-engine';
 
 /**
@@ -18,15 +18,24 @@ export interface ClipboardArm {
 	 *  store, which keeps text alone. */
 	pngSize(): Promise<{ width: number; height: number } | null>;
 	paste(): Promise<void>;
+	/** Waits for the clipboard's plain text to hold `expected`. */
 	waitForContains(expected: string, timeout: number): Promise<void>;
 }
 
+type ClipboardStore = Omit<ClipboardArm, 'waitForContains'>;
+
 export type ClipboardType = 'text/plain' | 'text/html';
-/** Plain text, or one string per type for a paste that carries HTML beside the text. */
-export type ClipboardPayload = string | Partial<Record<ClipboardType, string>>;
+/** Plain text, or one string per type for a paste that carries HTML or a picture beside the text;
+ *  a picture's string is its PNG in base64. */
+export type ClipboardPayload = string | Partial<Record<ClipboardType | 'image/png', string>>;
 
 export function createClipboardArm(page: Page): ClipboardArm {
-	return isChromium(page) ? systemClipboard(page) : storeClipboard(page);
+	const store = isChromium(page) ? systemClipboard(page) : storeClipboard(page);
+	return {
+		...store,
+		waitForContains: (expected, timeout) =>
+			expect.poll(() => store.read(), { timeout }).toContain(expected)
+	};
 }
 
 /** Page-side setup before the first navigation; the `page` fixture runs it for every spec. */
@@ -38,8 +47,13 @@ export async function installClipboard(page: Page): Promise<void> {
  *  document while a paste is still reading, with no timing in the spec. */
 export async function holdClipboardRead(page: Page): Promise<void> {
 	await page.evaluate(() => {
-		navigator.clipboard.readText = () =>
+		const held = () =>
 			new Promise<string>((resolve) => ((window as any).__releaseClipboardRead = resolve));
+		navigator.clipboard.readText = held;
+		navigator.clipboard.read = async () => {
+			const text = await held();
+			return [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })];
+		};
 	});
 }
 
@@ -64,12 +78,15 @@ export async function releaseClipboardRead(page: Page, text: string): Promise<vo
  *  Safari draws its Paste prompt over it. `menuAtClipboardRead` reads the last answer. */
 export async function watchClipboardRead(page: Page): Promise<void> {
 	await page.evaluate(() => {
-		const read = navigator.clipboard.readText.bind(navigator.clipboard);
-		navigator.clipboard.readText = () => {
-			(window as any).__menuAtClipboardRead =
-				document.querySelector('.block-menu, .table-action-menu') !== null;
-			return read();
-		};
+		const clipboard = navigator.clipboard;
+		for (const name of ['read', 'readText'] as const) {
+			const read = clipboard[name].bind(clipboard) as () => Promise<never>;
+			clipboard[name] = () => {
+				(window as any).__menuAtClipboardRead =
+					document.querySelector('.block-menu, .table-action-menu') !== null;
+				return read();
+			};
+		}
 	});
 }
 
@@ -95,12 +112,44 @@ export function refusedClipboardWrites(page: Page): Promise<number> {
 	return page.evaluate(() => (window as any).__refusedWrites);
 }
 
+/** Make every clipboard read the page tries fail, as a Paste prompt the user dismissed does;
+ *  `clipboardReads` counts the reads asked for. */
+export async function refuseClipboardReads(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		(window as any).__clipboardReads = 0;
+		const refused = () => {
+			(window as any).__clipboardReads += 1;
+			return Promise.reject(new DOMException('Read permission denied.', 'NotAllowedError'));
+		};
+		navigator.clipboard.read = refused;
+		navigator.clipboard.readText = refused;
+	});
+}
+
+export function clipboardReads(page: Page): Promise<number> {
+	return page.evaluate(() => (window as any).__clipboardReads);
+}
+
+/** Take `navigator.clipboard.read` away, as a browser that offers `readText` alone has it. */
+export async function dropClipboardRead(page: Page): Promise<void> {
+	await page.evaluate(() =>
+		Object.defineProperty(navigator.clipboard, 'read', { value: undefined, configurable: true })
+	);
+}
+
 // ── A paste event carrying data ─────────────────────────────────────────────
+
+export interface PastedFile {
+	name: string;
+	type: string;
+	base64?: string;
+}
 
 export interface PasteInit {
 	/** One string per type, as `DataTransfer.setData`. */
 	entries?: Partial<Record<ClipboardType, string>>;
-	files?: { name: string; type: string }[];
+	/** Each file holds a PNG's signature alone, or the bytes `base64` spells. */
+	files?: PastedFile[];
 	/** The element the event lands on: the focused one, the body, or the first match of a selector. */
 	at?: 'focused' | 'body' | { selector: string };
 	/** Drop the live selection just before dispatch, as the browser does past a widget it cannot enter. */
@@ -122,7 +171,9 @@ export async function dispatchPaste(page: Page, init: PasteInit): Promise<void> 
 		if (!target) throw new Error('paste: no element to paste into');
 		const data = new DataTransfer();
 		for (const file of files) {
-			data.items.add(new File([new Uint8Array([137, 80, 78, 71])], file.name, { type: file.type }));
+			const bytes = file.base64 && Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+			const held = bytes || new Uint8Array([137, 80, 78, 71]);
+			data.items.add(new File([held], file.name, { type: file.type }));
 		}
 		for (const [type, text] of Object.entries(entries)) data.setData(type, text);
 		const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
@@ -134,7 +185,7 @@ export async function dispatchPaste(page: Page, init: PasteInit): Promise<void> 
 
 // ── Chromium: the system clipboard ──────────────────────────────────────────
 
-function systemClipboard(page: Page): ClipboardArm {
+function systemClipboard(page: Page): ClipboardStore {
 	return {
 		async seed(data: ClipboardPayload): Promise<void> {
 			if (typeof data === 'string') {
@@ -142,8 +193,13 @@ function systemClipboard(page: Page): ClipboardArm {
 				return;
 			}
 			await page.evaluate(async (entries) => {
+				const bytes = (text: string, type: string) =>
+					type.startsWith('image/') ? Uint8Array.from(atob(text), (c) => c.charCodeAt(0)) : text;
 				const blobs = Object.fromEntries(
-					Object.entries(entries).map(([type, text]) => [type, new Blob([text], { type })])
+					Object.entries(entries).map(([type, text]) => [
+						type,
+						new Blob([bytes(text, type)], { type })
+					])
 				);
 				await navigator.clipboard.write([new ClipboardItem(blobs)]);
 			}, data);
@@ -174,13 +230,6 @@ function systemClipboard(page: Page): ClipboardArm {
 		},
 		async paste(): Promise<void> {
 			await page.keyboard.press('ControlOrMeta+v');
-		},
-		async waitForContains(expected: string, timeout: number): Promise<void> {
-			await page.waitForFunction(
-				async (e) => (await navigator.clipboard.readText()).includes(e),
-				expected,
-				{ timeout, polling: 32 }
-			);
 		}
 	};
 }
@@ -189,11 +238,12 @@ function systemClipboard(page: Page): ClipboardArm {
 
 type Store = Record<string, string>;
 
-/** Runs in the page: `__e2eClipboard` holds one string per type, and every route reads and
- *  writes it, the editor's `navigator.clipboard` calls and its copy and cut events alike. */
+/** Runs in the page: `__e2eClipboard` holds one string per type (a picture's in base64), read and
+ *  written by the editor's `navigator.clipboard` calls and its copy and cut events alike. */
 function installClipboardStore(): void {
 	const w = window as unknown as { __e2eClipboard: Store };
 	w.__e2eClipboard = {};
+	const picture = (type: string) => type.startsWith('image/');
 	const clipboard = {
 		readText: async () => w.__e2eClipboard['text/plain'] ?? '',
 		writeText: async (text: string) => {
@@ -202,14 +252,24 @@ function installClipboardStore(): void {
 		write: async (items: ClipboardItem[]) => {
 			const next: Store = {};
 			for (const item of items) {
-				for (const type of item.types) next[type] = await (await item.getType(type)).text();
+				for (const type of item.types) {
+					const blob = await item.getType(type);
+					let base64 = '';
+					if (picture(type))
+						for (const byte of new Uint8Array(await blob.arrayBuffer()))
+							base64 += String.fromCharCode(byte);
+					next[type] = picture(type) ? btoa(base64) : await blob.text();
+				}
 			}
 			w.__e2eClipboard = next;
 		},
 		read: async () => {
 			const entries = Object.entries(w.__e2eClipboard);
 			if (entries.length === 0) return [];
-			const blobs = entries.map(([type, text]) => [type, new Blob([text], { type })]);
+			const blobs = entries.map(([type, text]) => {
+				const bytes = picture(type) ? Uint8Array.from(atob(text), (c) => c.charCodeAt(0)) : text;
+				return [type, new Blob([bytes], { type })];
+			});
 			return [new ClipboardItem(Object.fromEntries(blobs))];
 		}
 	};
@@ -239,7 +299,7 @@ function installClipboardStore(): void {
 	window.addEventListener('cut', record);
 }
 
-function storeClipboard(page: Page): ClipboardArm {
+function storeClipboard(page: Page): ClipboardStore {
 	return {
 		async seed(data: ClipboardPayload): Promise<void> {
 			const store: Store = typeof data === 'string' ? { 'text/plain': data } : { ...data };
@@ -260,20 +320,16 @@ function storeClipboard(page: Page): ClipboardArm {
 			);
 		},
 		async paste(): Promise<void> {
-			const entries = await page.evaluate(
+			const held = await page.evaluate(
 				() => (window as unknown as { __e2eClipboard?: Store }).__e2eClipboard ?? {}
 			);
-			await dispatchPaste(page, { entries });
-		},
-		async waitForContains(expected: string, timeout: number): Promise<void> {
-			await page.waitForFunction(
-				(e) =>
-					(
-						(window as unknown as { __e2eClipboard?: Store }).__e2eClipboard?.['text/plain'] ?? ''
-					).includes(e),
-				expected,
-				{ timeout, polling: 32 }
-			);
+			const entries: Store = {};
+			const files: PastedFile[] = [];
+			for (const [type, text] of Object.entries(held)) {
+				if (type.startsWith('image/')) files.push({ name: 'image.png', type, base64: text });
+				else entries[type] = text;
+			}
+			await dispatchPaste(page, { entries, files });
 		}
 	};
 }

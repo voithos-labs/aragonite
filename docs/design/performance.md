@@ -5,7 +5,7 @@ The tour:
 1. [The one idea](#the-one-idea): why typing cost doesn't grow with document size, and the exceptions this doc refuses to hide.
 2. [Scale claims](#scale-claims): what a keystroke and a load cost, qualitatively.
 3. [The four axes windowing does not bound](#the-four-axes-windowing-does-not-bound): the exceptions, and what each one costs.
-4. [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows): selection coverage, toolbar reads, kind re-derivation, and a byte splice inside a big container.
+4. [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows): selection coverage, toolbar reads, kind re-derivation, a byte splice inside a big container, and a key in a big code fence.
 5. [The numbers and the gate](#the-numbers-and-the-gate): where the exact numbers live, the three commands, what's gated versus report-only, and why a red run on your machine is expected.
 6. [Two architectural decisions](#two-architectural-decisions): why containers store their full source, and why windowing is the only lever that matters.
 
@@ -28,7 +28,7 @@ Four keystroke axes read something other than the mounted set. Their statuses di
 
 ### 1. Editing one long paragraph
 
-A single block's span rebuild scales with paragraph length, because windowing windows blocks, not the interior of one block. It's transient: any Enter splits the paragraph into viewport-bounded blocks, so it only surfaces from pasting a multi-MB blob into one block. The lever, if a real workload ever needs it, is intra-block DOM reconciliation of the rebuilt span run. The inline scan itself holds linear across this axis, emphasis-dense shapes included, so the rebuild is the whole term.
+A single block's span rebuild scales with paragraph length, because windowing windows blocks, not the interior of one block. It's transient: any Enter splits the paragraph into viewport-bounded blocks, so it only surfaces from pasting a multi-MB blob into one block. The lever, if a real workload ever needs it, is intra-block DOM reconciliation of the rebuilt span run. The inline scan itself holds linear across this axis, emphasis-dense shapes included, so the rebuild is the whole term. A code fence already has that lever: its costs are under [Costs beside the keystroke rows](#costs-beside-the-keystroke-rows).
 
 ### 2. Typing inside a large container
 
@@ -59,7 +59,7 @@ It's the interior-typing axis's twin at the other end, and a different cost: the
 
 ## Costs beside the keystroke rows
 
-Five more costs are measured without being keystroke axes.
+Six more costs are measured without being keystroke axes.
 
 **What a range covers** gets worked out once per selection change (`rangeCoverage`, what the overlay paints from; a copy or a delete asks again when it runs). It walks every block the range covers, so it grows with the selection rather than the screen, but it grows linearly. Ctrl+Shift+End from the top of a 2MB single list (about 51k items) takes **~115 ms** in node, measured 2026-09-29, and `src/lib/test/selection/range-coverage-cost.test.ts` keeps it linear by pricing the same selection at N and 4N blocks. Not gated.
 
@@ -77,19 +77,22 @@ Over a grid the walk is per covered cell: a whole-table selection across a 180k-
 
 **A byte splice inside a big container** (a plugin's `edit()`, and the range gestures moving onto it) reads only the children its change reaches, so its read doesn't grow with the container. `src/lib/test/perf/splice-window-cost.test.ts` counts the bytes parsed at N and 4N children for a list, a quote and a table. Putting the caret down afterwards works the same way: the child spans say which child holds the caret's byte, and only that child's lines get matched up with the container's, so the whole commit is ~10 ms at 10 MB in node for all three (measured 2026-11-08; `byte-map-growth.test.ts` counts those lines at N and 4N). A splice deeper than one level, or one that might reach past its children, reads the whole top-level block (`commit-and-undo.md` § The byte splice says when). A copy in there is still O(container), though: it reads the marker off every line of the container it sits in, ~150-200 ms at 10 MB.
 
-**And flat documents**, since someone always asks: a keystroke there is O(viewport) like every other shape, unless a whole-document derivation is live (the third axis above). A byte splice there measures only the blocks its windows hold (`src/lib/test/perf/splice-top-level-cost.test.ts`), though it still copies the top-level list once. A range gesture reads the document's text off what the editor keeps of each block across writes, and `doc.text` checks those blocks against the tree once a write, so the first read after a keystroke costs what the next one does. If a harness of yours says otherwise, check it isn't reading the whole `$state` children array while it waits for the edit to land: that once passed for an O(top-level count) axis.
+**A key in a big code fence** rewrites the runs of 64 lines it touches, and colour spans sit only on the runs within a screen of what's shown, so what a key writes doesn't grow with the fence (`blocks/code/big-fence-writes.spec.ts` counts the nodes at 500 and 10,000 lines). Two things still do. The body's text is read back and laid out whole, about 0.1 s a key at 10,000 lines. And highlight.js can't start from the edited line, so working the colours out reads the whole body. While that fits a frame (a few hundred lines of JavaScript on a laptop), every key colours exactly. Past it, a key in a typing burst keeps the colours it had, moved with its edit, and the exact ones land when the burst ends: about 0.2 s of main thread at 10,000 lines, read by the `code-colours-10000` A/B row. A letter at the end of a 10,000-line fence went from about 1.3 s to about 0.17 s in Chromium on a production build (measured 2026-12-13, on battery).
+
+**And flat documents**, since someone always asks: a keystroke there is O(viewport) like every other shape, unless a whole-document derivation is live (the third axis above). A byte splice there measures only the blocks its windows hold (`src/lib/test/perf/splice-top-level-cost.test.ts`), though it still copies the top-level list once. A range gesture reads the document's text off what the editor keeps of each block across writes, and `doc.text` checks those blocks against the tree once a write, so the first read after a keystroke costs what the next one does. A paste or a drag holds its range across its await at no walk over the blocks while nothing is written, and at one walk after a write (`src/lib/test/perf/held-range-cost.test.ts`), so a paste that never waits pays nothing for being able to. If a harness of yours says otherwise, check it isn't reading the whole `$state` children array while it waits for the edit to land: that once passed for an O(top-level count) axis.
 
 ## The numbers and the gate
 
-`src/lib/test/perf/baseline.json` holds the exact numbers and the machine spec, and when this doc and that file disagree, the file is right. The README's performance charts are drawn from that file by `scripts/docs/render-perf-chart.mjs`, and nothing runs it for you, so after a re-bless (recording fresh measurements as the accepted baseline) run `node scripts/docs/render-perf-chart.mjs` too.
+`src/lib/test/perf/baseline.json` holds the exact numbers and the machine spec, and when this doc and that file disagree, the file is right. The README's performance charts have their own recording, `scripts/docs/perf-chart-data.json`, which says what machine and version it's from. To refresh them, record it again on a quiet machine, run `node scripts/docs/render-perf-chart.mjs`, and update the date and machine in the README's caption.
 
-Three commands measure the editor over shared deterministic fixtures, and exactly one of them is a gate. Work out which one you're looking at before you panic about a number.
+Four commands measure the editor over shared deterministic fixtures, and two of them are gates. Work out which one you're looking at before you panic about a number.
 
 | Command | Layer | What it does |
 | --- | --- | --- |
 | `npm run perf:editor` | bench (Vitest) | parse / clone / ancestry-rebuild / snapshot-push timings, written to `perf-results/` |
 | `npm run perf:e2e` | browser | fixture load wall-time plus per-keystroke p50/p95 through real Chromium; report only |
-| `npm run perf:check` | **the gate** | builds the app, previews it, and gates keystroke p50 against `baseline.json` on that production build; fails on regression |
+| `npm run perf:check` | **a gate**, one desktop's numbers | builds the app, previews it, and gates keystroke p50 against `baseline.json` on that production build; fails on regression |
+| `npm run perf:compare` | **a gate**, any machine | builds the tip and the newest release side by side, times both, and fails when a row got slower than the release ([below](#the-ab-gate-on-any-machine)) |
 
 The browser and gate scripts arm their own env switches (`PERF`, plus `PERF_GATE` and `PERF_PROD` for the gate). Outside them, in the full `npm test` suite for instance, the `e2e-perf` specs self-skip in seconds.
 
@@ -97,6 +100,7 @@ The browser and gate scripts arm their own env switches (`PERF`, plus `PERF_GATE
 
 | Rows | Status | Enforced by |
 | --- | --- | --- |
+| The A/B probe's rows (`src/lib/e2e/perf-ab/gestures.spec.ts`, less its `OUT_OF_GATE` set), the tip against the newest release | **Gated** | `npm run perf:compare`, or `perf-ab.yml` with `gate` on GitHub; each row's limit is in `scripts/ci/perf-ab-limits.json` |
 | `e2e` keystroke p50 (`GATED_ROWS` and `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, over a production build; deliberate, not in `npm test`. Ceiling = baseline × 1.1 + 5 ms, × `PERF_RUNNER_SCALE` (1 locally, the tight gate; CI sets 2.5) |
 | `e2e` keystroke p95 on the ten 1MB rows (seven in `GATED_ROWS`, three in `CONTAINER_INTERIOR_ROWS`) | **Gated** | `npm run perf:check`, a fixed ceiling of 100 ms × `PERF_RUNNER_SCALE`. It's a backstop, not the main guard: work that runs after a keystroke's sample ends shows up only when a later sample waits behind it, so a count test is what holds such work at zero (`src/lib/test/perf/caret-move-byte-reads.test.ts`) |
 | `flat-prose-10MB-structural` (a top-level Enter and Backspace) | **Gated** | `npm run perf:check`, the same ceiling formula over the p50 per edit. A top-level split or merge rebuilds the whole windowing model, which no typed character does, so a change that makes one read the whole document reds this row |
@@ -143,7 +147,23 @@ The gated set, precisely (23 rows): flat-prose, nested-containers, reference-hea
 
 Ceilings derive from baselines measured on the calibration machine (the pinned dev machine `baseline.json` names). A slower environment scales the whole ceiling via `PERF_RUNNER_SCALE` instead of re-blessing baselines per host. Local runs stay unscaled, which is the tight gate. CI sets the scale in the workflow from its measured slowdown, which makes the CI perf job a gross-regression net rather than a precision instrument. Both run the same command.
 
-**On any host that isn't the calibration machine, an unscaled `perf:check` reads red by design.** Measured 2.2-3.4x on pure JS on a laptop, and no single scale factor tracks that spread across rows. So when yours reads red, that's not you breaking the editor. Treat a non-pinned-host run as diagnostic, not as a regression signal.
+**On any host that isn't the calibration machine, an unscaled `perf:check` reads red by design.** Measured 2.2-3.4x on pure JS on a laptop, and no single scale factor tracks that spread across rows. So when yours reads red, that's not you breaking the editor. Treat a non-pinned-host run as diagnostic, not as a regression signal. For a check that holds on your machine, run `npm run perf:compare`.
+
+### The A/B gate, on any machine
+
+`npm run perf:compare` reads the tip against the newest release tag, or a ref you name (`npm run perf:compare -- v0.11.5`). Both get built and timed in the same run, each row on one build and then the other, back to back, so the machine's speed cancels out. On GitHub it's `gh workflow run perf-ab.yml --ref <branch> -f gate=true`.
+
+The gate times four rounds. Each round gives a row one ratio, the tip's p50 over the release's, and the gate judges the median of those ratios. It never pools samples across rounds, since a slow stretch of the runner tends to land on one build at a time and pooling reads that as a regression. A row fails when that median is past its limit in `scripts/ci/perf-ab-limits.json`: a ratio, plus a floor in milliseconds so a 2 ms row can't fail on 0.2 ms.
+
+A row is **unsure** when its rounds land on both sides of the limit, or when one build ran it at two speeds. The unsure rows whose median is past halfway to their limit get two more rounds on their own, since two more rounds seldom take a row from under halfway to past its limit. Every row is then judged on the median of all the rounds it has, and the table names the unsure ones.
+
+A row that got slower on purpose gets an allowance in `scripts/ci/perf-ab-allowances.json`, one entry each:
+
+```json
+{ "row": "tab-item", "refs": ["v0.12.0"], "ratio": 1.6, "why": "one edit for a run of items" }
+```
+
+`refs` are the refs compared with, by name or sha. When a row passes without its allowance, the table says so, and the entry goes.
 
 ### What `perf:check` actually gates
 

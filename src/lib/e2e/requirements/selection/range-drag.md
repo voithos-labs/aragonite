@@ -32,7 +32,12 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
   - Skipped on Firefox over BiDi and on macOS WebKit, where the drag is fired by hand and a fired
     drop lands nothing in a textarea
 - drag a range from one editor into another on `/test/multi-editor`: it leaves the first and lands
-  in the second
+  in the second, also when the drag ends before the paste does, and neither editor records writes
+  for it after
+  - Miss-analysis: Playwright's Chromium ends a drag after the paste and the removal have run, so
+    a drag that let go of its range at its end passed every Chromium row
+- drag a range out of the second editor on `/test/multi-editor` and cancel it: neither editor
+  records writes for it
 - with the copy key held, drop a range in this editor: the range stays and a copy lands
   - Skipped on Windows WebKit, which drops a held Ctrl or Alt from the drop
 
@@ -50,14 +55,23 @@ The paint only takes a mouse or a pen (`(hover: hover)`); a finger keeps the tou
 - a drop onto a table cell: nothing is written
 - a drop onto block math or a table of contents, drawn in place of its source: no drop caret, and
   nothing is written
-- Escape mid-drag: nothing is written, the range stays, and Backspace then removes it
+- Escape mid-drag: nothing is written, the range stays, Backspace then removes it, and the editor
+  records no writes for the drag
+  - Miss-analysis: only a drop checked that the drag let go of its range
 - a click sent at a cancelled drag's release over the range (Firefox sends one after Escape): the
   range stays
   - Miss-analysis: the suite's Firefox fires its drags by hand and Chromium sends no such click,
     so only a probe on Playwright's own Firefox met it
-- a write from the host mid-drag (`setSource`): the drop writes nothing
+- a source swap mid-drag (`setSource`): the drop writes nothing
   - Miss-analysis: the drop's check that the document still holds the dragged bytes had no row,
     and removing it left every suite green
+- a host's draft committed mid-drag above the range, between it and the drop, or below both: the
+  drop moves the range's own text, wherever the write left it, and the editor stops recording
+  writes for the drag
+  - Miss-analysis: the only mid-drag write was a swap, so a drop that gave up on any write at all
+    passed it
+- the same draft written inside the range: the drop writes nothing
+- with nothing written mid-drag: the drop lands as before
 - a press and a move shorter than the browser's drag threshold (3 px on WebKit, 4 on Chromium
   and Firefox, measured): a click
 - the selection toolbar hides while a drag is in flight, so a drop under it lands in the text

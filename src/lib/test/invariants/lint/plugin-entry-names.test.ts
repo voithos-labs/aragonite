@@ -73,6 +73,9 @@ const PINNED = [
 	'HeightMetrics',
 	'Icon',
 	'ImagePiece',
+	'ImportOutcome',
+	'ImportPlace',
+	'ImportTicket',
 	'IndentedLines',
 	'Inline',
 	'InlineArm',
@@ -103,6 +106,7 @@ const PINNED = [
 	'PaintContext',
 	'PasteRewrite',
 	'Piece',
+	'Pin',
 	'Plugin',
 	'PluginError',
 	'PluginList',
@@ -138,11 +142,13 @@ const PINNED = [
 	'inline',
 	'lineBlock',
 	'mark',
+	'mapPos',
 	'markerPair',
 	'menu',
 	'neverACommand',
 	'pasteRewrite',
-	'renderSourceFallback'
+	'renderSourceFallback',
+	'rendered'
 ];
 
 describe('G4.415 the plugin entry publishes the pinned names', () => {

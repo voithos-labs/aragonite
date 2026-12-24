@@ -32,6 +32,7 @@ import {
 	type OpaqueSegment,
 	isInVisibleText,
 	markerRootOf,
+	NAME_HIDDEN_ATTR,
 	SOURCE_AT_CARET_ATTR
 } from './painted';
 import {
@@ -476,9 +477,10 @@ export function reachableRawBounds(el: HTMLElement): RawRange | null {
 }
 
 /** Where a caret put down in `el` (an arrow from another line, Home, a click; never a step) rests at
- *  the earliest: past a source-at-caret row's leading marker where the mode hides markers, else 0. */
+ *  the earliest: past a `:::` opening line's name where the mode hides markers, else 0. */
 export function arrivalRawStart(el: HTMLElement): number {
-	if (!el.hasAttribute(SOURCE_AT_CARET_ATTR) || !revealsNoMarkers(el)) return 0;
+	const namedRow = el.hasAttribute(SOURCE_AT_CARET_ATTR) || el.hasAttribute(NAME_HIDDEN_ATTR);
+	if (!namedRow || !revealsNoMarkers(el)) return 0;
 	let start = 0;
 	for (const seg of walkSegments(el, null)) {
 		if (seg.len === 0 || (seg.kind === 'text' && inMarkerPrefix(seg.node, el))) continue;

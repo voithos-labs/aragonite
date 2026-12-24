@@ -63,6 +63,14 @@ const READ_SITE_ROUTES: Record<string, { handoff: string; why: string }> = {
 		handoff: 'paste(clip)',
 		why: 'a menu’s Paste reads the system clipboard and hands the read to the paste entry it aimed at its press'
 	},
+	'src/routes/test/plugins/strip/strip-plugin.ts': {
+		handoff: 'editor.importImages(',
+		why: 'the harness strip’s `+` reads the files a picker chose and hands them to the host’s image import, which lands them as a paste lands its pictures'
+	},
+	'packages/carousel/src/CarouselBlock.svelte': {
+		handoff: 'ctx.editor.importImages(',
+		why: 'the carousel hands the files its `+` picked, or a drop on it carried, to the host’s image import, which lands them as a paste lands its pictures'
+	},
 	'src/lib/selection/selection-drop.ts': {
 		handoff: 'pasteEntry.dropAt(clip)',
 		why: 'a drop from outside the editor reads its data once, puts the caret where a click there puts it, and hands the read to the paste entry'
@@ -112,8 +120,8 @@ const NON_EDITING_RENDERERS: Record<string, string> = {
 	'src/lib/core/inline-render.ts': 'defines renderInlineNodes; the caller mounts the fragment',
 	'src/lib/core/inline/visibility.ts':
 		'renders into a detached fragment to read what paints, and mounts nothing',
-	'src/lib/components/blocks/code/code-renderer.ts':
-		'defines renderCodeBlock and hands the fragment back; the caller mounts it'
+	'src/lib/components/blocks/code/code-body.ts':
+		'defines drawCodeBlock; the code block calls it and stamps the attribute after'
 };
 
 const SYNTHETIC_STAMPERS: Record<string, string> = {
@@ -122,7 +130,7 @@ const SYNTHETIC_STAMPERS: Record<string, string> = {
 };
 
 // `renderSource` is the editable leaf's injected painter (`EditableLeafDeps.renderSource`).
-const RENDERER_CALL = /(?<![\w'"])(renderInlineNodes|renderCodeBlock|renderSource)\s*\(/;
+const RENDERER_CALL = /(?<![\w'"])(renderInlineNodes|drawCodeBlock|renderSource)\s*\(/;
 const STAMP_WRITE = /\.(?:toggle|set)Attribute\(\s*CONTENT_EMPTY_ATTR\b/;
 
 // ── G4.30 hidden-run classification ──────────────────────────────────────────
@@ -365,8 +373,6 @@ const MANIFESTS: ManifestRule[] = [
 			'src/lib/browser/offsets.ts': 'defines it',
 			'src/lib/decorations/island-dom.ts':
 				'inserts and replaces decoration widgets in a built fragment',
-			'src/lib/selection/selection-drop.ts': "measures the drop caret's rect",
-			'src/lib/browser/visual-lines.ts': 'measures the caret at a raw offset',
 			'src/lib/components/blocks/text/source-wash.ts': 'tints a shown widget source',
 			'src/lib/components/blocks/text/widget-interaction.ts':
 				'measures a shown source for the double-click that selects it'
@@ -402,7 +408,7 @@ const MANIFESTS: ManifestRule[] = [
 		matches: namesToken('checkCaretCanLand'),
 		declared: {
 			'src/lib/invariants/caret-can-land.ts': 'defines the predicate',
-			'src/lib/components/editor-root/focus.ts':
+			'src/lib/components/editor-root/focus.svelte.ts':
 				'the editor root focusin listener: the one place the question is asked'
 		},
 		reason:
@@ -496,9 +502,9 @@ const MANIFESTS: ManifestRule[] = [
 			'a surface mounting rendered chrome into a contenteditable without the content-empty attribute leaves a marker-only block invisible under live and preview-inline',
 		hits: [
 			'el.replaceChildren(renderInlineNodes(content, node.raw, opts));',
-			'el.replaceChildren(renderCodeBlock(node));'
+			'view.drawCodeBlock(el, parts, tokens, edited);'
 		],
-		misses: ['// renderInlineNodes(…) builds the fragment\n', "const name = 'renderCodeBlock';"]
+		misses: ['// renderInlineNodes(…) builds the fragment\n', "const name = 'drawCodeBlock';"]
 	},
 	{
 		id: 'G4.37 the files writing the content-empty attribute are the surfaces and the parity probe',

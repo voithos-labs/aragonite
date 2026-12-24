@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { definePluginUnit, type Editor } from '#lib/schema/plugin-unit.js';
 import { createEditorView } from '#lib/editor-view.js';
+import { createFollowedBytes } from '#lib/editor-actions/commit/followed-bytes.js';
 import { createDocumentRead } from '#lib/editor-actions/commit/document-read.js';
 import { initDocument } from '#lib/components/editor-root/document-swap.js';
 import { defaultGrammarView } from '#lib/schema/editor-grammar.js';
@@ -137,22 +138,21 @@ describe('an overlay', () => {
 		const observed = vi.spyOn(MutationObserver.prototype, 'observe');
 		const disconnected = vi.spyOn(MutationObserver.prototype, 'disconnect');
 		const { editor, m } = await mounted();
-		const root = m.target.querySelector('.editor');
-		const onRoot = () => observed.mock.calls.filter(([target]) => target === root);
+		const list = m.target.querySelector('.editor > .block-list');
+		const onList = () => observed.mock.calls.filter(([target]) => target === list);
 		typeInto(surfaceAt(m, [0]), 'introX');
 		await m.settle();
-		expect(onRoot()).toEqual([]);
+		expect([onList(), list === null]).toEqual([[], false]);
 		const off = editor.view.overlay(pinned(), editor.doc.blocks[0]);
-		expect(onRoot()).toHaveLength(1);
+		expect(onList()).toHaveLength(1);
 		const before = disconnected.mock.calls.length;
 		off();
 		expect(disconnected.mock.calls.length).toBe(before + 1);
 	});
 });
 
-/** What an overlay at each byte of `source` measures: the offset of the character its rect is read
- *  over, or `block` where it takes its block's box. */
-function overlaysAt(source: string, bytes: readonly number[]): (number | 'block')[] {
+/** `editor.view` over `source` with no editor mounted, measuring through `rects`. */
+function viewOver(source: string, rects: Partial<Parameters<typeof createEditorView>[0]['rects']>) {
 	const { doc, resolver, signature } = initDocument(source, defaultGrammarView);
 	const of = measured(doc);
 	const read = createDocumentRead({
@@ -163,26 +163,44 @@ function overlaysAt(source: string, bytes: readonly number[]): (number | 'block'
 		version: () => 0,
 		source: () => source
 	});
-	const seen: (number | 'block')[] = [];
 	const root = document.body.appendChild(document.createElement('div'));
 	const layer = root.appendChild(document.createElement('div'));
-	const { view, dispose } = createEditorView({
+	const built = createEditorView({
 		rects: {
-			rangeRects: (_path, start) => (seen.push(start), [new DOMRect()]),
-			blockRect: () => (seen.push('block'), new DOMRect()),
+			rangeRects: () => [],
+			blockRect: () => null,
 			caretRect: () => null,
-			scrollTo: async () => false
+			caretRectAt: () => null,
+			scrollTo: async () => false,
+			...rects
 		},
 		read,
 		root: () => root,
 		layer: () => layer,
 		caretTargetAt: () => null,
-		resized: () => () => {},
-		events: { on: () => () => {} }
+		scrolledOut: () => false,
+		standsWhole: () => false,
+		track: (measure) => (measure()?.(), () => {}),
+		trackHost: (measure) => (measure()?.(), () => {}),
+		moved: () => {},
+		bytes: createFollowedBytes(() => () => {}),
+		report(cause) {
+			throw cause;
+		}
+	});
+	return { view: built.view, dispose: () => (built.dispose(), root.remove()) };
+}
+
+/** What an overlay at each byte of `source` measures: the offset of the character its rect is read
+ *  over, or `block` where it takes its block's box. */
+function overlaysAt(source: string, bytes: readonly number[]): (number | 'block')[] {
+	const seen: (number | 'block')[] = [];
+	const { view, dispose } = viewOver(source, {
+		rangeRects: (_path, start) => (seen.push(start), [new DOMRect()]),
+		blockRect: () => (seen.push('block'), new DOMRect())
 	});
 	for (const at of bytes) view.overlay(pinned(), at);
 	dispose();
-	root.remove();
 	return seen;
 }
 
@@ -201,6 +219,20 @@ describe('an overlay at a byte', () => {
 			expect(overlaysAt(source, bytes)).toEqual([7, 7 + eol.length - 1, 'block']);
 		}
 	);
+});
+
+describe('caretBoxAt', () => {
+	it('asks the caret box of the text a byte lands in, and answers none outside the document', () => {
+		const source = '- ant\n- bee\n';
+		const asked: unknown[] = [];
+		const { view, dispose } = viewOver(source, {
+			caretRectAt: (path, raw) => (asked.push([path, raw]), new DOMRect(1, 2, 0, 3))
+		});
+		const outside = [-1, source.length + 1, 0.5].map((at) => view.caretBoxAt(at));
+		const end = view.caretBoxAt(source.indexOf('ant') + 3);
+		dispose();
+		expect([outside, end?.height, asked]).toEqual([[null, null, null], 3, [[[0, 0, 0], 3]]]);
+	});
 });
 
 describe('posAt', () => {

@@ -17,7 +17,7 @@ declare const picked: unique symbol;
 declare const measured: unique symbol;
 
 /** The block a list keeps still, with its index in the table it was picked from. Only
- *  `heldBlock` makes one. */
+ *  `heldBlock` and `placedBlock` make one. */
 export type HeldBlock = {
 	readonly id: string;
 	readonly index: number;
@@ -30,30 +30,50 @@ export type HeldBlock = {
  *  correction can't use a distance worked out some other way. */
 export type HeldDelta = number & { readonly [measured]: true };
 
-/** The focused block's index among the children of the list at `listPath`, or null when the
- *  focus path doesn't run through that list. */
+/** Where in `table` the block holding focus sits, found by the ids of the focused block and the
+ *  blocks holding it, or null when none of them is in this list. */
 export function focusedIndexIn(
-	focusPath: readonly number[] | null,
-	listPath: readonly number[]
+	focusIds: readonly string[] | null,
+	table: HeightTable
 ): number | null {
-	if (!focusPath || focusPath.length <= listPath.length) return null;
-	for (let i = 0; i < listPath.length; i++) if (focusPath[i] !== listPath[i]) return null;
-	return focusPath[listPath.length];
+	for (const id of focusIds ?? []) {
+		const index = table.ids.indexOf(id);
+		if (index !== -1) return index;
+	}
+	return null;
 }
 
-/** The focused block when it sits at or below `localTop`, else the block at the top, else none. */
+/** The viewport's top and bottom in a list's own coordinates. */
+export interface ListView {
+	readonly top: number;
+	readonly bottom: number;
+}
+
+/** The focused block while any of it shows in `view`, else the block at the view's top, else none. */
 export function heldBlock(
 	table: HeightTable,
-	localTop: number,
+	view: ListView,
 	focusedIndex: number | null
 ): HeldBlock | null {
+	const total = table.model.total();
 	// Past the end the viewport's top is below this list, so the pick stays with its container.
-	if (table.model.size === 0 || localTop >= table.model.total()) return null;
-	const topIndex = table.model.indexAtOffset(localTop);
+	if (table.model.size === 0 || view.top >= total) return null;
+	// A sliver under a pixel isn't the line the reader sees at the top.
+	const topIndex = table.model.indexAtOffset(Math.min(view.top + 1, total - 1));
 	const focused = focusedIndex ?? -1;
-	if (focused >= topIndex && focused < table.ids.length) return pick(table, focused, true);
+	// The bottom asks the caret's block for the same pixel the top does.
+	const focusShows =
+		focused >= topIndex &&
+		focused < table.ids.length &&
+		table.model.offsetOf(focused) <= view.bottom - 1;
+	if (focusShows) return pick(table, focused, true);
 	// At 0 the viewport's top is above this list, in its container's chrome or further up.
-	return localTop === 0 ? null : pick(table, topIndex, false);
+	return view.top === 0 ? null : pick(table, topIndex, false);
+}
+
+/** The block at `index`, held because something placed it there rather than picked it. */
+export function placedBlock(table: HeightTable, index: number): HeldBlock | null {
+	return index < table.ids.length ? pick(table, index, false) : null;
 }
 
 /** Where `held` sits in `after`, or -1 when the change removed it, or moved the caret's block

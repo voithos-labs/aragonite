@@ -1,6 +1,6 @@
 // The perf A/B probe's own config, apart from the suite's so no e2e or perf project collects it.
 // It starts no web server: `scripts/ci/perf-ab.mjs` builds and serves each compared ref once and
-// points every round at it through `PERF_AB_URL`.
+// names every preview in `PERF_AB_BUILDS`; each row opens its own context on each of them.
 import { defineConfig } from '@playwright/test';
 import { resolveSelfImportsFromSource } from './scripts/lib-alias.mjs';
 
@@ -20,7 +20,6 @@ export default defineConfig({
 	reporter: 'list',
 	outputDir: process.env.PERF_AB_OUTPUT_DIR ?? 'test-results/perf-ab',
 	use: {
-		baseURL: process.env.PERF_AB_URL,
 		browserName: 'chromium',
 		headless: true,
 		permissions: ['clipboard-read', 'clipboard-write'],

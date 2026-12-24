@@ -125,7 +125,9 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 	});
 
 	function dragStartsHere(root: HTMLElement, target: EventTarget | null): boolean {
-		if (claimsPointerGesture(target)) return false;
+		// A press in the host's header or a view overlay is the browser's, not the document's.
+		if (claimsPointerGesture(target) || (target instanceof Node && deps.isHostChrome(target)))
+			return false;
 		if (deadSpaceCaret.isDeadSpaceTarget(root, target)) return true;
 		if (!(target instanceof Element) || !root.contains(target)) return false;
 		return target.closest(NOT_A_DRAG_START) === null;

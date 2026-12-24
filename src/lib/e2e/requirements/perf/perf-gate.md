@@ -31,6 +31,10 @@ Per-keystroke (or, for the structural row, per-edit) **p50** for each gated row,
   where the edited block starts on every edit, the way a plugin following the caret does.
   Each is held to its no-reader twin's baseline, so an answer that reads every top-level
   block reds it. A row whose listener placed no byte fails.
+- The `-key-with-5-pins` and `-key-with-200-pins` rows type into `many-small-blocks` at 1MB with
+  that many elements held over the blocks on screen (`view.pin`), and each is held to the same
+  letters typed with none on the same page, so a pass that lays the page out once a pin reds it.
+  A row whose pins don't show fails.
 - `flat-prose-10MB-structural` times a top-level Enter at the end of block 0 and the
   Backspace that merges the new block back, each a change to the top-level block list that
   rebuilds the whole windowing model. A typed character never runs that rebuild, so no other

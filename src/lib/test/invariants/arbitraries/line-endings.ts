@@ -20,3 +20,20 @@ function inEnding(bytes: string, ending: 'lf' | 'crlf' | 'mixed'): string {
 	let line = 0;
 	return bytes.replace(/\n/g, () => (line++ % 2 === 0 ? '\r\n' : '\n'));
 }
+
+/** As {@link withDrawnLineEnding}, with a lone `\r` too: alone, or cycling through all three. */
+export const withAnyLineEnding = (source: fc.Arbitrary<string>): fc.Arbitrary<string> =>
+	fc
+		.tuple(source, fc.constantFrom('lf', 'lf', 'lf', 'crlf', 'crlf', 'cr', 'cycle'), fc.boolean())
+		.map(([bytes, ending, unterminated]) => {
+			const written = inAnyEnding(bytes, ending);
+			return unterminated ? written.replace(/(\r\n|\r|\n)$/, '') : written;
+		});
+
+function inAnyEnding(bytes: string, ending: 'lf' | 'crlf' | 'cr' | 'cycle'): string {
+	if (ending !== 'cycle')
+		return ending === 'cr' ? bytes.replace(/\n/g, '\r') : inEnding(bytes, ending);
+	const endings = ['\n', '\r\n', '\r'];
+	let line = 0;
+	return bytes.replace(/\n/g, () => endings[line++ % 3]);
+}

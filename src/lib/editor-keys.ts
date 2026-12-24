@@ -28,7 +28,7 @@ import type { PasteCommitCoordinator } from './tree-operations/commit-deps';
 import type { SelectionState } from './selection/selection-state.svelte';
 import type { CaretLanding } from './selection/caret-landing';
 import type { RangeCoverage } from './selection/range-coverage';
-import type { DocumentBytes, RangePaint } from './selection/range-bytes';
+import type { BlockSpan, DocumentBytes, HeldPlace, RangePaint } from './selection/range-bytes';
 import type { EditorSearchState } from './search/search-state.svelte';
 import type { DecorationEngine } from './decorations/decoration-state.svelte';
 import type { DocumentRead } from './editor-actions/commit/document-read';
@@ -48,12 +48,11 @@ import type { KindCue } from './components/kind-cue.svelte';
 import type { TextMoves } from './components/overlays/text-moves';
 import type { ContainerChords } from './editor-actions/container-chords';
 import type { ReadingFocus } from './components/editor-root/reading-focus.svelte';
-import type { Editor } from './schema/plugin-unit';
+import type { Editor, ImportTicket } from './schema/plugin-unit';
 import type { PlaceholderPolicy } from './components/blocks/placeholder-hint.svelte';
 import type { BlockElLookup } from './caret/block-el-lookup';
 import type {
 	CodeMenuItemsHook,
-	PasteImageHook,
 	ResolveImageUrl,
 	ImageCrossOrigin,
 	ResolveLinkUrl,
@@ -66,7 +65,7 @@ import type {
  *  built-ins are `'dark'`/`'light'`, and a consumer may name its own. */
 export type ThemeGetter = () => string;
 export type DocumentGetter = () => Document;
-export type FocusedPathGetter = () => number[] | null;
+export type FocusedIdsGetter = () => readonly string[] | null;
 export type VersionGetter = () => number;
 
 // ── Action triple (per-key: containers re-provide these three) ───────────────
@@ -165,6 +164,8 @@ export interface EditorServices {
 	menuClipboard: MenuClipboard;
 	/** Edits held outside the document until they commit; a swap drops them (`draft-registry.svelte.ts`). */
 	drafts: DraftRegistry;
+	/** Holds part of a block while a menu shows over it, so it follows writes elsewhere. */
+	holdSpan(span: BlockSpan): HeldPlace<BlockSpan> | null;
 	/** The one inline widget showing its source in this editor, which its block draws as bytes. */
 	shownSource: ShownSourceState;
 	/** Which document each write was made for; `BlockHost` stamps its block's write handles. */
@@ -179,6 +180,10 @@ export interface EditorServices {
 	readingFocus: ReadingFocus;
 	/** The chords the containers around a block take, which each block's keydown runs last. */
 	containerChords: ContainerChords;
+	/** The slot pictures dragged over the box at `path` would land at, or null; a tracked read. */
+	dragSlot(path: readonly number[]): number | null;
+	/** The picture imports waiting to land as children of the box at `path`; a tracked read. */
+	importsIn(path: readonly number[]): readonly ImportTicket[];
 }
 
 /** Host-supplied render/behavior policies. The getter members read live editor state
@@ -202,8 +207,7 @@ export interface EditorPolicies {
 	 *  answer every such route reads, with the mode and the `linkClick` prop read at the click. */
 	activationClick: ActivationClick;
 	/** The host's hooks, read at each use so a swapped or added one reaches built blocks.
-	 *  Undefined leaves an image paste on the plain-text path and renders no run or menu button. */
-	onPasteImage: () => PasteImageHook | undefined;
+	 *  Undefined renders no run or menu button. */
 	onRunCode: () => RunCodeHook | undefined;
 	codeMenuItems: () => CodeMenuItemsHook | undefined;
 	/** Whether a prose surface lets the browser's own spell checker run, read live. */
@@ -240,9 +244,9 @@ export interface EditorDoc {
 	 *  Null only before the root mounts; `EditorServices.scrollOwner` writes it. */
 	scrollport: () => ScrollportReader | null;
 	blockElLookup: BlockElLookup;
-	/** Live getter for the focused block's full path; it decides which block each level of
-	 *  windowing holds in place. */
-	focusedPath: FocusedPathGetter;
+	/** The ids of the focused block and every windowed block holding it, which each level of
+	 *  windowing keeps mounted; a tracked read, so a list lets go once focus moves to another. */
+	focusedIds: FocusedIdsGetter;
 	/** Per-kind height estimator, built by the root and read by nested block lists. */
 	heightOracle: HeightOracle;
 	/** Every write's runs of top-level blocks, which the root list's height table reads again. */

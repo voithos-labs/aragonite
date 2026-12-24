@@ -4,12 +4,14 @@
  * One per editor, built in `Editor.svelte`. See `docs/design/virtual-rendering.md` § Keeping the
  * page still while heights change.
  */
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { devWarn } from '@voithos-labs/aragonite/dev-checks';
 import type { BlockElLookup } from '../caret/block-el-lookup';
 import type { UserScrollport } from './scroll-ancestors';
 import { createScrollport, type Scrollport, type ScrollportReader } from './scrollport';
 import { createSharedResizeWatch } from './observe-resize';
+import { caretEdgeKey } from '../schema/keybindings';
+import { usesMacEditingConventions } from '../schema/platform-conventions';
 
 export type PlaceBlock = 'nearest' | 'center' | 'start';
 
@@ -46,7 +48,9 @@ export interface TargetResolver {
 	resolve(path: readonly number[]): TargetTop | null;
 	/** The block a measure round keeps still, picked from the scroll before it, and a read of how far
 	 *  it moved; the same walk `resolve` makes, so a held target and the round agree. */
-	holdForRound(): (() => number) | null;
+	holdForRound(): { moved: () => number; caret: boolean } | null;
+	/** Follows the block at `path` by id across the change a round opens on; null once removed. */
+	follow(path: readonly number[]): () => number[] | null;
 	/** Where to scroll so the block at `path` mounts in its list. */
 	mountTop(path: readonly number[]): number | null;
 	/** The block at `top` in the scroll content, as deep as the mounted lists reach. */
@@ -85,13 +89,22 @@ export interface ScrollOwner {
 	/** The sideways half of `showPosition` alone: the editor's own position is left as it is. */
 	showSideways(el: Element, read: () => DOMRectReadOnly | null): void;
 	/** Called before any list's height table changes: opens the round every height write of this
-	 *  flush joins, picking the block to keep still now. The round writes once, at the next tick. */
+	 *  flush joins, picking the block to keep still now. The round writes once, after the render. */
 	beginRound(): void;
 	/** True from a round's first height write until it closes. */
 	roundOpen(): boolean;
+	/** Calls `listener` as each round closes, its correction written: what the editor shows can
+	 *  have moved with no scroll. Returns the unsubscribe. */
+	onRoundClosed(listener: () => void): () => void;
 	/** Runs `run` after the current flush, with every other list's and block overlay's reads, so
 	 *  blocks mounting together cost one layout. */
 	measureSoon(run: () => void): void;
+	/** A list's `measureSoon` for the blocks it mounted; what the page end refused of a correction
+	 *  while they wait is written by the round their measure opens. */
+	measureMounts(run: () => void): void;
+	/** Runs `run` once the blocks this flush mounted have been measured into the tables, before
+	 *  the browser's next size reports. */
+	afterMeasures(run: () => void): void;
 	/** Watches a child's size with the editor's one observer. The callback runs inside the browser's
 	 *  size report, or earlier inside an owner write, so a height it records moves the scroll there. */
 	watchSize(el: Element, onHeight: (height: number) => void): () => void;
@@ -105,14 +118,17 @@ export interface ScrollOwner {
 	pathAt(top: number): number[] | null;
 	/** Read the position now; the returned call puts it back after a view swap renders. */
 	keep(): () => Promise<void>;
-	/** A keydown, pointerdown or wheel on the scroll container: drop any held placement. */
-	release(): void;
+	/** A keydown, pointerdown or wheel on the scroll container: drop any held placement. A key the
+	 *  browser scrolls to the document's start or end by holds that edge while its heights settle. */
+	release(gesture?: Event): void;
+	/** A scroll of the scroll container: reaching the end holds it while its heights settle. */
+	scrolled(): void;
 	/** Called by the root list alone. */
 	resolveTargetsWith(resolver: TargetResolver): RootListScroll;
 }
 
 /** `measureSoon` for a mount without the editor: nothing else to read alongside. */
-export const measureAfterTick = (run: () => void): void => void tick().then(run);
+export const measureAfterRender = (run: () => void): void => void rendered().then(run);
 
 export interface ScrollOwnerDeps {
 	/** The element the editor scrolls, or null before the root mounts. */
@@ -140,7 +156,13 @@ const SETTLE_TURNS = 12;
 /** The round this flush's height writes join: the pick's read, and what the header adds. */
 interface Round {
 	moved: (() => number) | null;
+	/** The pick is the block holding the caret or the focus. */
+	caret: boolean;
+	/** The scroll when the round picked its held block; null with none held. */
+	top: number | null;
 	added: number;
+	/** The held placement, and where its block is once the round's change lands. */
+	placed: { held: Placement; now: () => number[] | null } | null;
 }
 
 /** Where one owner write goes, worked out once an open round has closed. */
@@ -171,7 +193,20 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	let lastMinted: Token | null = null;
 	let roundsOpened = 0;
 	let open: Round | null = null;
+	const mounts = new Set<() => void>();
+	// What the page end refused of a correction, and the round the mounted blocks' measure opens,
+	// which writes it once the tables match the page.
+	let refused: { px: number; round: Round | null } | null = null;
 	const soon = new Set<() => void>();
+	const afterSoon = new Set<() => void>();
+	let queued = false;
+	const closed = new Set<() => void>();
+	// The document edge the reader asked for, by a key or by scrolling there, held while the heights
+	// there settle (VR-17).
+	let edge: EdgeHold | null = null;
+	// The scroll as the last scroll event or owner write left it, so the owner's own writes never
+	// read as the reader's scroll.
+	let lastTop = 0;
 
 	function writable(): Scrollport | null {
 		if (port) return port;
@@ -182,6 +217,54 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 
 	function drop(): void {
 		placement = null;
+		edge = null;
+	}
+
+	/** Null until the browser scrolls toward the edge: it ignores some of these keys, and the editor
+	 *  takes others. */
+	function heldEdge(): Edge | null {
+		return edge?.scrolling ? edge.side : null;
+	}
+
+	const edgeTop = (p: Scrollport, side: Edge) => (side === 'start' ? 0 : p.endTop());
+	const atEdge = (p: Scrollport, side: Edge) => Math.abs(p.scrollTop() - edgeTop(p, side)) < 1;
+
+	// A scroll heading for the asked edge (the key's own animation) starts the hold and keeps it; one
+	// heading away lets go.
+	function noteScroll(p: Scrollport): void {
+		const top = p.scrollTop();
+		const by = top - lastTop;
+		lastTop = top;
+		if (edge && !edge.scrolling && !awaitsScroll(edge.key)) edge = null;
+		if (!edge) {
+			if (!placement && atEdge(p, 'end'))
+				edge = { side: 'end', key: null, scrolling: true, settling: false };
+		} else if (atEdge(p, edge.side) || (by !== 0 && by > 0 === (edge.side === 'end'))) {
+			edge.scrolling = true;
+		} else if (by !== 0) edge = null;
+	}
+
+	function followEdge(): void {
+		const p = writable();
+		if (!p) return;
+		noteScroll(p);
+		if (edge && heldEdge() && atEdge(p, edge.side)) settleEdge(edge);
+	}
+
+	/** Lets go of `hold` once the reader is at its edge and the blocks mounted there are measured
+	 *  with no round since: a later write moves the page as it would anywhere else. */
+	function settleEdge(hold: EdgeHold): void {
+		if (hold.settling) return;
+		hold.settling = true;
+		// The root list reads the scroll now: the scroll event's own listeners can come after this one.
+		resolver?.syncScrollTop();
+		const seen = roundsOpened;
+		whenMeasured(() => {
+			hold.settling = false;
+			if (edge !== hold || !port) return;
+			if (roundsOpened !== seen) settleEdge(hold);
+			else if (atEdge(port, hold.side)) edge = null;
+		});
 	}
 
 	/** Null with nothing held or nothing to place it by. Offsets come from the height table, since
@@ -213,7 +296,7 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 	async function settle(token: Token, path: number[]): Promise<void> {
 		for (let turn = 1; ; turn++) {
 			const seen = roundsOpened;
-			await tick();
+			await rendered();
 			if (token.superseded || (roundsOpened === seen && !open)) return;
 			if (turn > SETTLE_TURNS) {
 				devWarn('scroll', `a placement still compensating after ${SETTLE_TURNS} flushes`, { path });
@@ -222,10 +305,39 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		}
 	}
 
+	function queue(): void {
+		if (queued) return;
+		queued = true;
+		void rendered().then(measureQueued);
+	}
+
+	function measureMounted(): void {
+		const runs = [...mounts];
+		mounts.clear();
+		for (const run of runs) run();
+		// Measures that moved nothing opened no round, and nothing is owed.
+		if (refused && !refused.round) refused = null;
+	}
+
 	function measureQueued(): void {
+		queued = false;
+		measureMounted();
 		const runs = [...soon];
 		soon.clear();
-		for (const queued of runs) queued();
+		for (const run of runs) run();
+		// A round the measures opened writes first, so what runs after meets the scroll it leaves.
+		if (!open) runAfterMeasures();
+	}
+
+	function whenMeasured(run: () => void): void {
+		queue();
+		afterSoon.add(run);
+	}
+
+	function runAfterMeasures(): void {
+		const runs = [...afterSoon];
+		afterSoon.clear();
+		for (const run of runs) run();
 	}
 
 	/** Brings the tables up to the page (queued measures, size reports not sent yet) and closes the
@@ -249,6 +361,25 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		if ('top' in to) p.setScrollTop(to.top);
 		else p.scrollBy(to.by);
 		resolver?.syncScrollTop();
+		lastTop = p.scrollTop();
+	}
+
+	/** A held placement owns the position, and re-places from the same tables; otherwise the held
+	 *  block's move. Null when the round writes nothing. */
+	function roundTarget(round: Round): ScrollTarget | null {
+		const top = targetScrollTop();
+		if (top !== null) return { top };
+		// A key asked to leave the caret's block; an end only scrolled to leaves that block where it is.
+		const side = (round.caret && !edge?.key) || !port ? null : heldEdge();
+		if (side) return { top: edgeTop(port!, side) };
+		const by = (round.moved?.() ?? 0) + round.added;
+		return by === 0 ? null : { by };
+	}
+
+	/** The part of an upward correction the page end already made: a write that took bytes out above
+	 *  the view shortened the page, and the browser clamped the scroll before the round could write. */
+	function clampedBy(by: number, top: number | null, now: number): number {
+		return by < 0 && top !== null ? Math.max(by, Math.min(0, now - top)) : 0;
 	}
 
 	// The round's own correction writes the port directly, so closing never recurses.
@@ -256,28 +387,57 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		const round = open;
 		if (!round) return;
 		const corrects = deps.editorCorrects();
-		// A held placement owns the position, and re-places from the same tables.
-		const placed = corrects ? targetScrollTop() : null;
-		const delta = corrects && placed === null ? (round.moved?.() ?? 0) + round.added : 0;
+		// The round's change may have shifted indices, so the placed block is found by id first.
+		if (round.placed && placement === round.placed.held) {
+			const now = round.placed.now();
+			if (now) placement.path = now;
+			else drop();
+		}
+		// WebKit ends its scroll at the write below, which can come before that scroll's first event.
+		if (edge && !edge.scrolling && port) noteScroll(port);
+		const to = corrects ? roundTarget(round) : null;
+		const owed = refused?.round === round ? refused.px : 0;
+		if (refused?.round === round) refused = null;
 		// Cleared after the reads, so a table they rebuild joins this round instead of opening one.
 		open = null;
 		const p = writable();
-		if (!p) return;
 		// The absolute write survives the browser clamping `scrollTop` while images decode above.
-		if (placed !== null) {
-			p.setScrollTop(placed);
+		if (p && to && 'top' in to) {
+			p.setScrollTop(to.top);
 			resolver?.syncScrollTop();
-		} else if (delta !== 0) p.scrollBy(delta);
+			lastTop = p.scrollTop();
+		} else if (p && (owed !== 0 || (to && 'by' in to))) {
+			const from = p.scrollTop();
+			const by = (to && 'by' in to ? to.by - clampedBy(to.by, round.top, from) : 0) + owed;
+			p.scrollBy(by);
+			lastTop = p.scrollTop();
+			const short = from + by - lastTop;
+			// The page is shorter than the tables until the blocks this flush mounted are measured.
+			if (mounts.size > 0 && Math.abs(short) >= 1) refused = { px: short, round: null };
+		}
+		// With mounted blocks still to measure, what waits on them runs after their round instead.
+		if (mounts.size === 0) runAfterMeasures();
+		if (!p) return;
+		// After those, so the hold waits for the blocks this round's own write mounts at the edge.
+		if (edge && heldEdge() && to && 'top' in to) settleEdge(edge);
+		for (const listener of [...closed]) listener();
 	}
 
 	// Whether the editor corrects at all is asked at the close: the root list's own table opens a
 	// round while it builds, and that question reads the root's window.
 	function beginRound(): void {
 		if (open) return;
-		const round: Round = { moved: resolver?.holdForRound() ?? null, added: 0 };
+		const placed =
+			placement && resolver ? { held: placement, now: resolver.follow(placement.path) } : null;
+		const hold = resolver?.holdForRound() ?? null;
+		const moved = hold?.moved ?? null;
+		// Read beside the hold's own read, so it costs no layout.
+		const top = moved && port ? port.scrollTop() : null;
+		const round: Round = { moved, caret: hold?.caret ?? false, top, added: 0, placed };
 		open = round;
 		roundsOpened++;
-		void tick().then(() => {
+		if (refused && !refused.round) refused.round = round;
+		void rendered().then(() => {
 			if (open === round) closeRound();
 		});
 	}
@@ -377,11 +537,20 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 		},
 		beginRound,
 		roundOpen: () => open !== null,
+		onRoundClosed(listener) {
+			closed.add(listener);
+			return () => void closed.delete(listener);
+		},
 		watchSize: (el, onHeight) => sizes.watch(el, onHeight),
 		measureSoon(run) {
-			if (soon.size === 0) void tick().then(measureQueued);
+			queue();
 			soon.add(run);
 		},
+		measureMounts(run) {
+			queue();
+			mounts.add(run);
+		},
+		afterMeasures: whenMeasured,
 		place(path, { block, hold, show }) {
 			const p = [...path];
 			const token: Token = { superseded: false };
@@ -389,19 +558,20 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			lastMinted = token;
 			const mine: Placement = { token, path: p, block, offset: null, bias: 0 };
 			placement = mine;
+			edge = null;
 			return {
 				async scroll() {
 					// Checked first: a placement another scroll took over during a long mount wait
 					// would otherwise yank the viewport once.
 					if (token.superseded) return false;
-					const el = deps.getBlockBoxByPath(p);
+					const el = deps.getBlockBoxByPath(mine.path);
 					// A fully visible target stays put under `'nearest'`: the browser moves nothing.
 					writeScroll(() => el && { reveal: el, block });
 					// The position shows before the landing is recorded, so the hold keeps it where it shows.
 					if (el && show !== 'block') showAt(show);
 					if (el && placement === mine) recordLanding(mine, el);
-					await settle(token, p);
-					const landed = !token.superseded && landedInView(p);
+					await settle(token, mine.path);
+					const landed = !token.superseded && landedInView(mine.path);
 					// A target that didn't land has no position to keep.
 					if ((!hold || !landed) && placement === mine) drop();
 					return landed;
@@ -421,14 +591,19 @@ export function createScrollOwner(deps: ScrollOwnerDeps): ScrollOwner {
 			const p = writable();
 			const before = p?.scrollTop() ?? 0;
 			return async () => {
-				await tick();
+				await rendered();
 				// Native anchoring can't undo a max-scroll clamp, so this writes in host mode too.
 				writeScroll(() =>
 					!p || placement !== null || p.scrollTop() === before ? null : { top: before }
 				);
 			};
 		},
-		release: drop,
+		release(gesture) {
+			drop();
+			const side = gesture && edgeKey(gesture);
+			if (side) edge = { side, key: gesture, scrolling: false, settling: false };
+		},
+		scrolled: followEdge,
 		resolveTargetsWith(next) {
 			resolver = next;
 			return {
@@ -466,3 +641,33 @@ export function showSideways(el: Element, read: () => DOMRectReadOnly | null): v
 }
 
 const SIDEWAYS = new Set(['auto', 'scroll']);
+
+type Edge = 'start' | 'end';
+
+interface EdgeHold {
+	side: Edge;
+	/** The key that asked, whose default the editor may still prevent; null for a scroll that arrived. */
+	key: Event | null;
+	/** The browser's scroll is on its way to the edge or there; false while only a key has asked. */
+	scrolling: boolean;
+	settling: boolean;
+}
+
+// A key's scroll starts within a frame or two; one this late is the reader's own, by a scrollbar say.
+const KEY_SCROLL_MS = 1000;
+
+/** Whether a scroll now can be `key`'s own: the editor left it to the browser, and only just. */
+const awaitsScroll = (key: Event | null): boolean =>
+	!!key && !key.defaultPrevented && performance.now() - key.timeStamp < KEY_SCROLL_MS;
+
+/** The document edge a key scrolls to where the browser scrolls by it: no caret or field takes it. */
+function edgeKey(e: Event): Edge | null {
+	const key = e instanceof KeyboardEvent ? caretEdgeKey(e) : null;
+	// Shift grows a selection and a Mac's Cmd+Left or Right goes to the line's edge: no page scroll.
+	if (!key || key.to === 'doc' || (key.to === 'line' && (key.extend || key.arrow))) return null;
+	// Off a Mac, WebKit scrolls one line by Meta+Up or Down.
+	if (key.arrow && !usesMacEditingConventions()) return null;
+	const at = e.target;
+	if (!(at instanceof HTMLElement) || at.isContentEditable) return null;
+	return at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? null : key.side;
+}

@@ -5,6 +5,7 @@
 	import { calloutPlugin } from './callout/callout-plugin';
 	import {
 		DEMO_ADMONITIONS,
+		DEMO_CAROUSEL,
 		DEMO_DETAILS,
 		DEMO_EMOJI,
 		DEMO_FOOTNOTES,
@@ -47,8 +48,10 @@
 	import { alertsPlugin } from './alerts/alerts-plugin';
 	import { pinsPlugin } from './pins/pins-plugin';
 	import { asidesPlugin } from './asides/asides-plugin';
+	import { stripPlugin } from './strip/strip-plugin';
 	import { admonitions } from '@voithos-labs/aragonite-admonitions';
 	import './asides/asides.css';
+	import './strip/strip.css';
 	import '../../../../examples/showcase/tag-marks.css';
 	import type { PluginsProp } from '#lib';
 
@@ -67,7 +70,7 @@
 
 	// Seeds that run on their own plugins alone; under `asides` and `admonitions-alone` the value is
 	// the one thing that turns the directive grammar on.
-	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins'];
+	const SEEDS_WITHOUT_BASE = ['fence-lines', 'asides', 'admonitions-alone', 'pins', 'strip'];
 
 	// The decoration examples annotate whatever text is there, so each installs only under its
 	// own seed: leaking into the others, their decorations would disturb those suites.
@@ -131,6 +134,11 @@
 		pins: [pinsPlugin],
 		// Two `:::` types a plugin value makes on `colonLines`; nothing else turns directives on here.
 		asides: [asidesPlugin],
+		// A `:::` type whose children sit side by side and all stay mounted, and the `/` menu that
+		// inserts into it; its type opens only here.
+		strip: [stripPlugin, DEMO_SLASH_COMMANDS],
+		// The carousel package, a `:::note` beside it for scale; its type opens only here.
+		carousel: [DEMO_CAROUSEL],
 		// The admonitions alone, a pasted alert landing as a `:::` box.
 		'admonitions-alone': [admonitions({ convertAlertsOnPaste: true })],
 		// A table of contents on `depends`; its type opens only in this seed.
@@ -154,7 +162,7 @@
 	import { Editor } from '#lib/svelte.js';
 	import type { KeybindingOverride } from '#lib/schema/keybinding-overrides.js';
 	import type { PageData } from './$types';
-	import { installTestProbes } from '../editor/test-probes';
+	import { harnessPasteImageFor, installTestProbes } from '../editor/test-probes';
 	import { HarnessSource } from '../editor/harness-source.svelte';
 	import { trackParityDocument } from '../../parity-documents.svelte';
 	import {
@@ -225,6 +233,8 @@
 	const SEEDS: Record<string, string> = {
 		callout: ':::callout Title\nFirst\n:::\n',
 		details: '<details open>\n<summary>Summary</summary>\n\nBody\n\n</details>\n',
+		carousel:
+			'Before\n\n:::carousel Hike, May\n\n![The ridge](/test-fixtures/photos/mountain-500x350.png)\n\n![](/test-fixtures/photos/square-300x300.png)\n\n![Cloud coming in](/test-fixtures/photos/shot-500x300.png)\n\n:::\n\n:::note Beside it\nA note for scale.\n:::\n\nAfter\n',
 		admonitions: ADMONITIONS_SEED,
 		'admonitions-alone': ADMONITIONS_SEED,
 		math: 'Before $x^2$ after\n\nNext\n',
@@ -285,6 +295,7 @@
 			'above the field, a line\n\n```field\nfirst line here\nsecond line here\n```\n\nbelow the field, a line\n\n```shown\nhello\n```\n\n%> aside text\n',
 		// A titled `:::aside` and an untitled one between paragraphs.
 		asides: 'before\n\n:::aside T\nbody\n:::\n\nbetween\n\n:::aside\nbody\n:::\n\nafter\n',
+		strip: 'before\n\n:::strip T\n\none\n\ntwo\n\n:::\n\nafter\n',
 		// A paragraph above a fold, open, and a paragraph below.
 		folds: 'above\n\n[fold open]\ntitle: T\n\nbody\n\n[/fold]\n\nbelow\n',
 		// Three headings under an outline, the last far enough down that the outline leaves the
@@ -359,7 +370,7 @@
 	// The seeds whose suites switch mode or theme for real through the header controls. Kept
 	// per seed, so no other suite's DOM gains extra buttons.
 	const MODE_TOGGLE_SEEDS = ['mathblock', 'details'];
-	const THEME_TOGGLE_SEEDS = ['mermaid', 'fence-lines', 'shrink'];
+	const THEME_TOGGLE_SEEDS = ['mermaid', 'fence-lines', 'shrink', 'carousel'];
 	// Its controls stay on screen while the page box scrolls to the document's end.
 	const PINNED_CONTROLS_SEEDS = ['shrink'];
 	// The seeds whose links follow on a plain click, as a host that opts in, with a toggle to
@@ -371,6 +382,8 @@
 	);
 	let theme = $state<'dark' | 'light'>('dark');
 	let editor = $state<ReturnType<typeof Editor>>();
+	// svelte-ignore state_referenced_locally
+	const onPasteImage = harnessPasteImageFor(data.imagePaste);
 
 	trackParityDocument(() => editor);
 
@@ -489,6 +502,7 @@
 		{theme}
 		{linkClick}
 		scrollMode={data.scrollMode}
+		{onPasteImage}
 		blockDragHandles
 	/>
 </div>

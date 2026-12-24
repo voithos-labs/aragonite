@@ -2,7 +2,7 @@
 // line; a command (a chord, a menu row, a clipboard edit, a shown source's commit) and the
 // editor's own repair ask neither.
 // Miss-analysis: every intent row drove a typed write, so a command running both stayed green.
-import { fixtureReading } from '../../harness/fixture-grammar';
+import { documentOf, fixtureReading } from '../../harness/fixture-grammar';
 import { describe, expect, it, vi } from 'vitest';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { NodeView } from '#lib/core/node-views.js';
@@ -14,7 +14,6 @@ import { refusedWrite, withStoredCaret } from '#lib/editor-actions/stored-caret.
 import { stubBlockEdit } from '#lib/testing/headless-actions.js';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import { createInsertionRecords } from '#lib/caret/next-insertion.js';
-import { parse } from '#lib/core/parser.js';
 
 function writerFor() {
 	const node: NodeView = { kind: 'paragraph', leadingTrivia: '', raw: 'ab\n' };
@@ -31,7 +30,7 @@ function writerFor() {
 		getNode: () => node,
 		getIndex: () => 0,
 		getPath: () => [0],
-		getDoc: () => parse(''),
+		getDoc: () => documentOf(node),
 		blockEdit,
 		kindCue: { afterTypedWrite, labelAt: () => undefined, dismiss: () => {} },
 		getPreEditOffset: () => 0,
@@ -89,7 +88,7 @@ describe('a typed line the on-type completer takes', () => {
 			getNode: () => node,
 			getIndex: () => 0,
 			getPath: () => [0],
-			getDoc: () => parse(''),
+			getDoc: () => documentOf(node),
 			blockEdit: { ...stubBlockEdit(), updateBlockContent, completeLineOnType },
 			kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
 			getPreEditOffset: () => 1,

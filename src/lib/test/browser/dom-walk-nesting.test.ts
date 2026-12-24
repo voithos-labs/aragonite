@@ -43,7 +43,8 @@ describe('caret-space DOM walks at input-controlled nesting depth', () => {
 		let deepest: Node = root.childNodes[1];
 		while (deepest.firstChild) deepest = deepest.firstChild;
 		leafText = deepest as Text;
-	});
+		// The build alone takes most of the default hook limit, and a loaded run passes it.
+	}, 120_000);
 
 	it('reads raw bytes back in source order', () => {
 		expect(rawTextOfNode(root, '')).toBe('head' + LEAF + 'tail');

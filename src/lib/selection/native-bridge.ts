@@ -5,7 +5,7 @@
  */
 
 import { cellPoint, type SelectionPoint, type EditorSelection } from './primitives';
-import type { SelectionState } from './selection-state.svelte';
+import type { RestoreRoute, SelectionState } from './selection-state.svelte';
 import type { BlockComponent } from '../block-component';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkPlacementEndsWidget } from '../invariants/placement-ends-widget';
@@ -187,7 +187,7 @@ function nativeRangeInFocusedBlock(path: number[]): EditorSelection | null {
 
 // A restored table endpoint must keep `cellCoordinate`, or it skips the whole-row snap and the
 // collapse into the cell; the two branches keep the union variant intact through undo.
-function copySelectionPoint(point: SelectionPoint): SelectionPoint {
+export function copySelectionPoint(point: SelectionPoint): SelectionPoint {
 	if (point.cellCoordinate) {
 		return cellPoint(point.path, point.offset);
 	}
@@ -238,8 +238,7 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 	}
 
 	if (route === 'whole-block') {
-		const whole = { path: selection.anchor.path.slice(), wholeBlock: true as const };
-		selectionState.enterCrossBlock(whole, whole);
+		holdRestoredRange(selectionState, selection, route);
 		return parkRangeCaret(selectionState, target.caretAt, target);
 	}
 
@@ -256,6 +255,17 @@ function placeRestoredSelection(selection: EditorSelection, target: RestoreTarge
 
 	// The overlay paints the range; the parked caret gives paste and key events a target, since
 	// Chromium otherwise routes paste to <body>, and opens no source around it.
-	selectionState.enterCrossBlock(selection.anchor, selection.focus);
+	holdRestoredRange(selectionState, selection, route);
 	return parkRangeCaret(selectionState, target.caretAt, target);
+}
+
+/** Holds a restored range in the selection state, writing nothing of the browser's. */
+export function holdRestoredRange(
+	selectionState: SelectionState,
+	{ anchor, focus }: EditorSelection,
+	route: RestoreRoute
+): void {
+	if (route !== 'whole-block') return selectionState.enterCrossBlock(anchor, focus);
+	const whole = { path: anchor.path.slice(), wholeBlock: true as const };
+	selectionState.enterCrossBlock(whole, whole);
 }

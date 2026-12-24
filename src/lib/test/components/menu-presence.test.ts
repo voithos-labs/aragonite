@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	createMenuPresence,
 	MENU_OPENED_IN_READING,
@@ -76,6 +76,29 @@ describe('menu presence', () => {
 			expect([menu.causes, flyout.causes, gone.causes]).toEqual([[cause], [cause], []]);
 		}
 	);
+});
+
+describe("whether an open menu takes the caret's keys", () => {
+	it('a counted menu does unless it says otherwise, read live; an uncounted popover never does', () => {
+		const presence = presenceIn(false);
+		const seen = [presence.takesKeys];
+
+		let asked = false;
+		const card = mountMenu(presence, { takesKeys: () => asked });
+		seen.push(presence.takesKeys);
+		asked = true;
+		seen.push(presence.takesKeys);
+		card.unmount();
+
+		const el = document.body.appendChild(document.createElement('div'));
+		const detach = presence.trackUncounted(() => true)(el) as () => void;
+		seen.push(presence.takesKeys);
+		const menu = mountMenu(presence);
+		seen.push(presence.takesKeys);
+		menu.unmount();
+		detach();
+		expect(seen).toEqual([false, false, true, false, true]);
+	});
 });
 
 // Miss-analysis: each menu checked reading mode at its own open, and nothing caught one that forgot.
@@ -176,13 +199,13 @@ describe('closing from outside the menu', () => {
 		remove.mockRestore();
 	});
 
-	it('warns when a menu asked to close is still mounted a tick later (G1.121)', async () => {
+	it('warns when a menu asked to close is still mounted a render later (G1.121)', async () => {
 		const presence = presenceIn(false);
 		const el = document.body.appendChild(document.createElement('div'));
 		const unmount = presence.track(() => true)(el) as () => void;
 
 		press(document.body);
-		await tick();
+		await rendered();
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:menu-closes']);
 		unmount();
 	});

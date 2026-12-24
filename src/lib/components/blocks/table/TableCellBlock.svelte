@@ -251,6 +251,7 @@
 		setSnapTarget: () => {},
 		setPendingCursor: parkCursor,
 		activationClick,
+		commandOf: (e) => wiring.resolveChord(e, node.kind),
 		ownsRange: () => selection.ownsRange,
 		shownSource,
 		renderedWidgets: () => cellRender.renderedWidgets(),
@@ -312,7 +313,6 @@
 				: undefined;
 		},
 		isReading: () => readOnly,
-		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
 

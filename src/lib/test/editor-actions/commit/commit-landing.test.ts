@@ -1,4 +1,4 @@
-// A commit reads its landing after the tick and puts the caret there through the editor's one
+// A commit reads its landing once it renders and puts the caret there through the editor's one
 // landing: a discarded no-op still lands, a reading-mode refusal lands nothing, and a landing that
 // waited across an undo places nothing.
 import { describe, expect, it, vi } from 'vitest';
@@ -120,6 +120,7 @@ describe.each(COMMIT_ROUTES)('a landing across an undo, through %s', (_route, co
 			getBlockElByPath: () => null,
 			getBlockBoxByPath: () => null,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
 			isReading: () => false
@@ -142,7 +143,7 @@ describe.each(COMMIT_ROUTES)('a landing across an undo, through %s', (_route, co
 		const h = makeTopHarness('ab\n\nc\n\nd\n');
 		const history = createHistoryActions(h.deps, h.controller);
 		const committed = commit(h, () => ({ path: docPathFrom([1]), offset: 0 }));
-		// The undo swaps the tree before its first await, while the commit waits for its tick.
+		// The undo swaps the tree before its first await, while the commit waits for its render.
 		const undone = history.requestUndo();
 		await committed;
 		await undone;

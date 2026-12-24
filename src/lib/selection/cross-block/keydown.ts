@@ -667,7 +667,7 @@ async function handlePageMove(
 
 // ── CompositionStart ───────────────────────────────────────────────────────
 
-/** Unawaited: the replace only awaits ticks, so the selection is gone and the caret is in the
+/** Unawaited: the replace awaits only microtasks, so the selection is gone and the caret is in the
  *  block the removal kept before the IME writes, and the composed text joins its undo entry. */
 function handleCompositionStart(ctx: CrossBlockDispatchContext, seated: boolean): CompositionClaim {
 	if (ctx.selection.widgetIn(ctx.getMyPath())) {

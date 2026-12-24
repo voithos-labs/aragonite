@@ -6,7 +6,7 @@ children can be reordered. A drag finds nothing to move inside it, so neither th
 the whole container among its siblings, since the body's blocks can't trade places with each other
 (ruled for #359: a container moves whole from its body). These checks read
 behavior: the tree, the source and the number of handles read by path through `window.__test`, not
-visuals.
+visuals. A type that says `reorders: true` leaves this page for `container-reorders.md`.
 
 ## Bug 2: no dead drag affordance
 

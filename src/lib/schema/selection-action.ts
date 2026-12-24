@@ -1,7 +1,7 @@
 /**
  * Rows a plugin offers over a range: what the author selected, or a range it captures around the
  * caret (the misspelled word under it). The editor asks for the rows only when a menu over the
- * range opens, and a picked row writes through a draft opened at the pick.
+ * range opens, and a picked row writes through a draft over the bytes the menu opened on.
  */
 import type { Icon } from '../menu-icons';
 import type { Draft } from './drafts';
@@ -31,8 +31,8 @@ export interface ActionRow {
 	label: string;
 	icon?: Icon;
 	disabled?: boolean;
-	/** Writes through `draft`, opened when the row is picked. A promise keeps the row pending and
-	 *  the menu open; a write after the menu closed is refused as `closed`. */
+	/** Writes through `draft`, whose offsets are the bytes the menu opened on, as `captured.range`'s
+	 *  are. A promise keeps the row pending and the menu open; a write after it closed is `closed`. */
 	run(draft: Draft): void | Promise<unknown>;
 }
 

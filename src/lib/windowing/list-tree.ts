@@ -5,10 +5,10 @@
  */
 import type { TargetTop } from './scroll-owner';
 import {
-	focusedIndexIn,
 	heldBlock,
 	heldDelta,
 	heldIndexIn,
+	placedBlock,
 	type HeightTable,
 	type HeldBlock,
 	type HeldDelta
@@ -28,11 +28,13 @@ export interface ListLevel {
 	/** This list's top in the scroll content, off its element; null before it mounts. */
 	contentTop(): number | null;
 	isInWindow(index: number): boolean;
+	/** Where the block holding focus sits in `table`, one of this list's own. */
+	focusedIndex(table: HeightTable): number | null;
 }
 
 export interface ListTreeDeps {
 	getScrollTop: () => number | null;
-	getFocusPath: () => readonly number[] | null;
+	getViewportHeight: () => number;
 }
 
 export interface ListTree {
@@ -46,9 +48,12 @@ export interface ListTree {
 	/** The block at `top` in the scroll content, as deep as the mounted lists reach: an unmounted
 	 *  container stands in for its children. Null before the root list mounts. */
 	pathAt(top: number): number[] | null;
-	/** Picks the block to keep still from the tables and the scroll as they stand; the returned
-	 *  read says how far that block has moved since. Null with nothing to hold. */
-	holdForRound(): (() => HeldDelta) | null;
+	/** Picks the block to keep still from the tables and the scroll as they stand; `moved` says how
+	 *  far that block has moved since, `caret` whether it holds the caret. Null with nothing to hold. */
+	holdForRound(): { moved: () => HeldDelta; caret: boolean } | null;
+	/** Follows the block at `path` by id across the change a round is opening on: the read gives
+	 *  its path once the change has landed, or null when the change removed it. */
+	follow(path: readonly number[]): () => number[] | null;
 }
 
 /** One level of a held block's path: the list, the block it picked, and the table it picked from. */
@@ -102,19 +107,22 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 	}
 
 	/** The held block at each level, from the viewport's top down, preferring the caret's block. */
-	function descend(localTop: number, focus: readonly number[] | null): HeldStep[] {
+	function descend(localTop: number, withFocus: boolean): HeldStep[] {
 		const steps: HeldStep[] = [];
 		let level = levelAt([]);
 		let top = localTop;
+		const height = deps.getViewportHeight();
 		while (level) {
 			const table = level.built();
-			const held = heldBlock(table, top, focusedIndexIn(focus, level.path()));
+			// Only the top clamps to the list: one starting below the viewport's top still ends at the fold.
+			const view = { top: Math.max(0, top), bottom: top + height };
+			const held = heldBlock(table, view, withFocus ? level.focusedIndex(table) : null);
 			if (!held) break;
 			steps.push({ level, held, table });
 			const inner = levelAt([...level.path(), held.index]);
 			const chrome = inner?.top() ?? null;
 			if (!inner || chrome === null) break;
-			top = Math.max(0, top - table.model.offsetOf(held.index) - chrome);
+			top -= table.model.offsetOf(held.index) + chrome;
 			level = inner;
 		}
 		return steps;
@@ -134,14 +142,14 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 		return path;
 	}
 
-	function holdForRound(): (() => HeldDelta) | null {
+	function holdForRound(): { moved: () => HeldDelta; caret: boolean } | null {
 		const scrollTop = deps.getScrollTop();
 		const rootTop = levelAt([])?.top() ?? null;
 		if (scrollTop === null || rootTop === null) return null;
-		const localTop = Math.max(0, scrollTop - rootTop);
-		const focus = deps.getFocusPath();
-		const candidates = [descend(localTop, focus)];
-		if (candidates[0].some((step) => step.held.focused)) candidates.push(descend(localTop, null));
+		const localTop = scrollTop - rootTop;
+		const candidates = [descend(localTop, true)];
+		const caret = candidates[0].some((step) => step.held.focused);
+		if (caret) candidates.push(descend(localTop, false));
 		const before = candidates.map(
 			(steps) =>
 				walk(
@@ -164,10 +172,28 @@ export function createListTree(deps: ListTreeDeps): ListTree {
 			}
 			return heldDelta(from, to);
 		}
-		return movedSince;
+		return { moved: movedSince, caret };
+	}
+
+	function follow(path: readonly number[]): () => number[] | null {
+		const steps: HeldStep[] = [];
+		let level = levelAt([]);
+		for (let depth = 0; level && depth < path.length; depth++) {
+			const table = level.built();
+			const held = placedBlock(table, path[depth]);
+			if (!held) break;
+			steps.push({ level, held, table });
+			level = levelAt(path.slice(0, depth + 1));
+		}
+		const unmounted = path.slice(steps.length);
+		return () => {
+			const now = pathNow(steps);
+			return now.length === steps.length ? [...now, ...unmounted] : null;
+		};
 	}
 
 	return {
+		follow,
 		add(level) {
 			levels.add(level);
 			return () => levels.delete(level);

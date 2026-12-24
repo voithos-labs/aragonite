@@ -62,7 +62,7 @@ import { bindActivationClick, createPressTracker } from '#lib/activation-click.j
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import { rangeHolder } from '#lib/selection/held-selection.js';
 import { measured } from '#lib/tree-operations/top-level-starts.js';
-import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
+import { standingHold, unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
 interface HistoryStub {
 	requestUndo: () => void;
@@ -92,7 +92,8 @@ function bareDrawnCaret(): EditorDrawnCaret {
 		register: () => () => {},
 		armWidgetEdge: widgetEdge.arm,
 		widgetEdgeFor: widgetEdge.heldFor,
-		pulse: () => {}
+		pulse: () => {},
+		repaintAtFrame: () => {}
 	};
 }
 
@@ -128,8 +129,8 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		// Filled in by `editorMountContext`, which builds it over the document group's scroll host.
 		scrollOwner: {} as EditorServices['scrollOwner'],
 		// Real: a `link.openCard` keypress asks it to record a target, and the entry rule reads it
-		// back. The checks mirror production, so a component test runs the ones it ships with.
-		linkCard: createLinkCardState(linkCardGates(selection, () => {})),
+		// back. The checks mirror production; a bare mount has no bytes, so a target stays put.
+		linkCard: createLinkCardState(linkCardGates(selection, () => {}, standingHold)),
 		// A bare mount has no inline menu, so no block is ever a combobox.
 		inlineMenuCombobox: () => null,
 		// Filled in by `editorMountContext`, which reads the mode off the document group.
@@ -137,17 +138,22 @@ function stubbedServices(getDoc: () => DocumentView): EditorServices {
 		// Filled in by `editorMountContext`, which reads the mode off the document group.
 		readingFocus: {} as EditorServices['readingFocus'],
 		containerChords: {} as EditorServices['containerChords'],
+		dragSlot: () => null,
+		importsIn: () => [],
 		// A bare mount has no editor root to take a range's copy, and no block to paste into.
 		menuClipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		stamps,
 		drafts: idleDraftRegistry(stamps),
+		holdSpan: standingHold,
 		shownSource: createShownSourceState(),
 		// The members a format toggle or a compositionend reaches on a bare mount; the rest keep the
 		// cast.
 		controller: {
 			flushDebouncedCheckpoint: () => {},
 			undoStep: async (_seed: unknown, run: () => Promise<unknown>) => void (await run()),
-			endContinuedBurst: () => {}
+			endContinuedBurst: () => {},
+			typingBurstOpen: (): boolean => false,
+			onTypingBurstEnd: (_listener: () => void) => () => {}
 		} as EditorServices['controller'],
 		caretLanding: {} as EditorServices['caretLanding'],
 		rootFocus: makeStubFocus(),
@@ -180,7 +186,6 @@ function stubbedPolicies(): EditorPolicies {
 			() => 'modifier',
 			createPressTracker()
 		),
-		onPasteImage: () => undefined,
 		onRunCode: () => undefined,
 		codeMenuItems: () => undefined,
 		browserSpellcheck: () => true,
@@ -214,7 +219,7 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		lifetime: new AbortController().signal,
 		editorRoot: () => null,
 		blockElLookup: () => null,
-		focusedPath: () => null,
+		focusedIds: () => null,
 		// Real, not a cast: a windowed container (list, table) builds its height
 		// table during init and would throw on a bare object.
 		heightOracle: createHeightOracle({
@@ -227,7 +232,10 @@ function stubbedDoc(emptyDoc: Document): EditorDoc {
 		// No write reaches a bare mount's tree.
 		followWrites: () => () => {},
 		// No root list registers in a bare mount, so the tree holds nothing to read.
-		listTree: createListTree({ getScrollTop: () => null, getFocusPath: () => null }),
+		listTree: createListTree({
+			getScrollTop: () => null,
+			getViewportHeight: () => 0
+		}),
 		scrollHost: () => null,
 		// Replaced by `editorMountContext` with the scroll owner's port.
 		scrollport: () => null,

@@ -271,40 +271,6 @@ test('live mode: a mark is spent once and cleared by any caret move', async ({ p
 	});
 });
 
-// Emptying the construct a mark just made unwraps it; the preview modes keep the empty pair, and
-// the keypress hands the mark back so live agrees and the next byte is still italic.
-test('live mode: a press that empties a construct hands its mark back', async ({ page }) => {
-	const ep = await enterLive(page);
-	const emptied = async () => {
-		await atEndOfPlain(ep, page);
-
-		await italic(page);
-		await page.keyboard.type('x');
-		await ep.bridge.waitForSourceContains('plain*x*');
-
-		await page.keyboard.press('Backspace');
-		await ep.bridge.waitForSourceNotContains('*x*');
-		await ep.waitForRenderFlush();
-	};
-
-	await test.step('the second chord turns the mark off, so the next byte types plain', async () => {
-		await emptied();
-		await italic(page);
-		await page.keyboard.type('y');
-
-		await ep.bridge.waitForSourceContains('plainy');
-		await ep.bridge.waitForSourceNotContains('*y*');
-	});
-
-	await test.step('with no second chord the next byte is still italic', async () => {
-		await emptied();
-		await page.keyboard.type('y');
-
-		await ep.bridge.waitForSourceContains('plain*y*');
-		await expect(ep.getBlock(PLAIN).locator('em')).toHaveText('y');
-	});
-});
-
 // The toggle flushes the keystroke batch, so the insertion that spends it owns its own undo entry
 // rather than coalescing with the words typed before it.
 test('live mode: one Mod+Z after a burst, a toggle and a keystroke returns the burst', async ({

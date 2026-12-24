@@ -75,7 +75,8 @@ const PROJECT_DIRS = [
 	'a11y',
 	'search',
 	'clipboard',
-	'recordings'
+	'recordings',
+	'collab'
 ];
 
 // The browser every project runs in. Firefox is the installed release over WebDriver BiDi, not
@@ -90,7 +91,12 @@ const ENGINES: Record<string, Project['use']> = {
 			executablePath: process.env.FIREFOX_PATH,
 			// Headless Firefox on a Linux runner finds no pointing device, so `(pointer: fine)` and
 			// `(hover: hover)` stop matching; these give it the desktop mouse it has elsewhere.
-			firefoxUserPrefs: { 'ui.primaryPointerCapabilities': 6, 'ui.allPointerCapabilities': 6 }
+			firefoxUserPrefs: {
+				'ui.primaryPointerCapabilities': 6,
+				'ui.allPointerCapabilities': 6,
+				// Firefox swaps a session's first emoji for its real glyph with no signal: a test can only race it.
+				'gfx.font_rendering.fallback.async': false
+			}
 		},
 		permissions: []
 	},

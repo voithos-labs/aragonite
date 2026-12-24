@@ -18,6 +18,13 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
   Safari draws no handles and shows no menu of its own), the editor draws its two handles, and
   its toolbar is the only menu. Safari writes its word back just after the press ends, and that
   write is adopted, not left standing.
+  - Every long-press row holds again, twice at most, when the page heard no press from the hold, no
+    release, or a release under 400 ms with no cancel, and logs it as `ios re-hold`. A hold the page
+    heard whole stands, whatever it left, and a third miss fails the row as before.
+  - Miss-analysis: each row trusted one hold, and a loaded Simulator delivered it as a tap twice
+    (a caret, or nothing), which the toolbar row then read as "the toolbar showed no Copy".
+  - Miss-analysis: a hold with no release read as one still going, so when the Simulator lost a
+    release the row went on with no word taken, and the next row's hold lost its press.
 - a long press beside a range across blocks ends it: a long press on a word below a range across
   the first two leaves that word as the editor's range, painted in its own block alone, with the
   same handles and menu. Safari ends a long press with a late `pointerup`, which must not clear
@@ -29,6 +36,10 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
 - the end handle drags a long-pressed word into the next block: a drag from the editor's end
   handle on the first word into the next block ends the range there, with no native range left
   beside the painted one.
+- a swipe steps a carousel, and a swipe up from its picture scrolls the page: on the page with
+  plugins, a swipe left over a carousel's picture lands square on the second one, its alt text as the
+  caption, with the page still; a swipe up from that picture scrolls the page and the strip stays.
+  - Miss-analysis: touch over the strip ran only in emulation, which tapped a dot and never swiped.
 - a long press in a table cell makes the editor's range: the word Safari picked in the cell
   becomes the editor's own range at the cell's path, painted with the editor's two handles and no
   native range under it, and the toolbar is the only menu, Safari's callout gone.

@@ -205,10 +205,14 @@ describe('rows opened over a range', () => {
 	});
 
 	// Missed: every openRows row passed a point, so a rect's placement and the menu's name went unread.
-	it('open a little under a rect, named for their action', async () => {
+	const rect = new DOMRect(10, 20, 30, 16);
+	it.each([
+		{ under: 'a rect', anchor: rect },
+		{ under: "a mark's at", anchor: { range: { from: 4, to: 7 }, anchor: rect, rects: [rect] } }
+	])('open a little under $under, named for their action', async ({ anchor }) => {
 		const action: SelectionAction = { label: 'Word', rows: () => [{ label: 'W', run: () => {} }] };
 		const m = await mountSettled({ source: 'abc def ghi\n', plugins: [withActions(action)] });
-		m.instance.openRows(action, { from: 4, to: 7 }, new DOMRect(10, 20, 30, 16));
+		m.instance.openRows(action, { from: 4, to: 7 }, anchor);
 		await m.settle();
 		const menu = document.querySelector<HTMLElement>('.block-menu')!;
 		expect([menu.style.left, menu.style.top, menu.getAttribute('aria-label')]).toEqual([

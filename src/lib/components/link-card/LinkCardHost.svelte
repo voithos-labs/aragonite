@@ -1,14 +1,13 @@
 <script lang="ts">
 	import type { Document } from '../../core/nodes';
 	import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
-	import type { EditorEvents } from '../../editor-events';
 	import type { CaretRestore } from '../../selection/caret-restore';
 	import { resolveHref } from '../../core/inline-render';
 	import LinkCard from './LinkCard.svelte';
 	import { createLinkCardCommitter } from './link-card-commit';
 	import type { LinkCardState } from './link-card-state.svelte';
 	import { keepsDraft, type MenuCloseCause, type MenuPresence } from '../menu/menu-presence.svelte';
-	import type { TextMoves } from '../overlays/text-moves';
+	import type { LayoutTrack } from '../overlays/layout-track';
 	import type { Reading } from '../../schema/reading';
 	import type { CommandDispatchContext } from '../../schema/block-commands';
 	import { opensLinkCard } from './opens-card';
@@ -18,7 +17,6 @@
 	let {
 		card,
 		inlineRange,
-		events,
 		getDoc,
 		getEditorEl,
 		measureRange,
@@ -28,11 +26,10 @@
 		reading,
 		menuPresence,
 		commands,
-		textMoves
+		track
 	}: {
 		card: LinkCardState;
 		inlineRange: InlineRangeCommit;
-		events: EditorEvents;
 		getDoc: () => Document;
 		getEditorEl: () => HTMLElement | null;
 		measureRange: (path: number[], start: number, end: number) => DOMRect[];
@@ -44,7 +41,7 @@
 		menuPresence: MenuPresence;
 		/** The editor's command dispatch, which says what a keypress means at the card's block. */
 		commands: CommandDispatchContext;
-		textMoves: TextMoves;
+		track: LayoutTrack['track'];
 	} = $props();
 
 	let cardEl: HTMLDivElement | undefined = $state();
@@ -58,10 +55,9 @@
 		getTarget: card.getTarget,
 		getCreateTarget: card.getCreateTarget,
 		inlineRange,
-		events,
 		measureRange,
 		reading,
-		textMoves
+		track
 	});
 
 	$effect(() => {
@@ -70,20 +66,11 @@
 		return linkCard.syncCardToLink(() => cardEl ?? null);
 	});
 
-	// A target that stops resolving closes the card, or a later write that makes it resolve
-	// again would bring it back holding an old draft.
+	// A write inside the target, or one that leaves no link at its start, closes the card, or a
+	// later write that makes it resolve again would bring it back holding an old draft.
 	$effect(() => {
 		const target = card.getTarget();
-		if (target && !linkCard.resolve(target)) card.close();
-	});
-
-	// A create target is a bare range, which any other write would shift under it; the card's own
-	// commit closes it before writing, so only an outside edit closes it here.
-	$effect(() => {
-		if (!card.getCreateTarget()) return;
-		return events.on('edit', () => {
-			if (card.getCreateTarget()) card.close();
-		});
+		if (card.lost() || (target && !linkCard.resolve(target))) card.close();
 	});
 
 	// Only a card holding the focus takes Escape and gives the caret back, so beside a live caret a
@@ -128,7 +115,7 @@
 			class="md-link-card-anchor"
 			{@attach menuPresence.track(closeCard, { edits: true })}
 		>
-			{#key `${target.path.join(',')}@${target.sourceStart}`}
+			{#key card.getEntry()}
 				<LinkCard
 					bind:this={cardView}
 					text={resolved.text}
@@ -152,7 +139,7 @@
 		class="md-link-card-anchor"
 		{@attach menuPresence.track(closeCard, { edits: true })}
 	>
-		{#key `${create.path.join(',')}@${create.start}-${create.end}`}
+		{#key card.getEntry()}
 			<LinkCard
 				bind:this={cardView}
 				text={linkCard.createText(create)}

@@ -1,11 +1,15 @@
 /**
- * The clipboard rows a menu offers: cut and copy as Ctrl+C would write them, and paste as the
- * clipboard's text handed to the editor's paste entry, as Markdown or as plain text. Run a row
- * inside its press's click.
+ * The clipboard rows a menu offers: cut and copy as Ctrl+C would write them, and paste as Ctrl+V
+ * pastes the same clipboard, or its text alone as plain text. Run a row inside its press's click.
  */
 
-import { readClipboard, writeClipboardPayload, type ClipboardWrite } from '../../browser/clipboard';
-import type { AimedPaste } from '../editor-root/paste';
+import {
+	readClipboard,
+	scriptedClip,
+	writeClipboardPayload,
+	type ClipboardWrite
+} from '../../browser/clipboard';
+import type { ReadPaste } from '../editor-root/paste';
 import type { RawRange } from '../../browser/offsets';
 import type { MenuIconName } from '../../menu-icons';
 
@@ -42,7 +46,7 @@ export interface MenuClipboard {
 	 *  browser holds, which its own command copies. */
 	take(): MenuTake | null;
 	/** A Paste aimed now at the editor's caret or range; null with neither. */
-	pasteTarget(): AimedPaste | null;
+	pasteTarget(): ReadPaste | null;
 	/** What a copy of `range` of the text block at `path` writes, as Ctrl+C there writes it. */
 	copyOf(path: readonly number[], range: RawRange): ClipboardWrite | null;
 }
@@ -66,8 +70,9 @@ export async function runClipboardAction(
 		case 'paste-plain': {
 			const paste = clipboard.pasteTarget();
 			if (!paste) return;
-			const clip = await readClipboard(action === 'paste-plain');
-			if (clip?.text) await paste(clip);
+			// Answered even when empty, so the paste lets go of the place it holds; it writes nothing.
+			const clip = (await readClipboard(action === 'paste-plain')) ?? scriptedClip('', false);
+			await paste(clip);
 		}
 	}
 }

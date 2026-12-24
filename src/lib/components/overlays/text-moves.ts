@@ -1,10 +1,10 @@
 /**
- * Tells the overlays when text inside a block may have moved while the block's box kept its size,
- * which no resize observer sees. Whatever makes such a change reports it here, and each overlay
- * over that text measures once, a tick later, against the rendered result.
+ * Tells the overlays and the drawn caret when text inside a block may have moved while the block's
+ * box kept its size, which no resize observer sees. Whatever makes such a change reports it here,
+ * and each overlay over that text measures once, a render later, against the rendered result.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 
 export interface TextMoves {
 	/** Calls `measure` after text inside `host`, or inside a block it holds, may have moved;
@@ -15,6 +15,9 @@ export interface TextMoves {
 	movedWithin(el: Element): void;
 	/** Text in every block may have moved. */
 	movedEverywhere(): void;
+	/** Calls `listen` at each report, before its render, for what is drawn over the blocks from
+	 *  outside them, which no block holds; returns the disposer. */
+	everyMove(listen: () => void): () => void;
 	/** Reports the image and font loads under `root`; returns the disposer. */
 	install(root: HTMLElement): () => void;
 }
@@ -27,15 +30,16 @@ interface Watcher {
 export function createTextMoves(): TextMoves {
 	const watchers = new Set<Watcher>();
 	const due = new Set<Watcher>();
+	const listeners = new Set<() => void>();
 	let flushQueued = false;
 
-	// After the tick, so the measure reads the rendered result and never writes overlay state
+	// After the render, so the measure reads the rendered result and never writes overlay state
 	// from inside a teardown (a focusout during a structural commit).
 	function queue(watcher: Watcher): void {
 		due.add(watcher);
 		if (flushQueued) return;
 		flushQueued = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			flushQueued = false;
 			const run = [...due];
 			due.clear();
@@ -48,10 +52,12 @@ export function createTextMoves(): TextMoves {
 		for (const w of watchers) {
 			if (block.contains(w.host) || w.host.contains(block)) queue(w);
 		}
+		for (const listen of listeners) listen();
 	}
 
 	function movedEverywhere(): void {
 		for (const w of watchers) queue(w);
+		for (const listen of listeners) listen();
 	}
 
 	return {
@@ -65,6 +71,10 @@ export function createTextMoves(): TextMoves {
 		},
 		movedWithin,
 		movedEverywhere,
+		everyMove(listen) {
+			listeners.add(listen);
+			return () => void listeners.delete(listen);
+		},
 		install(root) {
 			// Neither event bubbles, so the root listens in the capture phase.
 			const onImage = (e: Event) => {
@@ -74,11 +84,15 @@ export function createTextMoves(): TextMoves {
 			root.addEventListener('error', onImage, true);
 			// jsdom has no font set.
 			const fonts = root.ownerDocument.fonts as FontFaceSet | undefined;
-			fonts?.addEventListener('loadingdone', movedEverywhere);
+			// Not `loadingdone`, which WebKit never fires. A load running since before the install has
+			// fired its `loading` already.
+			const onLoading = () => void fonts?.ready.then(movedEverywhere);
+			fonts?.addEventListener('loading', onLoading);
+			if (fonts?.status === 'loading') onLoading();
 			return () => {
 				root.removeEventListener('load', onImage, true);
 				root.removeEventListener('error', onImage, true);
-				fonts?.removeEventListener('loadingdone', movedEverywhere);
+				fonts?.removeEventListener('loading', onLoading);
 			};
 		}
 	};

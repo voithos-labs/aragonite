@@ -17,8 +17,13 @@ const RANGES = [
 ];
 
 const FOCUSED = [
-	{ name: 'a divider ending an untitled callout', doc: ':::tip\n***\n:::\n' },
-	{ name: 'a divider after a table of contents', doc: '[[toc]]\n\n***\n' }
+	// A box the cut emptied takes its block back a blank line off both colon lines.
+	{
+		name: 'a divider ending an untitled callout',
+		doc: ':::tip\n***\n:::\n',
+		back: ':::tip\n\n***\n\n:::\n'
+	},
+	{ name: 'a divider after a table of contents', doc: '[[toc]]\n\n***\n', back: '[[toc]]\n\n***\n' }
 ];
 
 for (const mode of ['live', 'source'] as const)
@@ -51,6 +56,6 @@ for (const mode of ['live', 'source'] as const)
 				await page.keyboard.press('ControlOrMeta+x');
 				await editor.bridge.waitForSourceNotContains('***');
 				await editor.paste();
-				await editor.bridge.waitForSourceEquals(row.doc);
+				await editor.bridge.waitForSourceEquals(row.back);
 			});
 	});

@@ -7,12 +7,12 @@ import { definitionsOf } from '#lib/core/inline/scan/definitions.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
 import { createInlineRangeCommit } from '#lib/editor-actions/inline-range-commit.js';
 import { createLinkCardCommitter } from '#lib/components/link-card/link-card-commit.js';
-import { createTextMoves } from '#lib/components/overlays/text-moves.js';
 import type { LinkTarget } from '#lib/components/blocks/text/link-at-point.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { settleEditor } from '#lib/test/harness/settle.js';
 import type { NodeView } from '#lib/core/node-views.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 import { createLinkCardState } from '#lib/components/link-card/link-card-state.svelte.js';
 import { enterLinkCardAtCaret } from '#lib/components/link-card/link-card-entry.js';
 import type { CstNode } from '#lib/core/nodes.js';
@@ -36,10 +36,9 @@ describe('commit', () => {
 			getTarget: () => null,
 			getCreateTarget: () => null,
 			inlineRange: createInlineRangeCommit({ deps: harness.deps, controller }),
-			events: harness.events,
 			measureRange: () => [],
 			reading: fixtureReading({ resolver: map.resolve, resolverSignature: map.signature }),
-			textMoves: createTextMoves()
+			track: () => () => {}
 		});
 		const raw = () => harness.doc.children[0].raw;
 		return {
@@ -192,10 +191,9 @@ describe('commit on an autolink, whose text is its URL', () => {
 			getTarget: () => null,
 			getCreateTarget: () => null,
 			inlineRange: createInlineRangeCommit({ deps: harness.deps, controller }),
-			events: harness.events,
 			measureRange: () => [],
 			reading: fixtureReading(),
-			textMoves: createTextMoves()
+			track: () => () => {}
 		});
 		const target: LinkTarget = { path: [0], sourceStart: 4 };
 		return { committer, target, raw: () => harness.doc.children[0].raw };
@@ -278,7 +276,8 @@ describe('create entry', () => {
 			onOpen,
 			canOpen: () => true,
 			canEnter: () => true,
-			canOpenCreate: allowCreate
+			canOpenCreate: allowCreate,
+			hold: standingHold
 		});
 		return { card, onOpen };
 	}
@@ -401,7 +400,8 @@ describe('range entry', () => {
 			onOpen: () => {},
 			canOpen: () => window.getSelection()?.isCollapsed !== false,
 			canEnter: () => !crossBlock,
-			canOpenCreate: () => true
+			canOpenCreate: () => true,
+			hold: standingHold
 		});
 	}
 

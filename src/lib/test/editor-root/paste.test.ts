@@ -6,6 +6,7 @@
 // events the editor takes, and a field inside the root kept its paste only by binding none.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRootPaste } from '#lib/components/editor-root/paste.js';
+import { scriptedClip } from '#lib/browser/clipboard.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { registerEditor, __resetActiveEditorForTests } from '#lib/active-editor.js';
 import { parse } from '#lib/core/parser.js';
@@ -65,6 +66,21 @@ function harness(options: HarnessOptions = {}) {
 	const blocks = new Map<string, Partial<BlockComponent>>();
 	const els = new Map<string, HTMLElement>();
 	const bytes = freshBytes(() => doc);
+	// What the paste holds of the document, and how much of it is held as each write lands.
+	let holding = 0;
+	const heldAtWrite: number[] = [];
+	const hold = bytes.hold;
+	bytes.hold = (range) => {
+		const held = hold(range);
+		let open = (holding++, true);
+		return {
+			get stale() {
+				return held.stale;
+			},
+			now: (at) => held.now(at),
+			end: () => (open && holding--, (open = false), held.end())
+		};
+	};
 
 	/** A block's element in the root, editable unless told otherwise. */
 	function block(path: number[], component: Partial<BlockComponent>, editable = true) {
@@ -93,6 +109,7 @@ function harness(options: HarnessOptions = {}) {
 				flushDebouncedCheckpoint: () => {},
 				holdLandings: async (run: () => Promise<unknown>) => [await run(), null],
 				commitSource: async (splice: SourceSplice) => (
+					heldAtWrite.push(holding),
 					commits.push(splice),
 					options.during?.(),
 					true
@@ -103,6 +120,7 @@ function harness(options: HarnessOptions = {}) {
 			activePlugins: noPlugins,
 			pasteCoordinator: {
 				writeAsTyped: (path: readonly number[], raw: string, _before: number, caret: number) => {
+					heldAtWrite.push(holding);
 					leafWrites.push({ path: [...path], raw });
 					options.during?.();
 					return Object.assign(Promise.resolve(true), { admitted: true, keepsCaret: false, caret });
@@ -118,7 +136,18 @@ function harness(options: HarnessOptions = {}) {
 			}
 		} as never,
 		asking: createPluginAsking(),
-		holdRange: () => (selection.ownsRange ? ({} as never) : null),
+		imports: new Map(),
+		// A menu's paste reads the focused block's caret at the press: its end here.
+		keepCaret: (run) => run(),
+		followWrites: () => () => {},
+		liveSelection: () => {
+			const at = document.activeElement
+				?.closest('[data-block-path]')
+				?.getAttribute('data-block-path');
+			const point = at && { path: JSON.parse(at) as number[], offset: 5 };
+			return point ? { anchor: point, focus: point } : null;
+		},
+		holdRange: () => (selection.ownsRange ? { now: () => ({}) as never, release: () => {} } : null),
 		pasteOverRange: async (clip) => (ranged.push(clip.text), true),
 		insertParagraph: async (boundary) => {
 			opened.push(boundary);
@@ -173,7 +202,9 @@ function harness(options: HarnessOptions = {}) {
 		leafWrites,
 		restored,
 		written,
-		errors
+		errors,
+		holding: () => holding,
+		heldAtWrite
 	};
 }
 
@@ -334,7 +365,7 @@ describe('where a paste is aimed', () => {
 
 		const aimed = h.paste.aim();
 		expect(preparePaste).not.toHaveBeenCalled();
-		await aimed?.({ text: '!', plain: false, asksRewrites: true });
+		await aimed?.(scriptedClip('!', true));
 		// Text in one block is that block's own write, never the splice.
 		expect(h.leafWrites).toEqual([{ path: [0], raw: 'hello!\n' }]);
 		expect(h.commits).toEqual([]);
@@ -382,6 +413,41 @@ describe('where a paste is aimed', () => {
 	});
 });
 
+// Miss-analysis: no row read what a paste held as it wrote, or after a block refused it or answered
+// bytes that aren't there; the e2e rows read the record only once a paste settled.
+describe('what a paste holds of the document', () => {
+	it.each(['a block’s text', 'a gap'])(
+		'lets go of all of it before it writes in %s',
+		async (at) => {
+			const h = harness();
+			if (at !== 'a gap')
+				h.fire(h.block([0], { preparePaste: answers(1, 4) }), { text: 'one\n\ntwo' });
+			else {
+				h.selection.setGapCaret({ parentPath: [], index: 1 });
+				h.fire(document.body, { text: 'one\n\ntwo' });
+			}
+			await vi.waitFor(() => expect(h.heldAtWrite.length).toBeGreaterThan(0));
+			expect(h.heldAtWrite).toEqual(h.heldAtWrite.map(() => 0));
+			expect(h.holding()).toBe(0);
+		}
+	);
+
+	it('lets the block’s records go where its answer names no bytes', () => {
+		const h = harness();
+		const finish = vi.fn();
+		h.fire(h.block([0], { preparePaste: () => ({ start: 99, end: 99, finish }) as never }));
+		expect(finish).toHaveBeenCalledWith(true);
+		expect(h.holding()).toBe(0);
+	});
+
+	it('holds nothing once a block refused the paste', async () => {
+		const h = harness();
+		h.fire(h.block([0], { preparePaste: () => null }));
+		await Promise.resolve();
+		expect(h.holding()).toBe(0);
+	});
+});
+
 // Miss-analysis: the only swap row had the document replaced before the paste began, so no row
 // retired it while a paste waited on the clipboard, an import or its own commit.
 describe('a paste whose document a swap replaced on the way', () => {
@@ -400,16 +466,12 @@ describe('a paste whose document a swap replaced on the way', () => {
 		const { h, swap } = swappable();
 		const aimed = h.paste.aim()!;
 		swap();
-		expect(await aimed({ text: 'x', plain: false, asksRewrites: true })).toBe(false);
+		expect(await aimed(scriptedClip('x', true))).toBe(false);
 		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
 
 	it.each([
-		[
-			'a menu',
-			(h: ReturnType<typeof harness>) =>
-				h.paste.aim()!({ text: 'x', plain: false, asksRewrites: true })
-		],
+		['a menu', (h: ReturnType<typeof harness>) => h.paste.aim()!(scriptedClip('x', true))],
 		[
 			'insertMarkdown',
 			(h: ReturnType<typeof harness>) =>
@@ -498,22 +560,66 @@ describe('a paste carrying images', () => {
 		expect(h.leafWrites).toHaveLength(1);
 	});
 
-	it('asks the block where before the import waits', () => {
+	// Miss-analysis: every picture row fired a paste event, and the menu rows read text alone.
+	it('from a menu, hands the read’s pictures to the host’s import, as a paste event does', async () => {
+		const h = harness({ onPasteImage: async () => '![[shot.png]]' });
+		const el = h.block([0], { preparePaste: answers(5) });
+		el.tabIndex = 0;
+		el.focus();
+
+		expect(await h.paste.aim()?.({ ...scriptedClip('', true), files: [pngFile()] })).toBe(true);
+		expect(h.leafWrites).toEqual([{ path: [0], raw: 'hello![[shot.png]]\n' }]);
+	});
+
+	/** A paste of `files` by a paste event, or by a menu whose read carried them. */
+	const PICTURE_ROUTES = [
+		[
+			'a paste event',
+			(h: ReturnType<typeof harness>, el: HTMLElement, files: File[]) =>
+				void h.fire(el, { text: '', files })
+		],
+		[
+			'a menu',
+			(h: ReturnType<typeof harness>, el: HTMLElement, files: File[]) => {
+				el.tabIndex = 0;
+				el.focus();
+				void h.paste.aim()?.({ ...scriptedClip('', true), files });
+			}
+		]
+	] as const;
+
+	// Miss-analysis: only the paste event's route asked the block before the import, so a menu's
+	// picture landed at wherever the caret had moved in the block by the host's answer.
+	it.each(PICTURE_ROUTES)('from %s, asks the block where before the import waits', (_, paste) => {
 		const h = harness({ onPasteImage: () => new Promise(() => {}) });
 		const preparePaste = answers(0);
-		const el = h.block([0], { preparePaste });
-
-		h.fire(el, { text: '', files: [pngFile()] });
+		paste(h, h.block([0], { preparePaste }), [pngFile()]);
 		expect(preparePaste).toHaveBeenCalledOnce();
 	});
 
-	it('reports an imported image that found nowhere to land', async () => {
-		const h = harness({ onPasteImage: async () => '![[shot.png]]' });
-		const el = h.block([0], { preparePaste: () => null });
-
-		h.fire(el, { text: '', files: [pngFile()] });
-		await vi.waitFor(() => expect(h.errors.map((e) => e.origin)).toEqual(['clipboard']));
+	it.each(PICTURE_ROUTES)('from %s, lets the block go once the host declined', async (_, paste) => {
+		const h = harness({ onPasteImage: async () => null });
+		const finish = vi.fn();
+		paste(h, h.block([0], { preparePaste: () => ({ start: 0, end: 0, finish }) as never }), [
+			pngFile()
+		]);
+		await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true));
+		expect(finish).toHaveBeenCalledOnce();
+		expect([h.commits, h.leafWrites]).toEqual([[], []]);
 	});
+
+	// Miss-analysis: the refusing block's row fired a paste event alone, so a menu's second ask
+	// of a block that answered null went unseen.
+	it.each(PICTURE_ROUTES)(
+		'from %s, asks a block that refuses once, and reports the picture that found nowhere to land',
+		async (_, paste) => {
+			const h = harness({ onPasteImage: async () => '![[shot.png]]' });
+			const preparePaste = vi.fn(() => null);
+			paste(h, h.block([0], { preparePaste }), [pngFile()]);
+			await vi.waitFor(() => expect(h.errors.map((e) => e.origin)).toEqual(['clipboard']));
+			expect(preparePaste).toHaveBeenCalledOnce();
+		}
+	);
 
 	it('reports nothing for an imported image a shown source drafted', async () => {
 		const h = harness({ onPasteImage: async () => '![[shot.png]]' });

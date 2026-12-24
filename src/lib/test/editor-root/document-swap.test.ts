@@ -51,6 +51,7 @@ describe('the swap commit sequence', () => {
 			grammar,
 			currentSource: () => (adopted ? serialize(adopted) : 'held\n'),
 			stamps: { retire: step('stamps') },
+			holds: { drop() {} },
 			doc: () => adopted ?? initDocument('held\n', defaultGrammarView).doc,
 			drafts: {
 				closeAll: (cause) => void order.push(`drafts:${cause}`),
@@ -80,6 +81,7 @@ describe('the swap commit sequence', () => {
 			layout: { forgetMeasuredHeights: step('heights') },
 			undoManager: { clear: step('undo') },
 			caretMemory: { forget: step('caret') },
+			view: { takePins: () => () => {} },
 			menus: { closeAll: (cause) => void order.push(`menus:${cause}`) },
 			selection,
 			adoptLinkReferences: (resolver, signature) => {

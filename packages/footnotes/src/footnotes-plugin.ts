@@ -79,14 +79,15 @@ const definition = container<DefinitionData>({
 	},
 	sample: '[^1]: A footnote definition.\n    with an indented continuation.\n',
 	insert: { none: 'a definition is typed below the text that cites it' },
+	depends: citedLabels,
 	draw: svelteBlock(DefinitionView)
 });
 
 /** GFM footnotes: list `footnotes` in an editor's plugins. */
 export const footnotes = definePlugin({
 	name: 'footnotes',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes: () => ({ blocks: [definition], inlines: [reference] })
 });
 

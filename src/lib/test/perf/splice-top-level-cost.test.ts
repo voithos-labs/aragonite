@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { docPathFrom } from '#lib/core/coordinate-spaces.js';
 import { serialize } from '#lib/core/serializer.js';
 import { createUndoController } from '#lib/editor-actions/commit/undo-controller.js';
-import type { ByteChange } from '#lib/tree-operations/byte-changes.js';
+import type { Change } from '#lib/core/change.js';
 import { makeEditorActionsDeps } from '#lib/test/harness/editor-actions.js';
 import {
 	disablePerfInstruments,
@@ -22,7 +22,7 @@ const paragraphs = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}
 const lineAt = (source: string, i: number) => source.indexOf(`line ${i}\n`);
 
 /** Each splice's changes to a document of `n` paragraphs, whose bytes are `source`. */
-const SPLICES: Record<string, (source: string, n: number) => ByteChange[]> = {
+const SPLICES: Record<string, (source: string, n: number) => Change[]> = {
 	'a letter in one block': (source) => [
 		{ from: lineAt(source, 3), to: lineAt(source, 3), insert: 'X' }
 	],
@@ -38,7 +38,7 @@ const SPLICES: Record<string, (source: string, n: number) => ByteChange[]> = {
 };
 
 /** Top-level blocks measured over one splice commit in a document of `n` blocks. */
-async function measuredOver(n: number, changesOf: (source: string, n: number) => ByteChange[]) {
+async function measuredOver(n: number, changesOf: (source: string, n: number) => Change[]) {
 	const { deps } = makeEditorActionsDeps(paragraphs(n));
 	// Asked first, as any reader of a position leaves it, so the count is the splice's own.
 	void deps.bytes.measured().starts.length;

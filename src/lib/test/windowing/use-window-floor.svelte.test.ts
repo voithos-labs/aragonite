@@ -27,7 +27,11 @@ const OFF: WindowResult = { ...WINDOWED, active: false, floorPx: 0 };
 
 /** A box whose `min-height` writes are recorded in order, and a window the test can move.
  *  `moveAgain` runs after each render, before the floor's release, as a batched height pass does. */
-function mountFloor(initial: WindowResult, moveAgain?: (win: WindowResult) => WindowResult | null) {
+function mountFloor(
+	initial: WindowResult,
+	moveAgain?: (win: WindowResult) => WindowResult | null,
+	afterMeasures?: (run: () => void) => void
+) {
 	const writes: string[] = [];
 	const box = document.createElement('div');
 	Object.defineProperty(box.style, 'minHeight', {
@@ -42,7 +46,8 @@ function mountFloor(initial: WindowResult, moveAgain?: (win: WindowResult) => Wi
 		});
 		useWindowFloor(
 			() => box,
-			() => win
+			() => win,
+			afterMeasures
 		);
 	});
 	flushSync();
@@ -81,6 +86,30 @@ describe('useWindowFloor', () => {
 		floor.move(OFF);
 		floor.move({ ...OFF, end: 12 });
 		expect(floor.writes).toEqual([]);
+		floor.stop();
+	});
+
+	// Miss-analysis: every row let go at the render's end, so none saw the page end clamp the
+	// scroll between that and the correction the mounted blocks still owed.
+	it('near the list’s end, holds until the measures and their correction are in, never shrinking', () => {
+		const waiting: (() => void)[] = [];
+		const atEnd = { ...WINDOWED, end: 30, bottomSpacerPx: 0 };
+		const floor = mountFloor(atEnd, undefined, (run) => waiting.push(run));
+		expect(floor.writes).toEqual(['1200px']);
+		floor.move({ ...atEnd, floorPx: 1100 });
+		expect(floor.writes).toEqual(['1200px', '1200px']);
+		waiting.splice(0).forEach((run) => run());
+		expect(floor.writes.at(-1)).toBe('');
+		floor.stop();
+	});
+
+	it('away from the list’s end, lets go at the render’s end', () => {
+		const waiting: (() => void)[] = [];
+		// Mounted: 200px; below it, more than a window's worth of the list.
+		const far = { ...WINDOWED, topSpacerPx: 300, bottomSpacerPx: 700 };
+		const floor = mountFloor(far, undefined, (run) => waiting.push(run));
+		expect(floor.writes).toEqual(['1200px', '']);
+		expect(waiting).toEqual([]);
 		floor.stop();
 	});
 });

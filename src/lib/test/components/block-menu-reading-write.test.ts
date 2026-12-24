@@ -56,6 +56,7 @@ async function removeFenceAfterSwitchToReading() {
 		insertBelow: async () => true,
 		clipboard: { take: () => null, pasteTarget: () => null, copyOf: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
+		bytes: editor.deps.bytes,
 		inserts: () => [],
 		activation: noPlugins,
 		reading: fixtureReading(),

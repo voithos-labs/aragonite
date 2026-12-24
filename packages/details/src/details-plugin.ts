@@ -22,8 +22,8 @@ const TAG_END = '(?=[ \\t\\v\\f\\r/>]|$)';
 /** Collapsible `<details>` sections: list `details` in an editor's plugins. */
 export const details = definePlugin({
 	name: 'details',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	contributes: () => ({
 		blocks: [
 			container<DetailsData>({

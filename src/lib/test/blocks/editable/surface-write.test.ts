@@ -3,7 +3,7 @@
 // restore would fight that landing.
 // Miss-analysis: every write site parked a caret on `admitted` alone, and no test stubbed a write
 // that reported it had placed the caret, so the field had no reader and nothing noticed.
-import { fixtureReading } from '../../harness/fixture-grammar';
+import { documentOf, fixtureReading } from '../../harness/fixture-grammar';
 import { describe, expect, it, vi } from 'vitest';
 import type { BlockEditActions } from '#lib/action-contracts.js';
 import type { NodeView } from '#lib/core/node-views.js';
@@ -42,7 +42,7 @@ function writerOver(raw: string, keepsCaret: boolean, reading = fixtureReading()
 		getNode: () => node,
 		getIndex: () => 0,
 		getPath: () => [0],
-		getDoc: () => parse(''),
+		getDoc: () => documentOf(node),
 		blockEdit,
 		kindCue: { afterTypedWrite: async () => {}, labelAt: () => undefined, dismiss: () => {} },
 		getPreEditOffset: () => 0,

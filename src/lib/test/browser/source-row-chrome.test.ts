@@ -6,6 +6,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
 	CONTENT_EMPTY_ATTR,
+	NAME_HIDDEN_ATTR,
 	PRESS_HELD_ATTR,
 	SOURCE_AT_CARET_ATTR,
 	hidesRowSource,
@@ -101,4 +102,16 @@ describe('an untitled source-at-caret row', () => {
 		expect(screenVisibilityOf(row).chromePaints).toBe(false);
 		expect(hidesRowSource(row)).toBe(true);
 	});
+});
+
+describe('a row whose type has one name, in live mode', () => {
+	for (const title of ['Title', ''])
+		it(`never paints its markers, ${title ? 'titled' : 'untitled'} and focused`, () => {
+			const { row, marker } = mountRow({ mode: 'live', title, hostFocused: true, focused: true });
+			row.removeAttribute(SOURCE_AT_CARET_ATTR);
+			row.setAttribute(NAME_HIDDEN_ATTR, '');
+			expect(screenVisibilityOf(row).chromePaints).toBe(false);
+			expect(isHiddenMarkerRoot(marker, row)).toBe(true);
+			expect(hidesRowSource(row)).toBe(false);
+		});
 });

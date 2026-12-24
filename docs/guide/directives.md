@@ -98,7 +98,7 @@ Each one wins over the generic reading with no ordering, in the editors that lis
 
 ### The opener line
 
-You don't build the first line. The grammar takes `:::note Heads up` verbatim and puts it in front of the box's body, as child 0 of kind `directiveOpenerLine`. It's a line you type in, with `:::note` drawn dimmed while you edit it, so the title is just the text after the name. Three things follow from that:
+You don't build the first line. The grammar takes `:::note Heads up` verbatim and puts it in front of the box's body, as child 0 of kind `directiveOpenerLine`. It's a line you type in, with `:::note` drawn dimmed while you edit it, so the title is just the text after the name. (If your type has only the one name, live mode hides it even then: there's no other to type.) Three things follow from that:
 
 - **Reading the title.** The box's `title` says what it is and where it sits on that line, past the name and the spaces after it:
 

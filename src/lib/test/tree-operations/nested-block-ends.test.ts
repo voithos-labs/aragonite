@@ -222,7 +222,7 @@ function staleAfterWrite(
 	const capture = captureChange(live.doc, null);
 	const other = source[at] === 'Z' ? 'Y' : 'Z';
 	live.doc = parse(source.slice(0, at) + other + source.slice(at + 1), { grammar });
-	registry.record(changeAfter(live.doc, capture, null));
+	registry.record(changeAfter(live.doc, capture, null, null));
 	return draft.stale;
 }
 

@@ -5,7 +5,7 @@
  */
 
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Document } from '../../core/nodes';
 import type { EditorSelection, Landing } from '../../selection/primitives';
 import type { LandOptions } from '../../selection/caret-landing';
@@ -23,6 +23,7 @@ import { admitsSnapshot, admitsWrite, startsAlone } from './reading-write-gate';
 import { createCommitFrame, reportWriteError, type FrameHistory } from './commit-frame';
 import { createLeafCommit } from './leaf-commit';
 import { createByteSplice } from './byte-splice';
+import { createTrails } from './trails';
 import type { GapCaretSelection } from '../../selection/gap-caret';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
@@ -138,6 +139,7 @@ export function createUndoController(
 
 	function pushEntry(entry: UndoEntry): void {
 		continued = null;
+		trails.pushing(entry);
 		deps.undoManager.push(entry);
 		if (inOpenStep()) {
 			stepEntry = entry;
@@ -254,14 +256,25 @@ export function createUndoController(
 		typingEntry = entry;
 	}
 
+	// Told when a burst ends, so a view that drew a burst's keys cheaply can catch up.
+	const burstEnds = new Set<() => void>();
+	const burstEnded = () => {
+		for (const listener of [...burstEnds]) listener();
+	};
 	const textBatch = createTextBatch({
 		pushSnapshot: pushTypingSnapshot,
 		onEnd: () => {
 			continued = null;
+			burstEnded();
 		}
 	});
+	// A peer's writes are a burst of their own, ended by the peer's pause: a view that draws a burst
+	// cheaply (a big fence's colours) does so until the peer stops, not once per peer key.
+	const peerBatch = createTextBatch({ pushSnapshot: () => {}, onEnd: burstEnded });
 
 	// ── The commit frame ──────────────────────────────────────────────────────
+
+	const trails = createTrails(deps);
 
 	// The stacks from before the current keystroke's typing push, when that push opened an entry:
 	// what a keystroke rolled back in place puts back.
@@ -271,13 +284,14 @@ export function createUndoController(
 		endTypingBurst: textBatch.interrupt,
 		stacksToRestore: (history) => {
 			if (history === 'burst') return burstStacks;
-			return isJoinedPush(history) ? null : deps.undoManager.getStacks();
+			return history === 'remote' || isJoinedPush(history) ? null : deps.undoManager.getStacks();
 		},
 		push: (snapshot, history) => {
-			if (history === 'burst') return;
+			if (history === 'burst' || history === 'remote') return;
 			pushCommitSnapshot(snapshot.path, snapshot.offset, history);
 			lastCommitEntry = deps.undoManager.peekUndo() ?? null;
 		},
+		wrote: (history) => trails.wrote(history),
 		restoreStacks: (stacks) => {
 			deps.undoManager.restoreStacks(stacks);
 			// The entry the burst opened is gone, so the next keystroke opens it again.
@@ -299,9 +313,28 @@ export function createUndoController(
 
 	// Resolves to whether bytes landed; the frame runs before the first await.
 	async function __commit(args: CommitArgs): Promise<boolean> {
-		lastCommitEntry = null;
+		const remote = args.history === 'remote';
+		// Another editor's write leaves the entry the author's next keystroke may join.
+		if (!remote) lastCommitEntry = null;
 		// Read before any await, so an undo or swap during the landing's mount makes it give up.
 		const stamp = deps.caretLanding.generation();
+		// A local write holds a peer's changes until its caret is placed: its landing looks its node up
+		// then, and a peer's write landing first would move it. Another editor's write holds nothing.
+		const release = remote ? null : deps.holds.hold(false);
+		if (remote) {
+			peerBatch.keystroke([], 0);
+			peerBatch.armPause();
+			// Before the frame asks whether anyone reads the write's changes, so it hands its own.
+			trails.beforeRemote();
+		}
+		try {
+			return await written(args, remote, stamp);
+		} finally {
+			release?.();
+		}
+	}
+
+	async function written(args: CommitArgs, remote: boolean, stamp: number): Promise<boolean> {
 		let endings: ReturnType<typeof documentLineEndings> = null;
 		const outcome = runFrame({
 			...args,
@@ -311,7 +344,7 @@ export function createUndoController(
 			},
 			check: (written) => {
 				args.check?.(written);
-				assertLineEndingPairsKept(deps.doc, endings);
+				if (!remote) assertLineEndingPairsKept(deps.doc, endings);
 				// A missed copy before write corrupts the newest undo entry, so the commit catches it
 				// rather than some distant undo (G1.9). Never throws.
 				assertUndoTopIntegrity(deps.undoManager.peekUndo() ?? undefined);
@@ -319,7 +352,7 @@ export function createUndoController(
 		});
 		// A refused write lands nothing, while a discarded no-op still lands.
 		if (outcome === 'refused' || outcome === 'failed') return false;
-		await tick();
+		await rendered();
 		// Awaited, so the promise every caller holds means "the caret is placed". No rollback on a
 		// throw: the commit succeeded and the tree is correct, so it is reported and the next runs.
 		try {
@@ -340,7 +373,8 @@ export function createUndoController(
 		landing: Landing | GapCaretSelection,
 		stamp: number
 	): HeldLanding {
-		const opts: LandOptions = { stamp, reveal: args.reveal, removal: args.removal };
+		const { reveal, removal } = args;
+		const opts: LandOptions = { stamp, reveal, removal, away: args.away?.() };
 		return {
 			async place() {
 				try {
@@ -406,6 +440,11 @@ export function createUndoController(
 		continueTypingBurst,
 		endContinuedBurst: () => {
 			continued = null;
+		},
+		typingBurstOpen: () => textBatch.isOpen() || peerBatch.isOpen(),
+		onTypingBurstEnd: (listener) => {
+			burstEnds.add(listener);
+			return () => void burstEnds.delete(listener);
 		},
 		holdLandings,
 		// The snapshot's answer is the write gate's, with no warning.

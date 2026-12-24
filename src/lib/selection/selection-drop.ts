@@ -5,7 +5,7 @@
  * lands as a paste of its data where a click at the drop point puts the caret.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../rendered';
 import { emitClipboardError, type EditorEvents } from '../editor-events';
 import {
 	dropCarries,
@@ -18,18 +18,21 @@ import {
 import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
 import type { RangeCoverage } from './range-coverage';
 import type { DropPoint } from './dead-space-caret';
-import { rawOffsetAt, rawRangeToDomRange } from '../browser/offsets';
+import { rawOffsetAt } from '../browser/offsets';
 import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
-import { caretRectAt } from '../browser/visual-lines';
+import { caretRectAtRaw } from '../browser/visual-lines';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { blockNearPoint } from './nearest-block';
 import { findSurfacePathForElement } from './path-lookup';
 import { readNativeSelection } from '../browser/selection-read';
 import { charOffsetOf } from './primitives';
 import { pathsEqual } from './path-math';
+import { childGapAtPoint } from './block-hit-test';
+import { slotOfGap } from './range-bytes';
 import {
 	draggedRange,
-	draggedSpan,
+	heldSpan,
+	dragSeed,
 	dropsInside,
 	dropThroughCore,
 	dragRemoval,
@@ -52,12 +55,22 @@ export interface SelectionDropDeps {
 	paintedRangeAt(target: EventTarget | null): RangeCoverage | null;
 	/** Where a drop at a viewport point lands, read once for its drop caret and its landing. */
 	dropPointAt(x: number, y: number): DropPoint | null;
-	/** The paste entry, which lands a drop from outside once its caret is placed. */
+	/** The paste entry, which lands a drop from outside once its caret is placed, and pictures
+	 *  dropped on a box that takes children at their slot. */
 	pasteEntry: {
 		takesDropAt(target: EventTarget | null, root: HTMLElement): boolean;
-		importsImages(): boolean;
+		canImportImages(): boolean;
 		dropAt(clip: ClipboardRead): Promise<boolean>;
+		importImages(files: readonly File[], path: readonly number[] | null, slot: number): unknown;
 	};
+	/** Tells the box at `at.path` the slot a drag over it would land at; null tells it none does. */
+	setDragSlot(at: ChildSlot | null): void;
+}
+
+/** A child slot of the box at `path`, as `Block.children` counts them. */
+export interface ChildSlot {
+	path: readonly number[];
+	slot: number;
 }
 
 /** Where the drop caret stands, in viewport coordinates. */
@@ -72,10 +85,14 @@ export interface DropCaretRect {
 const DECLINED = 'declined';
 type DragStash = DraggedRange | typeof DECLINED;
 
+/** A drag's end lets go of the range it held, so writes stop being recorded for it. */
+const release = (stash: DragStash | null) => void (stash !== DECLINED && stash?.release());
+
 // ── Public entry ───────────────────────────────────────────────────────────
 
 export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	let source: DragStash | null = null;
+	let slotShown: ChildSlot | null = null;
 	// Where the painted caret stands. A drag fires `dragover` over and over at one position,
 	// and only a move to a different drop point has a new caret to draw.
 	let caretAt: { path: number[]; offset: number } | null = null;
@@ -106,12 +123,33 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		deps.setDropCaret(rect);
 	}
 
+	/** Where pictures dragged from outside at `e` land as children of a box whose type takes them,
+	 *  with the host importing images; any file at all where the engine lists no items yet. */
+	function slotOutside(e: DragEvent): ChildSlot | null {
+		const transfer = e.dataTransfer;
+		if (!transfer?.types.includes('Files') || editorDragInFlight() || deps.isReadOnly())
+			return null;
+		const items = [...transfer.items];
+		if (items.length && !items.some((item) => item.type.startsWith('image/'))) return null;
+		if (!deps.pasteEntry.canImportImages()) return null;
+		const doc = deps.paste.getDoc();
+		const gap = childGapAtPoint(deps.editorRoot, doc, e.clientX, e.clientY);
+		return gap && { path: gap.parentPath, slot: slotOfGap(doc, gap) };
+	}
+
+	// Written only when the slot moves: a drag fires `dragover` many times a second.
+	function showSlot(at: ChildSlot | null): void {
+		if (at?.slot === slotShown?.slot && pathsEqual(at?.path ?? [], slotShown?.path ?? [])) return;
+		slotShown = at;
+		deps.setDragSlot(at);
+	}
+
 	/** Whether `e` is a drag from outside the editor whose drop lands here as a paste. */
 	function takesOutside(e: DragEvent): boolean {
 		// A drag that started in this editor and is not its selection (a plugin's own handle) stays
 		// the browser's; another editor's lands here as a paste.
 		if (editorDragInFlight()?.root === deps.editorRoot || deps.isReadOnly()) return false;
-		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.importsImages());
+		const carries = dropCarries(e.dataTransfer, deps.pasteEntry.canImportImages());
 		return carries && deps.pasteEntry.takesDropAt(e.target, deps.editorRoot);
 	}
 
@@ -135,17 +173,26 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	/** A drop from outside: the caret placed as a click at the point places it, then the paste. The
 	 *  point is read before anything moves focus, which can redraw the lines above it. */
 	function dropFromOutside(e: DragEvent): void {
-		if (e.defaultPrevented || !takesOutside(e)) return;
+		if (e.defaultPrevented) return;
+		const slot = slotOutside(e);
+		if (slot) {
+			e.preventDefault();
+			deps.pasteEntry.importImages([...e.dataTransfer!.files], slot.path, slot.slot);
+			return;
+		}
+		if (!takesOutside(e)) return;
 		const at = deps.dropPointAt(e.clientX, e.clientY);
 		if (onDrawnBlock(at)) return;
 		e.preventDefault();
 		const clip = readDropEvent(e);
 		if (!at) return;
-		// Another editor's selection moves unless a copy key is held: that editor takes it out.
+		// Another editor's selection moves unless a copy key is held: that editor takes it out, and
+		// the drag in flight ends here, so its own end leaves the range held for the removal.
 		const moved = isCopyDrag(e) ? undefined : editorDragInFlight()?.remove;
+		if (moved) noteEditorDrag(null);
 		at.place();
-		// A block that shows its source on arrival takes focus a tick after the caret lands.
-		void tick()
+		// A block that shows its source on arrival takes focus in the render after the caret lands.
+		void rendered()
 			.then(() => deps.pasteEntry.dropAt(clip))
 			.then((landed) => landed && moved?.())
 			.catch((error) => emitClipboardError(deps.events, { error }));
@@ -156,8 +203,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const painted = deps.paintedRangeAt(e.target);
 		const span = painted ? null : readSelectionSource(deps, e.target);
 		const taken = span === DECLINED ? null : span;
-		if (painted) source = draggedRange(paste, painted);
-		else source = taken ? draggedSpan(paste, taken) : span && DECLINED;
+		// A start the page cancelled has no end, so its range is let go of at the next.
+		release(source);
+		const carried = painted ? draggedRange(paste, painted) : taken && heldSpan(paste, taken);
+		source = painted || span ? (carried ?? DECLINED) : null;
 		const write = painted
 			? rangeClipboard(paste.bytes, painted, paste.reading)
 			: taken && blockRangeClipboard(paste.bytes, taken.path, taken, paste.reading);
@@ -175,15 +224,26 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	};
 
 	/** `dragged`'s removal once a drop into another editor moved it, one entry on this editor's
-	 *  own undo stack. */
+	 *  own undo stack; it lets go of the range once run. */
 	function remover(dragged: DraggedRange): () => Promise<void> {
 		const remove = dragRemoval(deps.paste, dragged);
-		return () => deps.paste.controller.undoStep(dragged.seed, remove);
+		return async () => {
+			const seed = dragSeed(dragged);
+			try {
+				if (seed) await deps.paste.controller.undoStep(seed, remove);
+			} finally {
+				dragged.release();
+			}
+		};
 	}
+	// Every editor hears a drag's end, and only the dragging one ends its record. A record another
+	// editor's drop ended already has a removal pending, which lets go of the range itself.
 	const onDragEnd = () => {
+		if (editorDragInFlight()) release(source);
 		source = null;
 		hideCaret();
-		noteEditorDrag(null);
+		showSlot(null);
+		if (editorDragInFlight()?.root === deps.editorRoot) noteEditorDrag(null);
 	};
 	/** This editor's selection drag in flight: a stash whose start the page cancelled is none. */
 	const ownDrag = (): DragStash | null =>
@@ -192,6 +252,10 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	// drop handler below must run to cancel the browser's pair of native edits.
 	const onDragOver = (e: DragEvent) => {
 		const from = ownDrag();
+		const slot = from ? null : slotOutside(e);
+		showSlot(slot);
+		// The box draws its own cue, so the editor's drop caret stands nowhere over it.
+		if (slot) return (e.preventDefault(), hideCaret());
 		if (!from) return takesOutside(e) ? overFromOutside(e) : undefined;
 		e.preventDefault();
 		drawCaretAt(from, e.clientX, e.clientY, isCopyDrag(e));
@@ -199,25 +263,35 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	// `dragleave` also fires for every child the pointer crosses, so the caret goes only once
 	// the point is outside the editor's own box.
 	const onDragLeave = (e: DragEvent) => {
-		if (caretAt && !isInside(deps.editorRoot, e.clientX, e.clientY)) hideCaret();
+		// A leave into no element is a drag cancelled or gone from the window, wherever its point.
+		if (!e.relatedTarget) showSlot(null);
+		if (isInside(deps.editorRoot, e.clientX, e.clientY)) return;
+		hideCaret();
+		showSlot(null);
 	};
 	const onDrop = (e: DragEvent) => {
 		const from = ownDrag();
+		if (from !== source) release(source);
 		source = null;
 		hideCaret();
+		showSlot(null);
 		if (!from) return dropFromOutside(e);
 		// Before every decline below, not after: the browser's two edits land separately and its
 		// undo is not the editor's, so a declined shape changes nothing rather than half of it.
 		e.preventDefault();
-		if (from === DECLINED || deps.isReadOnly()) return;
-		const target = dropTarget(deps, e.clientX, e.clientY);
-		if (!target) return;
+		if (from === DECLINED) return;
+		const target = deps.isReadOnly() ? null : dropTarget(deps, e.clientX, e.clientY);
+		const seed = target && dragSeed(from);
+		if (!target || !seed) return from.release();
 		// One entry for the drop and a write its landing sets off (an emptied heading's `# ` dropped).
 		const drop = () => dropThroughCore(deps.paste, from, target, isCopyDrag(e));
-		void deps.paste.controller.undoStep(from.seed, drop).catch((error) => {
-			// The host hears of a drop that threw on the channel paste errors use.
-			emitClipboardError(deps.events, { error, path: [...from.seed.path] });
-		});
+		void deps.paste.controller
+			.undoStep(seed, drop)
+			.catch((error) => {
+				// The host hears of a drop that threw on the channel paste errors use.
+				emitClipboardError(deps.events, { error, path: [...seed.path] });
+			})
+			.finally(() => from.release());
 	};
 	// Every drag's end on the page takes the drop caret down: a drag cancelled over the editor sends
 	// it no `dragleave`, and a native drop sends its node's `dragend` elsewhere (Chromium).
@@ -232,6 +306,9 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 	return () => {
 		// A reinstall mid-drag hands the new listeners no caret to clear, so it goes here.
 		hideCaret();
+		showSlot(null);
+		// A drag in flight from here lets go of its range at its end, which still comes.
+		if (editorDragInFlight()?.root !== deps.editorRoot) release(source);
 		page.removeEventListener('dragend', onDragEnd, true);
 		deps.editorRoot.removeEventListener('dragstart', onDragStart);
 		deps.editorRoot.removeEventListener('dragenter', onDragOver);
@@ -291,8 +368,7 @@ function dropCaretRect(root: HTMLElement, path: number[], offset: number): DropC
 	const el = blockContentElAt(root, path);
 	if (!el) return null;
 	const at = charOffsetOf({ path, offset }, 'selection-drop:caret');
-	const range = rawRangeToDomRange(el, at, at);
-	const rect = range && caretRectAt(el, range.startContainer, range.startOffset);
+	const rect = caretRectAtRaw(el, at);
 	if (rect && rect.height > 0) return { left: rect.left, top: rect.top, height: rect.height };
 	const box = el.getBoundingClientRect();
 	return box.height > 0 ? { left: box.left, top: box.top, height: box.height } : null;

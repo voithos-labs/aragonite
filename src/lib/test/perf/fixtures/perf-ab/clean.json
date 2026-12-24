@@ -1,0 +1,615 @@
+{
+	"refs": [
+		{
+			"name": "81c40dd5a",
+			"sha": "81c40dd5a"
+		},
+		{
+			"name": "46bdaddcd",
+			"sha": "46bdaddcd"
+		}
+	],
+	"rounds": 6,
+	"runs": [
+		{
+			"ref": "81c40dd5a",
+			"round": 1,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.872,
+					"p95Ms": 3.952,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.003,
+					"p95Ms": 8.734,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.607,
+					"p95Ms": 6.081,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.339,
+					"p95Ms": 3.281,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 1,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.759,
+					"p95Ms": 4.506,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.006,
+					"p95Ms": 6.569,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.582,
+					"p95Ms": 5.854,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.232,
+					"p95Ms": 3.239,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "81c40dd5a",
+			"round": 2,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.817,
+					"p95Ms": 4.251,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.988,
+					"p95Ms": 6.006,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.593,
+					"p95Ms": 6.182,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.234,
+					"p95Ms": 3.561,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 2,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.881,
+					"p95Ms": 3.88,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 4.024,
+					"p95Ms": 6.795,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.588,
+					"p95Ms": 6.255,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.354,
+					"p95Ms": 3.312,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "81c40dd5a",
+			"round": 3,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.814,
+					"p95Ms": 3.782,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.986,
+					"p95Ms": 6.257,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.561,
+					"p95Ms": 5.998,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.292,
+					"p95Ms": 3.902,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 3,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.805,
+					"p95Ms": 3.984,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.975,
+					"p95Ms": 5.985,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.586,
+					"p95Ms": 6.194,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.261,
+					"p95Ms": 3.214,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "81c40dd5a",
+			"round": 4,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.874,
+					"p95Ms": 3.881,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.997,
+					"p95Ms": 5.962,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.555,
+					"p95Ms": 6.123,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.273,
+					"p95Ms": 3.016,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 4,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.802,
+					"p95Ms": 4.393,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.988,
+					"p95Ms": 5.607,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.598,
+					"p95Ms": 6.171,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.298,
+					"p95Ms": 3.871,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "81c40dd5a",
+			"round": 5,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.755,
+					"p95Ms": 4.189,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.994,
+					"p95Ms": 5.665,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.625,
+					"p95Ms": 6.058,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.226,
+					"p95Ms": 3.887,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 5,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.783,
+					"p95Ms": 4.109,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.972,
+					"p95Ms": 5.876,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.581,
+					"p95Ms": 6.198,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.234,
+					"p95Ms": 3.665,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "81c40dd5a",
+			"round": 6,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.814,
+					"p95Ms": 4.19,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.998,
+					"p95Ms": 6.805,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.591,
+					"p95Ms": 6.242,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.256,
+					"p95Ms": 3.967,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		},
+		{
+			"ref": "46bdaddcd",
+			"round": 6,
+			"rows": {
+				"alert-letter": {
+					"order": 62,
+					"label": "main-thread ms: a letter typed in a > [!NOTE] body",
+					"key": [],
+					"p50Ms": 2.784,
+					"p95Ms": 3.862,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"calibrate": {
+					"order": 59,
+					"label": "main-thread ms: the probe's own script and layout, the runner's speed",
+					"key": [],
+					"p50Ms": 3.988,
+					"p95Ms": 5.797,
+					"change": {
+						"blocks": 0,
+						"bytes": 0
+					}
+				},
+				"move-box": {
+					"order": 67,
+					"label": "main-thread ms: ArrowRight in a :::note body, occurrences marked",
+					"key": [],
+					"p50Ms": 1.608,
+					"p95Ms": 6.23,
+					"change": {
+						"blocks": 0,
+						"bytes": 41
+					}
+				},
+				"plain-letter": {
+					"order": 60,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 2.265,
+					"p95Ms": 3.631,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				}
+			}
+		}
+	]
+}

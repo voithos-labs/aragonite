@@ -1,0 +1,25 @@
+/* The harness strip: its title row above, then one child at a time, side by side. The doubled
+   class outweighs the block list's own scoped `display`. */
+.strip-box .block-list.block-list {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: 100%;
+	grid-template-rows: auto 240px;
+	overflow-x: auto;
+	scroll-snap-type: x mandatory;
+	border-left: 3px solid #0969da;
+}
+.strip-box .block-list > .block-host {
+	grid-row: 2;
+	overflow: hidden;
+	scroll-snap-align: start;
+}
+.strip-box .block-list > .block-host:first-child {
+	grid-row: 1;
+	position: sticky;
+	left: 0;
+}
+/* The drag cue: the box a dragged picture would land in. */
+.strip-box[data-drag-slot] .block-list {
+	outline: 2px solid #0969da;
+}

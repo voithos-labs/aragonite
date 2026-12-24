@@ -86,6 +86,8 @@ export interface Pasted {
 	ended?: true;
 	/** Set where it takes the place of a block held whole: the line under is that block's separator. */
 	inPlace?: true;
+	/** Set where a removal over a range made the place, whose rules spaced what it left. */
+	overRange?: true;
 }
 
 /** The paste of `pasted` over `[from, to)`: a caret, or a range inside one text block's text. */
@@ -456,7 +458,8 @@ function bytesLanded(
 	let read: RangeDoc | undefined;
 	const blocks = () => (seen.blocks = read ??= transformed(doc, lf, pasted.transform));
 	const off = () => (plain ? doc.host.escaped(lf) : blocks().source);
-	const apart = held.holds === 'text' ? null : pasteApart(doc, from, off, held.parent, true);
+	const edges = !pasted.overRange;
+	const apart = held.holds === 'text' ? null : pasteApart(doc, from, off, held.parent, true, edges);
 	if (apart) return apart;
 	const leaf = leafHolding(doc, from, to)?.leaf;
 	// A block whose lines are no body (a link definition) holds no pasted line: lines with text land
@@ -559,7 +562,7 @@ function underBlock(
 ): Edit {
 	const parent = leaf.path.slice(0, -1);
 	const below = doc.layout.block([...parent, leaf.path.at(-1)! + 1]);
-	const edit = pasteApart(doc, below?.from ?? leaf.to, read, parent, true)!;
+	const edit = pasteApart(doc, below?.from ?? leaf.to, read, parent, true, true)!;
 	if (!ended || onBlankLine(doc, edit)) return edit;
 	// The last child's line stays in its container; elsewhere the blank line under is the line.
 	if (!below) return containerLineUnder(doc, at, edit);
@@ -880,6 +883,15 @@ const targetCut = (
 	lead = ''
 ) => cutLeaf(doc, leaf, from, to, { before, after, lead });
 
+/** Byte `at` of `leaf` where the block's cut takes it: its text start where only hidden opening
+ *  runs stand before `at`. */
+function textCutByte(doc: RangeDoc, leaf: LaidBlock, at: number): number {
+	const point = doc.layout.pointAt(at);
+	if (!point || point.path.join() !== leaf.path.join()) return at;
+	const offset = doc.host.leaf.textCut(doc.tree, leaf.path, point.offset, doc.mode);
+	return doc.layout.byteOf(leaf.path, offset) ?? at;
+}
+
 /** `mid` set between the halves of `cut`, a paste over `[from, to)`, each later line behind the
  *  markers there; the caret after it, where the text joined to the second half ends. */
 function betweenHalves(
@@ -937,7 +949,7 @@ function landedOffText(
 	const onSyntax = (b: LaidBlock) => b.from === from && b.text?.from !== from;
 	const starts = visibleAfter && findWithin(doc, from, from, onSyntax);
 	if (starts && textLine(doc, clip, plain)) return bytes(plain ? doc.host.escaped(clip) : clip);
-	const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false) : null;
+	const above = starts ? pasteApart(doc, from, text, starts.path.slice(0, -1), false, true) : null;
 	if (above) return above;
 	// On an empty line no block holds, what lands stays apart from the block under it too.
 	const emptyLine =
@@ -1045,8 +1057,12 @@ function landedAsText(
 	}
 	const line = text.indexOf('\n');
 	// A line break at the text start of a block whose opening stands before its text (a heading's
-	// `# `) takes the block down with its text, as Enter there does.
-	const headed = line === 0 && from === leaf.text!.from && leaf.text!.from > leaf.from;
+	// `# `), or past hidden openers there, takes the block down with its text, as Enter there does.
+	const textStart = leaf.text!.from;
+	const headed =
+		line === 0 &&
+		textCutByte(doc, leaf, from) === textStart &&
+		(textStart > leaf.from || from > textStart);
 	if (line >= 0 && (oneLined || headed)) {
 		const cut = targetCut(doc, target, text.slice(0, line), text.slice(line + 1));
 		const edit = betweenHalves(doc, from, to, cut, '\n');
@@ -1247,7 +1263,7 @@ function landedInTaker(
 	const { follows } = lineAfterCut(doc, leaf, to);
 	const { taker, levels } = taking;
 	const keep = (c: LaidBlock) => c !== taker;
-	const before = displayLines(doc.source.slice(leaf.text!.from, from));
+	const before = displayLines(doc.source.slice(leaf.text!.from, textCutByte(doc, leaf, from)));
 	const textBefore = before.some((line) => !markersOnly(doc, line.text, 0));
 	const inner = takenIn(pasted, first, levels, textBefore);
 	const behind = inner.after === '' ? lead : '';
@@ -1375,7 +1391,7 @@ function landedSplitting(
 	const { leaf } = target;
 	const { clip, first, pasted, lastRaw, lastTakes, lead } = asBlocks;
 	const { onLine } = lineAfterCut(doc, leaf, to);
-	const under = doc.source.slice(leaf.text!.from, from) !== '';
+	const under = textCutByte(doc, leaf, from) > leaf.text!.from;
 	// A box stands in front of text alone (GFM task lists): a block of lines that is no text, pasted
 	// at a to-do's text start, takes the text's place in the bullet, and the box goes.
 	const box = under

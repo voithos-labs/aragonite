@@ -51,8 +51,7 @@ import { createBlockEditActions } from '#lib/editor-actions/block-edit.js';
 import {
 	containerBundleOver,
 	makeEditorActionsDeps,
-	makeNestedHarness,
-	recordingPendingMarks
+	makeNestedHarness
 } from '#lib/test/harness/editor-actions.js';
 import { proseLeaves, type ProseLeaf } from './live-screen-reading';
 import { fixtureReading, renderOptions } from '../harness/fixture-grammar';
@@ -461,8 +460,7 @@ async function pressEdgeKey(
 		setSnapTarget: () => {},
 		isRevealing: () => false,
 		enterWidget: () => {},
-		isReading: () => false,
-		pendingMarks: recordingPendingMarks()
+		isReading: () => false
 	});
 	const event = new KeyboardEvent('keydown', { key, cancelable: true });
 	if (dispatch.handleKeydown(event, asRawOffset(offset) as RawOffset)) return true;

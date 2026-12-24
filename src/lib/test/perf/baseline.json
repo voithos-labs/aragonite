@@ -403,10 +403,40 @@
 			"keystrokeP50Ms": 54.9,
 			"keystrokeP95Ms": 58.2
 		},
+		"many-small-blocks-1MB-remote-insert": {
+			"loadMs": 174.7,
+			"keystrokeP50Ms": 63.7,
+			"keystrokeP95Ms": 77,
+			"derived": "2026-12-21: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50798428048, 50828572848), since the calibration machine is away; re-bless there"
+		},
+		"many-small-blocks-1MB-undo": {
+			"loadMs": 192.5,
+			"keystrokeP50Ms": 73.7,
+			"keystrokeP95Ms": 86.4,
+			"derived": "2026-12-22: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50996189537, attempts 1 and 2), since the calibration machine is away; re-bless there"
+		},
+		"many-small-blocks-1MB-undo-after-remote": {
+			"loadMs": 181.8,
+			"keystrokeP50Ms": 50.3,
+			"keystrokeP95Ms": 76.8,
+			"derived": "2026-12-22: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50996189537, attempts 1 and 2), since the calibration machine is away; re-bless there"
+		},
+		"many-small-blocks-1MB-key-after-remote": {
+			"loadMs": 108.3,
+			"keystrokeP50Ms": 2.5,
+			"keystrokeP95Ms": 2.5,
+			"derived": "2026-12-22: the many-small-blocks-1MB typing row's baseline times this row's ratio to it on two CI runs (50996189537, attempts 1 and 2), since the calibration machine is away; re-bless there"
+		},
 		"giant-single-list-1MB-paste-blocks": {
 			"loadMs": 229.2,
 			"keystrokeP50Ms": 35.0,
 			"keystrokeP95Ms": 38.8
+		},
+		"giant-single-list-1MB-remote-insert": {
+			"loadMs": 239.8,
+			"keystrokeP50Ms": 32.2,
+			"keystrokeP95Ms": 41.7,
+			"derived": "2026-12-21: the paste-blocks row's baseline times this row's ratio to it on two CI runs (50798428048, 50828572848), since the calibration machine is away; re-bless there"
 		},
 		"giant-single-blockquote-1MB-paste-blocks": {
 			"loadMs": 152.9,

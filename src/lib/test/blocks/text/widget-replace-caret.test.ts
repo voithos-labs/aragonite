@@ -8,7 +8,7 @@ import { replaceSelectedWidget } from '#lib/components/blocks/text/widget-intera
 import { selectWidgetWhole } from '#lib/selection/place-caret.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import type { CstNode } from '#lib/core/nodes.js';
-import { fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
+import { documentOf, fixtureReading, topLevelStore } from '../../harness/fixture-grammar';
 import { storedAsAt } from '#lib/tree-operations/stored-as.js';
 import { mountBodyRow } from '../../harness/editor-actions';
 import { refusedWrite, withStoredCaret } from '#lib/editor-actions/stored-caret.js';
@@ -33,7 +33,7 @@ function keyWrite(
 		getNode,
 		getIndex: () => 0,
 		getPath: () => [0],
-		getDoc: () => parse(''),
+		getDoc: () => documentOf(getNode()),
 		blockEdit,
 		kindCue: NO_CUE,
 		getPreEditOffset: () => -1,

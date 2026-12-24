@@ -1,7 +1,7 @@
-// Renders the README performance charts from the committed perf baseline into
-// docs/assets/perf-{keystroke,load}-{light,dark}.svg. Zero dependencies and deterministic
-// (no timestamps — the recorded date and hardware context live in the README caption), so
-// a re-run after a baseline re-bless reproduces the files byte-for-byte.
+// Renders the README performance charts from their own recording, `perf-chart-data.json`, into
+// docs/assets/perf-{keystroke,load}-{light,dark}.svg. The recording is apart from the speed gate's
+// baseline, which holds one desktop's numbers. Its date and machine go in the README caption, so a
+// re-run draws the same files byte for byte.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,35 +9,16 @@ import { fileURLToPath } from 'node:url';
 import { THEMES as BASE_THEMES, esc, textBuilder } from './chart-common.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const baseline = JSON.parse(readFileSync(join(root, 'src/lib/test/perf/baseline.json'), 'utf8'));
+const { rows } = JSON.parse(readFileSync(join(root, 'scripts/docs/perf-chart-data.json'), 'utf8'));
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 
 const SIZES = ['100KB', '1MB', '10MB'];
 
-const byShape = new Map();
-for (const [key, row] of Object.entries(baseline.e2e)) {
-	if (typeof row !== 'object' || !('keystrokeP50Ms' in row)) continue;
-	const m = key.match(/^(.*)-(100KB|1MB|10MB)$/);
-	if (!m) continue;
-	const [, shape, size] = m;
-	if (!byShape.has(shape)) byShape.set(shape, {});
-	byShape.get(shape)[size] = row;
-}
-
-// A chart is a size series, so it draws only the shapes recorded at every size: the
-// `-interior` rows are container-only gate probes and sit outside that contract by design.
-const sizeSeriesShapes = [...byShape.keys()].filter((s) =>
-	SIZES.every((size) => size in byShape.get(s))
-);
-
 function series(metric, exceptionShape) {
-	if (!sizeSeriesShapes.includes(exceptionShape)) {
-		throw new Error(`${exceptionShape}: a chart's exception shape must be recorded at every size`);
-	}
-	const others = sizeSeriesShapes.filter((s) => s !== exceptionShape);
+	const others = Object.keys(rows).filter((shape) => shape !== exceptionShape);
 	const band = SIZES.map((size) => {
-		const values = others.map((s) => byShape.get(s)[size][metric]);
+		const values = others.map((shape) => rows[shape][size][metric]);
 		values.sort((a, b) => a - b);
 		// Odd counts take the middle sample; a bare `length / 2` would index on a half and
 		// yield NaN for every odd series count.
@@ -48,7 +29,7 @@ function series(metric, exceptionShape) {
 			median: values.length % 2 === 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2
 		};
 	});
-	const exception = SIZES.map((size) => byShape.get(exceptionShape)[size][metric]);
+	const exception = SIZES.map((size) => rows[exceptionShape][size][metric]);
 	return { band, exception, otherCount: others.length };
 }
 

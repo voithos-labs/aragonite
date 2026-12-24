@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: no test rebuilt a height table after the mode switch emptied the cache.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { createLayoutState } from '../../windowing/layout-state.svelte';
 import { makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
@@ -30,7 +31,7 @@ describe('a structural rebuild after the check dropped its cache', () => {
 				readHeight: () => MEASURED
 			});
 		}
-		await tick();
+		await rendered();
 		await windowing.revealChild(ANCHOR);
 		const parked = port.scrollTop();
 		expect(parked, 'the scroll rests on measured heights').toBe(ANCHOR * MEASURED);

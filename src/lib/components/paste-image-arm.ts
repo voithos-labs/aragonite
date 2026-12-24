@@ -16,9 +16,13 @@ export interface ImagePasteArmDeps {
 export interface ImagePasteArm {
 	/** The images among a paste's files; empty when no hook is installed. */
 	filesOf(files: readonly File[]): File[];
-	/** Imports `files` in clipboard order: the Markdown the host answered, joined, or ''. */
-	run(files: File[]): Promise<string>;
+	/** Imports `files` in clipboard order: what the host answered for each. */
+	run(files: File[]): Promise<ImageAnswer[]>;
 }
+
+/** The hook's answer for one image: its Markdown, null where it declined, false where it threw
+ *  (reported on `error`). */
+export type ImageAnswer = string | null | false;
 
 export function createImagePasteArm(deps: ImagePasteArmDeps): ImagePasteArm {
 	return {
@@ -27,7 +31,7 @@ export function createImagePasteArm(deps: ImagePasteArmDeps): ImagePasteArm {
 			deps.onPasteImage() ? files.filter((file) => file.type.startsWith('image/')) : [],
 		async run(files) {
 			const importImage = deps.onPasteImage();
-			return importImage ? importAll(deps, importImage, files) : '';
+			return importImage ? importAll(deps, importImage, files) : [];
 		}
 	};
 }
@@ -40,8 +44,8 @@ async function importAll(
 	deps: ImagePasteArmDeps,
 	importImage: PasteImageHook,
 	files: File[]
-): Promise<string> {
-	const markdown: string[] = [];
+): Promise<ImageAnswer[]> {
+	const answers: ImageAnswer[] = [];
 	for (const image of files) {
 		try {
 			const inserted = await importImage({
@@ -49,12 +53,13 @@ async function importAll(
 				mimeType: image.type,
 				suggestedName: image.name || undefined
 			});
-			if (inserted) markdown.push(inserted);
+			answers.push(inserted || null);
 		} catch (error) {
 			// A failed import skips its image and reports a clipboard error, so the host knows
 			// that asset will not appear.
 			emitClipboardError(deps.events, { error });
+			answers.push(false);
 		}
 	}
-	return markdown.join('');
+	return answers;
 }

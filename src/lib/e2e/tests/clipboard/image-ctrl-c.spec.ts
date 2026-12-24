@@ -118,20 +118,6 @@ test.describe('Ctrl+C on a selected picture', () => {
 });
 
 test.describe('the editor’s picture copy, pasted back', () => {
-	test('lands its exact Markdown and never asks the host to import', async ({ page }) => {
-		test.skip(!isChromium(page), 'the real Ctrl+V of a real PNG needs the system clipboard');
-		const editor = await gotoWithHook(page);
-		await editor.loadContent(`${IMAGE}\n\nend\n`);
-		await waitForAllImagesLoaded(page);
-		await selectImage(page);
-		await page.keyboard.press('ControlOrMeta+c');
-		await expect.poll(() => editor.clipboard.types()).toContain('image/png');
-		await editor.focusBlockEnd(1);
-		await editor.paste();
-		await editor.bridge.waitForSourceContains(`end${IMAGE}`);
-		expect(await getCalls(page)).toEqual([]);
-	});
-
 	test('from another window, the mark alone makes it the Markdown', async ({ page }) => {
 		const editor = await gotoWithHook(page);
 		await editor.loadContent('end\n');

@@ -19,7 +19,8 @@ growth pushing content down is what the user expects, so nothing compensates the
 
 Fixtures: `/test/editor?header=on` (a filler panel that toggles between 80px and
 240px, toggled from a control outside the scroll container so the gesture itself
-cannot scroll), and the `entry-header` entry on `/test/flow` for host mode.
+cannot scroll), the `entry-header` entry on `/test/flow` for host mode, and `/test/host-theme`,
+whose header holds plain text.
 
 ## Happy paths
 
@@ -34,6 +35,8 @@ cannot scroll), and the `entry-header` entry on `/test/flow` for host mode.
 - Toggling the header between 80px and 240px while scrolled deep leaves the first visible block at the same viewport position (±1px) and keeps it the same block, growing and shrinking alike. "Deep" matters on the shrink side: the correction is a `scrollTop` write, so it is bounded by the scroll available above (at `scrollTop 20` a −160px correction clamps at 0 and the content slides the remaining 140px, which no write could prevent and is not a defect). The contract holds for `scrollTop ≥ |delta|`.
 - The same toggle at the top of the document (`scrollTop` 0) shifts content down by the full height delta, and `scrollTop` stays 0: no compensation where the header is visible.
 - A plain click on a link inside the header follows the link. What the host puts in the header is not document content, so the editor's modifier-click link policy (plain click edits, Ctrl/Cmd-click activates) does not reach inside the slot.
+- A drag across the header's own text selects that text. A press there is the host's, so the editor's margin drag (the one it runs from empty space) doesn't start, and the click doesn't put a caret in the first block.
+  - Miss-analysis: the margin drag never asked whether a press was in the header, and the only header rows pressed links and fields, which it already skipped.
 - A caret in the header is not the document's caret: `rects.caretRect()` reports null while a host field in the slot holds the browser's selection, and reports normally for a block caret. A consumer polling it would otherwise float a caret-following panel over the host's own title.
 - Switching to reading mode leaves a focused header field focused. Reading mode drops the editor's own caret; the host's own field is not the editor's to blur.
 - A text field in the header keeps its own Find chord: focus inside the slot yields the editor's reserved chords (Mod+F, Mod+H, Escape) to the host, exactly as a field mounted outside the editor does. "Focus is inside the root" stopped meaning "focus is in this editor's content" the moment the slot existed, and a title field losing Find mid-typing is this feature's own use case breaking.

@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures';
 import { EditorPage } from '../editor-page';
 import { freezeInPageClock } from '../page-probes';
+import { waitForAllImagesLoaded } from './blocks/image/helpers';
 
 // The trailing insert row and the block menu: a click on the row adds a paragraph at the end of
 // the document, and every menu the editor opens is driven by the keyboard without taking focus,
@@ -196,4 +197,50 @@ test.describe('trailing insert row and the block menu', () => {
 			expect(await editor.bridge.getSource()).toBe(after);
 		});
 	}
+});
+
+test.describe("a selected picture's move rows", () => {
+	const PICTURE = '![pic](/test-fixtures/photos/sunset-120x80.png)';
+	// [where, the document, the document after Move down on the picture]
+	const PLACES: [string, string, string][] = [
+		['a paragraph', `${PICTURE}\n\nafter\n`, `after\n\n${PICTURE}\n`],
+		['a paragraph with text', `text ${PICTURE}\n\nafter\n`, `after\n\ntext ${PICTURE}\n`],
+		['a list item', `- ${PICTURE}\n- two\n`, `- two\n- ${PICTURE}\n`],
+		['a quote', `> ${PICTURE}\n\nafter\n`, `after\n\n> ${PICTURE}\n`]
+	];
+
+	const moveRows = (editor: EditorPage) =>
+		editor.page
+			.getByRole('menuitem', { name: /^Move (up|down)$/ })
+			.evaluateAll((rows) =>
+				rows.map((row) => [row.textContent?.trim(), row.getAttribute('aria-disabled')])
+			);
+
+	for (const [where, doc, after] of PLACES)
+		test(`in ${where}: the rows its unselected menu has, and Move down moves the same`, async ({
+			page
+		}) => {
+			const editor = new EditorPage(page);
+			await editor.goto('?presentationMode=live');
+			await editor.loadContent(doc);
+			await waitForAllImagesLoaded(page);
+			const picture = page.locator('[data-image-widget] img');
+			await picture.click({ button: 'right' });
+			await expect(page.getByRole('menu', BLOCK_MENU)).toBeVisible();
+			const unselected = await moveRows(editor);
+			await page.keyboard.press('Escape');
+
+			await editor.loadContent(doc);
+			await waitForAllImagesLoaded(page);
+			await picture.click();
+			await expect(page.locator('[data-image-overlay]')).toBeVisible();
+			await picture.click({ button: 'right' });
+			await expect(page.getByRole('menu', BLOCK_MENU)).toBeVisible();
+			expect(await moveRows(editor)).toEqual(unselected);
+			expect(unselected).toHaveLength(2);
+			await page.getByRole('menuitem', { name: 'Move down' }).click();
+			await editor.bridge.waitForSourceEquals(after);
+			await editor.undo();
+			await editor.bridge.waitForSourceEquals(doc);
+		});
 });

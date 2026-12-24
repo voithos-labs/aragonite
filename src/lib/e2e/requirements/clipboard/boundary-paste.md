@@ -17,6 +17,10 @@ there did nothing at all.
 
 - a paste on a rule focused whole in a CRLF document: the pasted lines and the blank line after
   them keep the document's CRLF
+- a paste on a rule focused whole at a `:::` box's end: the box keeps the blank line it had over
+  its closing line, and a box closed flush under the rule stays flush. Miss-analysis: every row
+  pasted between top-level blocks, and the core's range rows stop their carets at a closing line's
+  start, so none landed past a box's closer.
 
 ## User interactions
 

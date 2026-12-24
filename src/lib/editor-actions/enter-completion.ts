@@ -43,7 +43,8 @@ export function withEnterCompletion(
 	blockEdit: Omit<BlockEditActions, 'completeLineOnType'>,
 	childAt: (index: number) => NodeView | undefined,
 	grammar: GrammarView,
-	getLineEnding: () => LineEnding
+	getLineEnding: () => LineEnding,
+	peersWaiting: () => boolean
 ): BlockEditActions {
 	/** `snapshotOffset` is where undo puts the caret back: the line's end on Enter, where the
 	 *  keystroke began on type. */
@@ -65,6 +66,8 @@ export function withEnterCompletion(
 			return complete(index, completion, offset);
 		},
 		completeLineOnType(index, text, caret, preEditOffset) {
+			// Written as its text, past the waiting changes, by `updateBlockContent`.
+			if (peersWaiting()) return refusedWrite();
 			const node = childAt(index);
 			const typed = node && { ...node, raw: text };
 			const completion = planTypedCompletion(typed, caret, grammar, getLineEnding());

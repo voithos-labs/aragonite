@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createEditorRects } from '../editor-rects';
 import type { PlaceOptions } from '../windowing/scroll-owner';
 import { headless } from '#lib/testing.js';
-import { caretRectAt } from '../browser/visual-lines';
+import { caretBoxOf } from '../browser/visual-lines';
 import { readNativeSelection } from '../browser/selection-read';
 
 headless();
@@ -36,8 +36,8 @@ function makeRects(over: Partial<Parameters<typeof createEditorRects>[0]> = {}) 
 		scroll: { place },
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		isHostChrome: () => false,
-		caretRectAt,
+		caretInDocument: () => true,
+		caretBoxOf,
 		readSelection: readNativeSelection,
 		...over
 	});
@@ -109,10 +109,13 @@ describe('EditorRects.caretRect', () => {
 		mounted.splice(0).forEach((el) => el.remove());
 	});
 
-	it('reports the caret that sits in the editor', () => {
-		const { root } = rootWithCaret();
-		const { rects } = makeRects({ getEditorRoot: () => root });
-		expect(rects.caretRect()).not.toBeNull();
+	it('reports the caret that sits in the editor, measured at its own position', () => {
+		const { root, text } = rootWithCaret();
+		const box = new DOMRect(1, 2, 0, 3);
+		const asked: unknown[] = [];
+		const caretBoxOf = (...at: unknown[]) => (asked.push(at), box);
+		const { rects } = makeRects({ getEditorRoot: () => root, caretBoxOf });
+		expect([rects.caretRect(), asked]).toEqual([box, [[root, text, 2]]]);
 	});
 
 	// Miss-analysis: the browser held a real caret in every caret-rect check but one, so the
@@ -150,9 +153,11 @@ describe('EditorRects.caretRect', () => {
 		expect(rects.caretRect()).toBeNull();
 	});
 
-	it('is null for a caret in the host’s own header', () => {
+	// Miss-analysis: the only field row was the host's header, so the editor's own fields (the find
+	// bar, a link card) answered the field's box through a caret check written for one of them.
+	it('is null while the editor holds no selection, whatever field holds the browser’s', () => {
 		const { root } = rootWithCaret();
-		const { rects } = makeRects({ getEditorRoot: () => root, isHostChrome: () => true });
+		const { rects } = makeRects({ getEditorRoot: () => root, caretInDocument: () => false });
 		expect(rects.caretRect()).toBeNull();
 	});
 

@@ -6,7 +6,8 @@
  */
 
 import { imeOwnsInput, neverACommand } from '../../../browser/composition';
-import { onDestroy, tick, untrack } from 'svelte';
+import { onDestroy, untrack } from 'svelte';
+import { rendered } from '../../../rendered';
 import { createAttachmentKey } from 'svelte/attachments';
 import type { EditableLeafBlockApi, StickyColumnDirection } from '../../../block-component';
 import type { NodeView } from '../../../core/node-views';
@@ -20,6 +21,7 @@ import {
 	type EditableSurfaceAttributes
 } from './editable-surface';
 import { wireSurfaceContexts } from './surface-wiring.svelte';
+import { standsInTree } from './surface-write';
 import { deleteSnapshot } from '../../../selection/primitives';
 import { anchorTrailingNewline, plainTextOf } from './plain-text-backend';
 import {
@@ -363,7 +365,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 	async function foldAfterRange(): Promise<void> {
 		if (foldPending) return;
 		foldPending = true;
-		await tick();
+		await rendered();
 		foldPending = false;
 		const el = deps.getEl();
 		if (!isRevealed() || (el && el.contains(document.activeElement))) return;
@@ -473,6 +475,7 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 			pendingReveal = null;
 			openedAs = null;
 			reported = null;
+			filled = null;
 			editableSurface.noteShownSource(null);
 		}
 		deps.setRevealed?.(value);
@@ -496,10 +499,16 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		if (offset !== null) setCaret(reshaped?.caret ?? offset);
 	}
 
+	// What a shown render-primary source was filled from: a write elsewhere redraws the block with the
+	// same bytes, and leaves the source, and what's typed in it, alone.
+	let filled: { el: HTMLElement; from: string } | null = null;
+
 	function syncSource(): void {
 		const text = sourceText();
 		const el = deps.getEl();
 		if (!el) return;
+		if (mode === 'render-primary' && filled?.el === el && filled.from === text) return;
+		filled = { el, from: text };
 		const pending = pendingCursor;
 		pendingCursor = null;
 		if ((el.textContent ?? '') !== text) {
@@ -696,6 +705,8 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		// `node.raw` after it. One key, so the two writes are one undo entry.
 		await wiring.deps.controller.undoStep(deleteSnapshot(deps.getPath(), offset), async () => {
 			await commitReveal();
+			// The commit can fold the block into the one above, and a neighbour then stands here.
+			if (!standsInTree({ ...deps, getDoc: wiring.deps.getDoc })) return;
 			await blockEdit.splitBlock(deps.getIndex(), offset, run);
 		});
 	}
@@ -824,8 +835,8 @@ export function createSourceLeaf(deps: EditableLeafDeps, kindPaints: boolean): E
 		}
 	};
 
-	// Mirrors a raw change from outside (undo, a structural replace) into the source; nothing moves
-	// a shown render-primary source's raw before blur.
+	// Mirrors a raw change from outside (an undo, a structural replace, another person's write) into
+	// the source.
 	const syncAttachment = () => {
 		syncSource();
 		const at = pendingReveal;

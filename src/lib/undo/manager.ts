@@ -6,6 +6,7 @@
 
 import type { Document } from '../core/nodes';
 import type { LiveDocument, UndoManager, UndoEntry } from './types';
+import { revertsAByte } from './trail';
 
 const MAX_UNDO = 200;
 
@@ -19,7 +20,10 @@ export function createUndoManager(live: LiveDocument): UndoManager {
 		const version = live.version();
 		const known = verdicts.get(entry);
 		if (known?.version === version) return known.changes;
-		const changes = !sameBytes(entry.snapshot, live.doc());
+		// A peer's write has made the snapshot another text, so the step is read in bytes.
+		const changes = entry.trail?.moved
+			? revertsAByte(entry.trail, live.text!())
+			: !sameBytes(entry.snapshot, live.doc());
 		verdicts.set(entry, { version, changes });
 		return changes;
 	}

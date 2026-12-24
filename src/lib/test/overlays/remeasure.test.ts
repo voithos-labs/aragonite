@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { BlockComponent } from '#lib/block-component.js';
 import { wireOverlayRemeasure } from '#lib/components/overlays/remeasure.js';
 import { createTextMoves } from '#lib/components/overlays/text-moves.js';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 
 let resizeCallback: ResizeObserverCallback | null = null;
 
@@ -49,7 +49,9 @@ function queue() {
 	};
 }
 
-function wire(parts: ReturnType<typeof mountParts>, blockRef?: BlockComponent) {
+type Parts = ReturnType<typeof mountParts>;
+
+function wire(parts: Parts, blockRef?: BlockComponent) {
 	const measure = vi.fn();
 	const textMoves = createTextMoves();
 	const { measureSoon, drain } = queue();
@@ -71,12 +73,12 @@ describe('wireOverlayRemeasure', () => {
 		expect(measure).toHaveBeenCalledTimes(1);
 	});
 
-	it('measures after the next tick without the editor to queue on', async () => {
+	it('measures after the next render without the editor to queue on', async () => {
 		const measure = vi.fn();
 		wireOverlayRemeasure({ ...mountParts(), blockRef: undefined, measure });
 
 		expect(measure).not.toHaveBeenCalled();
-		await tick();
+		await rendered();
 		expect(measure).toHaveBeenCalledTimes(1);
 	});
 
@@ -90,15 +92,24 @@ describe('wireOverlayRemeasure', () => {
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
 
-	it('measures again when the block’s own scroll container scrolls', () => {
+	// Scroll doesn't bubble: each row fires it on the scroller alone, as the browser does.
+	it.each([
+		['inside the block', (parts: Parts, scroller: HTMLElement) => parts.el.append(scroller)],
+		[
+			'between the block and the root',
+			(parts: Parts, scroller: HTMLElement) => {
+				parts.editorRoot.append(scroller);
+				scroller.append(parts.el);
+			}
+		]
+	])('measures again when a scroller %s scrolls', (_, place) => {
 		const parts = mountParts();
-		const inner = document.createElement('div');
-		inner.style.overflowY = 'auto';
-		parts.el.appendChild(inner);
+		const scroller = document.createElement('div');
+		place(parts, scroller);
 		const { measure, drain } = wire(parts);
 		drain();
 
-		inner.dispatchEvent(new Event('scroll'));
+		scroller.dispatchEvent(new Event('scroll'));
 
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
@@ -118,7 +129,7 @@ describe('wireOverlayRemeasure', () => {
 		drain();
 
 		textMoves.movedWithin(parts.el);
-		await tick();
+		await rendered();
 
 		expect(measure).toHaveBeenCalledTimes(2);
 	});
@@ -131,7 +142,7 @@ describe('wireOverlayRemeasure', () => {
 		drain();
 		parts.editorRoot.dispatchEvent(new Event('scroll'));
 		textMoves.movedEverywhere();
-		await tick();
+		await rendered();
 
 		expect(measure).not.toHaveBeenCalled();
 		expect(resizeCallback).toBeNull();

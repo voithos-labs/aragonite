@@ -10,6 +10,7 @@ import { type InvariantViolation } from '@voithos-labs/aragonite/dev-checks';
 import { familyHidesText, markerFamilyOf, type VisibilityContext } from '../core/inline/visibility';
 import {
 	CONTENT_EMPTY_ATTR,
+	NAME_HIDDEN_ATTR,
 	SOURCE_AT_CARET_ATTR,
 	isHiddenMarkerRoot,
 	screenVisibilityOf
@@ -25,6 +26,8 @@ interface ProbeCase {
 	contentEmpty?: boolean;
 	/** The block shows its source while focused, which an unfocused probe must still hide. */
 	sourceAtCaret?: boolean;
+	/** The block hides its `:::name` even while focused with nothing else to show. */
+	nameHidden?: boolean;
 }
 
 const FAMILIES = ['md-marker', 'md-fence-line', 'md-ref-label'];
@@ -47,6 +50,13 @@ const CASES: ProbeCase[] = /* @__PURE__ */ FAMILIES.flatMap((family) => [
 		family,
 		focusedHost: true,
 		sourceAtCaret: true,
+		contentEmpty: true
+	},
+	{
+		name: `${family} (focused untitled row whose name never shows)`,
+		family,
+		focusedHost: true,
+		nameHidden: true,
 		contentEmpty: true
 	},
 	...(family === 'md-marker'
@@ -110,6 +120,7 @@ function mountProbe(
 	const block = document.createElement('div');
 	block.setAttribute('contenteditable', 'true');
 	if (probe.contentEmpty) block.setAttribute(CONTENT_EMPTY_ATTR, '');
+	if (probe.nameHidden) block.setAttribute(NAME_HIDDEN_ATTR, '');
 	if (probe.sourceAtCaret) block.setAttribute(SOURCE_AT_CARET_ATTR, '');
 	const span = document.createElement('span');
 	span.className = probe.reveal ? `${probe.family} md-construct-reveal` : probe.family;

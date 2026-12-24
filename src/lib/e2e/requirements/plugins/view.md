@@ -8,6 +8,7 @@
 - A range across blocks: `boxesOf` over a paragraph, two list items and another paragraph has a box on each of their lines
 - `reveal` of a byte far down a long document mounts its block and brings it on screen; `align: 'center'` puts it near the middle, `align: 'start'` at the top
 - An overlay sits at its block's top-left corner, stays there through a wheel scroll, hides while the block is windowed out, and comes back to it on the way back
+- An overlay at a byte with no character of its own (an empty paragraph made by Enter) sits where the caret would, not at its block's corner
 
 ## Edge cases
 

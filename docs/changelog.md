@@ -8,6 +8,7 @@ A word on the numbers. Everything before 0.10.1 was a working number: the label 
 
 ## [0.12](changelog/0.12.md)
 
+- [0.12.1](changelog/0.12.md#0121-writing-together-picture-carousels-and-long-code-blocks): another person's edits land without touching your caret, your undo or a word you're composing, with the calls a plugin needs to draw their cursor; a carousel package; typing in a long code block that costs only the lines around the key; and lists indented four spaces that do what Shift+Tab says
 - [0.12.0](changelog/0.12.md#0120-cut-copy-paste-and-drag-that-agree-and-plugins-as-values): cut, copy, paste, delete and drag on one set of rules over any selection, plugins as values on an API that now breaks only in a minor release, spell check and code highlighting as their own packages, and a long-pressed word as the editor's own selection on both phones
 
 ## [0.11](changelog/0.11.md)

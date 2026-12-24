@@ -22,7 +22,7 @@ import type { LandingOutcome, RevealPolicy } from './selection/caret-landing';
 import type { RemovalGesture } from './selection/caret-target';
 import type { CommandRun } from './schema/block-commands';
 import type { GapCaretSelection } from './selection/gap-caret';
-import type { ByteChange } from './tree-operations/byte-changes';
+import type { Change } from './core/change';
 import type { OpDescriptor } from './schema/operations';
 
 /**
@@ -46,7 +46,7 @@ export type UndoGrouping = 'entry' | 'join-typing';
 export type DiscardIfNoop = boolean;
 
 /**
- * Where the caret goes after a commit, read after the tick so it sees the tree the commit left.
+ * Where the caret goes after a commit, read once the commit renders, so it sees the tree it left.
  * It returns a value and places nothing; the commit puts the caret there through the editor's
  * caret landing (`selection/caret-landing.ts`), and null leaves the caret where it is.
  */
@@ -65,14 +65,20 @@ export type SpliceCaret = { at: number; line?: true; openLines?: number } & (
  *  or `keep` for the author's caret moved past the changes. The edit event names `op` at its own
  *  `eventPath`, else at the first block the splice replaced. */
 export interface SourceSplice {
-	changes: readonly ByteChange[];
+	changes: readonly Change[];
 	caret: SpliceCaret | 'keep';
 	op: OpDescriptor | ScopedOpDescriptor;
 	snapshot: CommitSnapshotArg;
-	history?: UndoGrouping;
+	/** `remote` writes another editor's changes as given: no closer, no undo entry. */
+	history?: UndoGrouping | 'remote';
+	/** What the write's `edit` carries as `origin`. */
+	origin?: unknown;
 	reveal?: RevealPolicy;
 	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
 	removal?: true;
+	/** The write's own changes, where `changes` is wider than them; asked only while something
+	 *  reads what the write changed. */
+	exact?(): readonly Change[] | null;
 }
 
 /** A commit's caret kept by `holdLandings` instead of put down; `place` puts it down, unless an
@@ -231,8 +237,8 @@ export interface ContainerScope {
 	/** Tells the commit's fix-up what the mutation did beyond its splice (a move, a removal); the
 	 *  reader returns the fix-up's result for this list once the commit has run. */
 	describeEdit(edit: EditKind): () => FixedUpEdit | null;
-	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first; the commit
-	 *  rebuilds every container on it once the mutation returns. */
+	/** Copies the path `rel` below `node` and returns its nodes, `node`'s child first. Once the
+	 *  mutation returns, the commit fixes up the last one's list and rebuilds every container on it. */
 	own(rel: readonly number[]): CstNode[];
 	/** Writes the leaf at `rel` below `node` and fixes up the list holding it; owns its path. */
 	writeLeaf(rel: readonly number[], write: string | LegalWrite): FixedUpWrite;
@@ -268,6 +274,9 @@ export interface CommitMultiScopeArgs<
 	 *  one rebuilds. */
 	scopes: S;
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly Change[] | null;
 	/** One view in, one `StructuralChange` out per list, same order; checked as a tuple. */
 	mutate: (scopeViews: { [K in keyof S]: ContainerScope }) => {
 		readonly [K in keyof S]: StructuralChange;
@@ -287,6 +296,9 @@ export interface CommitMultiScopeArgs<
 
 export interface CommitStructuralArgs {
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly Change[] | null;
 	mutate: (children: CstNode[], scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;
@@ -310,6 +322,9 @@ export interface CommitContainerStructuralArgs {
 		readonly innerBlockRefs: (BlockComponent | undefined)[];
 	};
 	snapshot: CommitSnapshotArg;
+	/** The write's own changes, in the bytes before it, where it knows them; asked only while
+	 *  something reads what the write changed. */
+	exact?(): readonly Change[] | null;
 	mutate: (scope: ContainerScope) => StructuralChange;
 	op?: ScopedOpDescriptor;
 	landing?: CommitLanding;
@@ -369,12 +384,27 @@ export interface CommitController {
 	continueTypingBurst(): void;
 	/** Ends what `continueTypingBurst` armed, written to or not; called at compositionend. */
 	endContinuedBurst(): void;
+	/** Whether a burst is open now: keystrokes joining one undo entry, or a peer's writes, until a
+	 *  pause or another write ends it. */
+	typingBurstOpen(): boolean;
+	/** Calls `listener` each time a typing burst may have ended; returns the unsubscribe. */
+	onTypingBurstEnd(listener: () => void): () => void;
 	/** Whether a gesture may write now: not in reading mode (a dev warning names a non-null `op`),
 	 *  for a swapped-out document, or while another write is open, which `error` hears. */
 	admitsGesture(op: string | null): boolean;
 	/** The write that keeps its leaf's kind, in place through the commit frame: a keystroke, or the
 	 *  edit `op` names. `relanding` is null when the browser's caret stays where it is. */
 	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
+}
+
+/** A text block's write from `before` to `after` (its bytes), the caret in `after` and the caret the
+ *  input began at, for one that meets peer changes waiting on it. */
+export interface WaitedWrite {
+	path: DocPath;
+	before: string;
+	after: string;
+	caret: number;
+	began: number;
 }
 
 /** What a container reaches the editor root for, forwarded unchanged through nested containers.
@@ -408,6 +438,10 @@ export interface ContainerEditActions {
 	beside(path: DocPath, dir: -1 | 1): Landing | GapCaretSelection | null;
 	/** Report a write refused before its commit to the editor's `error` event. */
 	reportCommitError(error: unknown, op: OperationKind, path: DocPath): void;
+	/** A write made while peer changes wait, written past them once they land; null when none wait. */
+	overWaiting(write: WaitedWrite, op?: OpDescriptor): Promise<boolean> | null;
+	/** Whether peer changes wait on the next write, which then writes its text and completes nothing. */
+	peersWaiting(): boolean;
 }
 
 export type InPlaceResult =

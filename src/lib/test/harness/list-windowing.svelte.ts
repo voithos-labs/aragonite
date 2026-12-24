@@ -3,7 +3,7 @@
  * scroll owner writing it, a list element, an `$effect.root`, and the wiring every child list
  * takes. A suite passes only the fixture and the one option it tunes.
  */
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
 import {
 	createListWindowing,
 	type ListWindowing,
@@ -98,8 +98,10 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const owner = stubScrollOwner(port, ownerDeps);
 	const listEl = stubListEl(port, listHeight, chromeAbove);
 
-	const getFocusPath = deps.getFocusPath ?? (() => null);
-	const tree = createListTree({ getScrollTop: () => port.scrollTop(), getFocusPath });
+	const tree = createListTree({
+		getScrollTop: () => port.scrollTop(),
+		getViewportHeight: () => port.viewportHeight()
+	});
 	let windowing!: ListWindowing;
 	const cleanup = $effect.root(() => {
 		windowing = createListWindowing({
@@ -109,7 +111,7 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 			getListEl: () => listEl,
 			getPort: () => port,
 			scroll: ownerWrites(owner),
-			getFocusPath,
+			getFocusIds: () => null,
 			getWidthVersion: () => 0,
 			getViewportHeightVersion: () => 0,
 			getParentPath: () => [],
@@ -124,6 +126,7 @@ export function mountListWindowing(options: MountListWindowingOptions): MountedL
 	const rootScroll = owner.resolveTargetsWith({
 		resolve: tree.resolve,
 		holdForRound: tree.holdForRound,
+		follow: tree.follow,
 		mountTop: tree.mountTop,
 		pathAt: tree.pathAt,
 		syncScrollTop: () => windowing.syncScrollTop()
@@ -136,7 +139,7 @@ function ownerWrites(owner: ScrollOwner): ListWindowingDeps['scroll'] {
 	return {
 		beginRound: owner.beginRound,
 		roundOpen: owner.roundOpen,
-		measureSoon: owner.measureSoon,
+		measureSoon: owner.measureMounts,
 		scrollToMount: owner.scrollToMount
 	};
 }
@@ -151,7 +154,7 @@ export interface NestedListOptions {
 	listHeight: number;
 	/** The space between the child's own top and this list's first block. */
 	chromeAbove?: number;
-	getFocusPath?: () => number[] | null;
+	getFocusIds?: () => readonly string[] | null;
 }
 
 /** A list nested in the root's child `at`, placed where the root's height table puts that child,
@@ -179,7 +182,7 @@ export function mountNestedList(options: NestedListOptions): {
 			getListEl: () => listEl,
 			getPort: () => root.port,
 			scroll: ownerWrites(root.owner),
-			getFocusPath: options.getFocusPath ?? (() => null),
+			getFocusIds: options.getFocusIds ?? (() => null),
 			getWidthVersion: () => 0,
 			getViewportHeightVersion: () => 0,
 			getParentPath: () => [at],
@@ -200,15 +203,7 @@ export function mountNestedList(options: NestedListOptions): {
 	};
 }
 
-/** The focus path of the block `id`, as the editor reads it off the block's element: the element's
- *  path updates with the rest of the DOM, after the round a change opens has made its pick. */
-export function focusFollowing(ids: readonly string[], id: string) {
-	let at = ids.indexOf(id);
-	const stop = $effect.root(() => {
-		$effect(() => {
-			const next = ids.indexOf(id);
-			void tick().then(() => (at = next));
-		});
-	});
-	return { getFocusPath: () => (at === -1 ? null : [at]), stop };
+/** Focus on the block `id`, as the editor reads it: by id, until the block leaves the list. */
+export function focusOn(ids: readonly string[], id: string) {
+	return { getFocusIds: () => (ids.includes(id) ? [id] : null) };
 }

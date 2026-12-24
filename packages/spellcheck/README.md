@@ -7,8 +7,8 @@ Spell check for [aragonite](https://github.com/voithos-labs/aragonite): misspell
 - A misspelled word in prose gets a red wave under it.
 - Right-click a misspelled word and its suggestions lead the menu
 - Select exactly the word and the selection toolbar grows a "Spelling" row
-- Rest the pointer on a misspelled word for a moment (800 ms) and a card with its suggestions opens under it
-- "Add to dictionary" shows only when something keeps the words a user adds (more on this later).
+- Rest the pointer on a misspelled word for a moment (400 ms, [or however long you like](#the-hover-card)) and a card with its suggestions opens under it
+- "Add to dictionary" shows only when something keeps the words a user adds, and "Remove from dictionary" over an added word only when something can forget it (more on this later).
 
 The built-in dictionary is SCOWL's en_US word list. It gets lazily loaded the first time a word is checked (about 200 KB).
 
@@ -32,16 +32,19 @@ Hand `plugins` to the editor. That's the basic setup. On React, Vue or plain JS,
 
 ### Keeping added words
 
-The editor never stores a word on its own. Pass the words you saved and a function that hears each new one, and "Add to dictionary" shows up:
+The editor never stores a word on its own. Pass the words you saved and a function that hears each new one, and "Add to dictionary" shows up. Pass one that forgets a word too, and right-clicking an added word offers "Remove from dictionary":
 
 ```ts
 spellcheck({
 	words: savedWords, // accepted beyond the dictionary
-	onAddWord: (word) => saveWord(word) // called with each word a user adds
+	onAddWord: (word) => saveWord(word), // called with each word a user adds
+	onRemoveWord: (word) => forgetWord(word) // called with each word a user takes back
 });
 ```
 
-Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage:
+Leave `onAddWord` out and there's no "Add to dictionary", since nothing would keep the word. Leave `onRemoveWord` out and an added word stays added. A word in `words` counts as added, so it can be taken back too. `onRemoveWord` hears the word as the user wrote it, so match it ignoring case and accents: `Tset`, added at a sentence start, can come back as `tset`.
+
+If your app has nowhere better, `localStorageWords(key)` keeps them in the browser's localStorage, and forgets them:
 
 ```ts
 import { localStorageWords, spellcheck } from '@voithos-labs/aragonite-spellcheck';
@@ -56,22 +59,37 @@ Each editor makes its own English dictionary unless you pass one. Pass the same 
 ```ts
 import { englishDictionary, spellcheck } from '@voithos-labs/aragonite-spellcheck';
 
-const dictionary = englishDictionary({ words: savedWords, onAddWord: saveWord });
+const dictionary = englishDictionary({ words: savedWords, onAddWord: saveWord, onRemoveWord: forgetWord });
 const plugins = [spellcheck({ dictionary })];
 ```
 
-Once you pass a `dictionary`, the plugin ignores its own `words` and `onAddWord`. Give them to the dictionary instead. Any object with this shape works, so another language or a server-side checker can stand in:
+Once you pass a `dictionary`, the plugin ignores its own `words`, `onAddWord` and `onRemoveWord`. Give them to the dictionary instead. Any object with this shape works, so another language or a server-side checker can stand in:
 
 ```ts
 interface Dictionary {
 	check(word: string): boolean | Promise<boolean>; // spelled right?
 	suggest(word: string): readonly string[] | Promise<readonly string[]>; // best first
 	add?(word: string): void | Promise<void>; // present only if something keeps the word
+	added?(word: string): boolean; // did a user add it? answers at once, and comes with `remove`
+	remove?(word: string): void | Promise<void>; // present only if something forgets the word
 	watch?(changed: () => void): () => void; // call `changed` when the accepted words change
 }
 ```
 
-A word is asked once and its answer kept, until `watch` says the words changed. A `check` that throws or rejects counts the word as spelled right and reports the error.
+A word is checked once and its answer kept, until `watch` says the words changed; then every word is checked again. `added` is asked each time a menu opens over a right word or a selection takes one, so it answers at once, never with a promise. To ship words of your own that a user can't take back, wrap `added` to say no for them. A `check` that throws or rejects counts the word as spelled right and reports the error.
+
+### The hover card
+
+The card waits 400 ms before it opens, so a pointer passing over your prose opens nothing, and it stays 300 ms after the pointer leaves, long enough to travel from the word onto the card. Both are yours to tune, in milliseconds:
+
+```ts
+spellcheck({
+	hoverOpenDelay: 250, // rest on the word this long before the card opens
+	hoverCloseDelay: 500 // keep the card this long after the pointer leaves
+});
+```
+
+`hoverOpenDelay: 0` opens it the moment the pointer lands.
 
 ### The keyboard
 
@@ -81,7 +99,7 @@ The card can open from the caret too. Bind the editor's `decorations.activateAtC
 const keybindings = [{ chord: 'Alt+Enter', command: 'decorations.activateAtCaret' }];
 ```
 
-In any of the menus, the arrow keys and Enter pick a row, and Escape closes it without writing anything.
+In the right-click menu and the card the chord opens, the up and down arrows and Enter pick a row. The card your pointer opens leaves them to your typing, until you press the chord with the caret in that word. Escape closes any of them without writing anything.
 
 ### Your own menu
 

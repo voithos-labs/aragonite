@@ -17,18 +17,12 @@ import type { CommitController } from '../../action-contracts';
 import type { CommandDispatchContext, CrossBlockCommandRouter } from '../../schema/block-commands';
 import type { EditorEvents } from '../../editor-events';
 import type { Reading } from '../../schema/reading';
-import type { DocumentBytes } from '../range-bytes';
+import type { DocumentBytes, HeldEnds, HeldRange } from '../range-bytes';
 import type { PluginActivation } from '../../schema/plugin-activation';
 import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import type { KindCue } from '../../components/kind-cue.svelte';
 import { isReadingMode } from '../../presentation-mode';
-import {
-	holdRange,
-	pasteOverHeld,
-	replaceRange,
-	type HeldRange,
-	type RangeInsertion
-} from './range-replace';
+import { holdSelection, pasteOverHeld, replaceRange, type RangeInsertion } from './range-replace';
 import type { RewrittenClip } from '../../tree-operations/paste/paste-rewrites';
 import { aimsAtSpan, heldInputOf, type HeldInput } from '../held-input';
 import type { DeleteDirection } from '../../browser/input';
@@ -105,8 +99,8 @@ export interface CrossBlockHandlers {
 	handlePointerDown(e: PointerEvent, press?: PointerPressOptions): boolean;
 	/** The range the editor holds now, for a paste that lands over it later; null with none. */
 	holdRange(): HeldRange | null;
-	/** Pastes `clip` over `held`; false once the text under it changed, or where nothing landed. */
-	pasteOverRange(clip: RewrittenClip, held: HeldRange): Promise<boolean>;
+	/** Pastes `clip` over a held range's ends as read now; false where nothing landed. */
+	pasteOverRange(clip: RewrittenClip, ends: HeldEnds): Promise<boolean>;
 	/** `run(id)` of an after-removal command over the range: removed first, then `id` runs where text
 	 *  would land, as its key does; false, nothing written, where the block there doesn't run it. */
 	afterRemoval: Pick<CrossBlockCommandRouter, 'canRun' | 'run'>;
@@ -150,8 +144,8 @@ export function createCrossBlockHandlers(ctx: CrossBlockDispatchContext): CrossB
 		handleCompositionStart: keydown.handleCompositionStart,
 		handleCompositionEnd: keydown.handleCompositionEnd,
 		handlePointerDown: pointer.handlePointerDown,
-		holdRange: () => holdRange(ctx),
-		pasteOverRange: async (clip, held) => (await pasteOverHeld(ctx, held, clip)) === 'written',
+		holdRange: () => holdSelection(ctx),
+		pasteOverRange: async (clip, ends) => (await pasteOverHeld(ctx, ends, clip)) === 'written',
 		afterRemoval: {
 			canRun: (id) => runPlace(id, ctx) !== null,
 			run(id, arg) {

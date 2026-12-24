@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import { type BlockComponent } from '../../../block-component';
 	import type { NodeView } from '../../../core/node-views';
 	import type { CodeRunRequest } from '../../../host-hooks';
@@ -24,9 +24,12 @@
 	import { handleSharedKeydown } from '../../../selection/shared-keydown';
 	import { createEditableSurface, consumePendingRestore } from '../editable/editable-surface';
 	import { wireSurfaceContexts, useParkFocusOnUnmount } from '../editable/surface-wiring.svelte';
-	import { anchorTrailingNewline, plainTextOf } from '../editable/plain-text-backend';
-	import { renderCodeBlock, sliceFencedCode } from './code-renderer';
-	import { createCodePainter } from './code-painter';
+	import { plainTextOf } from '../editable/plain-text-backend';
+	import { codeBlockParts, sliceFencedCode } from './code-renderer';
+	import { createTokenSource } from './code-painter';
+	import { createCodeView } from './code-body';
+	import { createCodeColours } from './code-colours';
+	import { observeResize } from '../../../windowing/observe-resize';
 	import {
 		getCloserFor,
 		getLineLeadingWhitespace,
@@ -73,7 +76,9 @@
 		getDoc,
 		getEditorRoot,
 		activePlugins,
-		reading
+		reading,
+		scrollOwner,
+		controller
 	} = wiring.deps;
 	const { menuPresence, drafts } = wiring.services;
 	const { onRunCode, codeMenuItems } = wiring.policies;
@@ -188,10 +193,19 @@
 		});
 	}
 
+	const view = createCodeView({
+		visibleBand: () => scrollOwner.visibleBand(),
+		selectionEnds: () => {
+			const range = backend.getRawSelection();
+			const caret = range ? null : backend.getRaw();
+			return range ? [range.start, range.end] : caret === null ? [] : [caret];
+		}
+	});
 	function paintCode(): void {
 		if (!el) return;
-		el.replaceChildren(renderCodeBlock(node, painter));
-		anchorTrailingNewline(el);
+		const parts = codeBlockParts(node);
+		const tokens = colours.colours(parts.body, parts.language);
+		view.drawCodeBlock(el, parts, tokens, node.raw !== lastRenderedRaw);
 		// The marker-hiding CSS and the caret traversal read this attribute; the side gutter does
 		// not, since an empty fence gets one either way.
 		el.toggleAttribute(CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome(el));
@@ -199,11 +213,24 @@
 	}
 
 	// Tokens arrived after the block painted plain. A composition's commit repaints on its own.
-	const painter = createCodePainter(() => activePlugins, repaintWhenReady);
+	const painter = createTokenSource(() => activePlugins, repaintWhenReady);
 	function repaintWhenReady(): void {
 		if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
 		backend.repaintKeepingSelection(paintCode);
 	}
+
+	// Keys typed in a burst past the budget drew moved colours; the exact ones land as it ends, after
+	// the flush of whatever write ended it.
+	const colours = createCodeColours({
+		tokens: painter,
+		inBurst: () => controller.typingBurstOpen(),
+		now: () => performance.now()
+	});
+	$effect(() =>
+		controller.onTypingBurstEnd(() => {
+			if (colours.stale()) void rendered().then(() => colours.stale() && repaintWhenReady());
+		})
+	);
 
 	$effect(() => {
 		if (!el) return;
@@ -229,6 +256,27 @@
 	});
 
 	useParkFocusOnUnmount(() => el ?? null, getEditorRoot);
+
+	// Colours follow what the editor shows as a scroll, a height round or a resize moves it; a
+	// composition's runs stay as the IME left them.
+	$effect(() => {
+		const port = scrollOwner.port();
+		if (!port || !el) return;
+		const follow = () => {
+			if (!el?.isConnected || !isStillCode() || editableSurface.composing()) return;
+			view.followViewport(backend.repaintKeepingSelection);
+		};
+		const stopScroll = port.subscribe(follow);
+		const stopRounds = wiring.services.scrollOwner.onRoundClosed(follow);
+		const stopResize = observeResize(el, follow);
+		window.addEventListener('resize', follow, { passive: true });
+		return () => {
+			stopScroll();
+			stopRounds();
+			stopResize();
+			window.removeEventListener('resize', follow);
+		};
+	});
 
 	// A commit can turn this block into another kind (a `math` info string makes a math fence),
 	// and a step deferred past that commit then has no code block left to act on.
@@ -275,7 +323,7 @@
 			!steppedIn;
 		// Deferred past the commit's own caret placement, which focuses this block a second time
 		// and would blur a picker opened on the first. A bare fence is completed before it opens.
-		void tick().then(async () => {
+		void rendered().then(async () => {
 			if (!isStillCode()) return;
 			const completion = bareFenceCompletion();
 			if (completion) await completeOnArrival(completion);
@@ -348,9 +396,9 @@
 	 *  unclosed fence sits before the backticks. */
 	function returnCaretToBody(): void {
 		// The caret goes through the pending field the render effect reads: a bare `focus()` after
-		// a tick races the commit's re-render, which replaces every child and loses the caret.
+		// a render races the commit's re-render, which replaces every child and loses the caret.
 		el?.focus({ preventScroll: true });
-		void tick().then(() => {
+		void rendered().then(() => {
 			if (!isStillCode()) return;
 			// Read the body after the commit lands: a new language lengthens the opener, so an
 			// offset taken before the commit would put the caret inside the info string.
@@ -633,7 +681,7 @@
 		void writeCode(completion.text, completion.caretAfter, 'complete-fence');
 		if (infoString === '' && !readOnly && !languageOffered) {
 			languageOffered = true;
-			void tick().then(() => {
+			void rendered().then(() => {
 				autoOpenLanguage = true;
 			});
 		}

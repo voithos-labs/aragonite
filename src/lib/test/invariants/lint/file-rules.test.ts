@@ -373,7 +373,9 @@ const ONE_WRITE: FileRule = {
 		[SOURCE.rangeRemoval]:
 			"a range's removal, which reads the selection as bytes and lands the range-edit core's answer",
 		'src/lib/components/Editor.svelte':
-			"the test bridge's splice, which tests the splice commit itself"
+			"the test bridge's splice, which tests the splice commit itself",
+		'src/lib/editor-actions/commit/remote-write.ts':
+			"another editor's changes, in the bytes they name now, which no draft opened on"
 	},
 	reason:
 		'a plugin or a host writes bytes through a `Draft`, which maps its ranges past the writes since it opened and refuses with a reason; an editor route that knows its bytes joins this list with why',
@@ -401,7 +403,9 @@ const SPLICE_READS: FileRule = {
 		[SOURCE.historyActions]:
 			"an undo puts back its entry's exact bytes, which were legal when written",
 		[SOURCE.rangeHost]:
-			'a range edit’s read of its own answer, held for the gesture and never put in the tree'
+			'a range edit’s read of its own answer, held for the gesture and never put in the tree',
+		'src/lib/editor-actions/commit/byte-splice.ts':
+			'another editor’s changes, read as given: the editor that wrote them closed their openers'
 	},
 	reason:
 		'a route that reads bytes into the tree itself skips the closer every write gives an opener it puts above a block that would close it; hand the bytes to `commitSource` instead',
@@ -452,19 +456,21 @@ const RULES: FileRule[] = [
 		allowed: {
 			'src/lib/selection/autoscroll.ts': 'rAF autoscroll loop: an animation cadence, not ordering',
 			'src/lib/windowing/observe-resize.ts':
-				'rAF start of a size observation: one begun while a frame delivers resize notifications is skipped and reported as a loop error',
+				'rAF start of a size observation, and of a host’s measure after a report: either done while a frame delivers resize notifications is reported as a loop error',
 			'src/lib/components/drag-handle.ts':
 				'rAF placement of the drag handle once its block has laid out; the handle is its own hit target before any hover',
 			'src/lib/caret/drawn-caret.svelte.ts':
 				'frame-time paint of a caret the browser moved: reads layout, writes only the caret element (G4.143)',
 			'src/lib/selection/pointer-session.ts':
 				'rAF pointermove coalescing: the one place every drag lifecycle runs',
+			'packages/carousel/src/CarouselBlock.svelte':
+				"rAF frames of a carousel's 180 ms step: an animation cadence that orders nothing",
 			'src/lib/editor-actions/commit/text-batch.ts':
-				'setTimeout wall-clock undo debounce, a pause detection tick() cannot express',
+				'setTimeout wall-clock undo debounce, a pause detection rendered() cannot express',
 			'packages/spellcheck/src/hover.ts':
-				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which tick() cannot time",
+				"setTimeout rest before a hovered word's spelling menu opens and grace before it closes: how long the pointer stays, which rendered() cannot time",
 			'packages/highlight-occurrences/src/highlight-occurrences-plugin.ts':
-				'setTimeout typing pause before the occurrence marks return, a pause detection tick() cannot express',
+				'setTimeout typing pause before the occurrence marks return, a pause detection rendered() cannot express',
 			'src/lib/search/regex-executor.ts':
 				'setTimeout regex-scan cancellation deadline: nothing waits on the timer, and no main-thread budget can interrupt one RegExp.exec',
 			'src/lib/testing/check-context.ts':
@@ -473,7 +479,7 @@ const RULES: FileRule[] = [
 				"setTimeout turn after a plugin's call under `check`, so a write or a report the call left running lands on its own row: it orders no editor step"
 		},
 		reason:
-			'`await tick()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
+			'`await rendered()` is the only sequencing primitive; a timing primitive that is a cadence or a wall-clock deadline joins the allowlist with why',
 		hits: [
 			'setTimeout(() => x, 0)',
 			'setInterval(() => x, 0)',
@@ -491,7 +497,9 @@ const RULES: FileRule[] = [
 			'src/lib/windowing/scroll-owner.ts':
 				'`showSideways`, which every reveal of a position passes: a caret, a match, a byte, a cell',
 			'src/lib/selection/autoscroll.ts':
-				"a drag's autoscroll cadence, which follows the pointer, not a position"
+				"a drag's autoscroll cadence, which follows the pointer, not a position",
+			'packages/carousel/src/CarouselBlock.svelte':
+				"a carousel's step between its own slides; a caret, a match or a reveal in a slide still goes through `showSideways`"
 		},
 		reason:
 			'a position revealed by hand misses the boxes around it that scroll sideways; show it through `showSideways` or the scroll owner',
@@ -671,7 +679,7 @@ const RULES: FileRule[] = [
 	},
 	{
 		id: 'G4.243 the caret’s line is decided through the soft-wrap read',
-		matches: /\bcaretRectAt(?:Raw)?\s*\(/,
+		matches: /\b(?:caretRectAt(?:Raw)?|caretBoxOf)\s*\(/,
 		allowed: {
 			'src/lib/browser/visual-lines.ts':
 				'`caretRectAt` itself, and the line decisions, which ask the browser at a soft wrap first',
@@ -688,14 +696,17 @@ const RULES: FileRule[] = [
 			'src/lib/selection/page-step.ts':
 				'the line a page step starts from, a line high at a soft wrap (ledger: a page step from a soft wrap starts a line high)',
 			'src/lib/editor-rects.ts':
-				'`rects.caretRect()` for a consumer, the measured line at a soft wrap (ledger: `caretRect()` at a soft wrap reports the measured line)'
+				'`rects.caretRect()` for a consumer, the measured line at a soft wrap (ledger: `caretRect()` at a soft wrap reports the measured line)',
+			'src/lib/editor-view.ts':
+				'the box a plugin draws another caret or an overlay at, where no browser caret stands to ask: the measured line at a soft wrap'
 		},
 		reason:
 			'at a soft wrap a caret’s one DOM position is on two lines and a measure reads one of them whatever the browser shows, so a line decided off `caretRectAt` is wrong there: use `isAtFirstVisualLine`, `isAtLastVisualLine`, `lineEdgeOffset` or `focusCaretAtWrap`, which ask the browser',
 		hits: [
 			'const top = caretRectAt(el, node, offset)?.top;',
 			'const box = caretRectAtRaw(el, raw);',
-			'deps.caretRectAt(root, n, o)'
+			'deps.caretRectAt(root, n, o)',
+			'const rect = caretBoxOf(el, node, offset);'
 		],
 		misses: ['import { caretRectAt } from "./lines";', 'caretRectAt,']
 	},
@@ -704,7 +715,7 @@ const RULES: FileRule[] = [
 		matches: /[!?]?\.\s*getData\s*\(|clipboard\s*[!?]?\s*\.\s*read(?:Text)?\s*\(/,
 		allowed: {
 			'src/lib/browser/clipboard.ts':
-				'`readPasteEvent` and `readClipboard`: every type of a paste event’s data and the system clipboard’s text, read once and handed on whole',
+				'`readPasteEvent` and `readClipboard`: every type of a paste event’s data and of the system clipboard, read once and handed on whole',
 			'src/lib/debug/input-recorder.ts':
 				'copies a paste or drop payload into an input recording; nothing is written'
 		},
@@ -712,7 +723,8 @@ const RULES: FileRule[] = [
 			'a second read of the clipboard sees less than the first (the editor’s own entry, the plain-paste chord, the files) and a later read may find another clipboard: take the `ClipboardRead` the one read returns',
 		hits: [
 			"const text = e.clipboardData?.getData('text/plain') ?? '';",
-			'raw = await navigator.clipboard.readText();'
+			'raw = await navigator.clipboard.readText();',
+			'const items = await navigator.clipboard.read();'
 		],
 		misses: ['const clip = readPasteEvent(event, plain);', 'const clip = await readClipboard();']
 	},
@@ -828,6 +840,22 @@ const RULES: FileRule[] = [
 			'const history = getContext<HistoryActions>(HISTORY_KEY);\n' +
 				"export const HISTORY_KEY = Symbol('history-actions');"
 		]
+	},
+	{
+		id: 'G4.569 a pending mark is promised by a format chord alone',
+		matches: /\bpendingMarks\b[\w.()\s]*?\.toggle\s*\(/,
+		allowed: {
+			'src/lib/components/blocks/text/inline-commands.ts': 'the format chord at a collapsed caret',
+			'src/lib/caret/caret-memory.ts': 'the caret memory, where the chord’s toggle lands'
+		},
+		reason:
+			'a key that empties a run takes its format with it on every route (live-mode.md § 4.3), so only a chord may promise a format to the next letter',
+		hits: [
+			'deps.pendingMarks.toggle(kind)',
+			'surface.pendingMarks .toggle( format )',
+			'caretMemory.pendingMarks.forBlock(block).toggle(kind)'
+		],
+		misses: ['deps.pendingMarks.end()', 'const marks = caretMemory.pendingMarks.forBlock(block);']
 	},
 	{
 		id: 'an edit reaches the live region only through a commit’s announcement',
@@ -1596,7 +1624,9 @@ const RULES: FileRule[] = [
 		allowed: {
 			'src/lib/activation-click.ts': 'the press tracker itself',
 			'src/lib/components/image/ImageResizeHandles.svelte':
-				'a dev warning sizing a resize gesture, not a click told from a drag'
+				'a dev warning sizing a resize gesture, not a click told from a drag',
+			'packages/carousel/src/CarouselBlock.svelte':
+				'a plugin, which no tracker is handed: past 4 px the dots’ row takes the pointer, so the release clicks no dot'
 		},
 		reason:
 			'a second press record or threshold drifts from the first, so one route calls a release a click and another calls it a drag: ask `EditorServices.presses.travelled(e)`',
@@ -2451,7 +2481,8 @@ const SELECTION_WRITERS: ManifestRule[] = [
 	},
 	{
 		id: 'G4.94 a widget selected whole is held only by the selection state',
-		matches: /\$state\s*<[^>]*\bWidgetTarget\b|\bWidgetTarget\b[^=;\n]*=\s*\$state\s*\(/,
+		matches:
+			/\$state(?:\.raw)?\s*<[^>]*\b(?:WidgetTarget|HeldWidget)\b|\b(?:WidgetTarget|HeldWidget)\b[^=;\n]*=\s*\$state(?:\.raw)?\s*\(/,
 		declared: {
 			'src/lib/selection/selection-state.svelte.ts':
 				'the one store, whose private writer ends the range and the gap caret as it takes the widget'
@@ -2460,7 +2491,8 @@ const SELECTION_WRITERS: ManifestRule[] = [
 			'a second place holding a selected widget has to be kept apart from the range and the gap caret by hand, and every reader has to be taught it: read and write `SelectionState.widget`',
 		hits: [
 			'let selected = $state<WidgetTarget | null>(null);',
-			'#widget: WidgetTarget | null = $state(null);',
+			'#widget: HeldWidget | null = $state.raw(null);',
+			'let selected = $state.raw<WidgetTarget | null>(null);',
 			'let held: WidgetTarget = $state(initial);'
 		],
 		misses: [
@@ -2668,20 +2700,23 @@ const ITEM_MOVES_HOME = SOURCE.listItemMoves;
 const RANGE_INDENT: ManifestRule[] = [
 	{
 		id: 'G4.112 a list item nests or lifts through the shared item moves only',
-		matches: /(?<![\w.'])(?:nestListItem|liftNestedItem|liftItemOut)\s*\(/,
+		matches:
+			/(?<![\w.'])(?:nestListItem|liftNestedItem|liftItemOut|nestItemBelow|liftItemBelow)\s*\(/,
 		declared: {
 			[ITEM_MOVES_HOME]: 'defines the two moves, and the lift’s moves that one makes',
 			'src/lib/editor-actions/list-context.ts': 'one item, from a caret’s own Tab or Shift+Tab',
-			'src/lib/selection/cross-block/range-indent.ts': 'every item a range touches, from its Tab',
+			'src/lib/selection/cross-block/range-indent.ts':
+				'every item a range touches, from its Tab, all in one commit',
 			'src/lib/tree-operations/list/enter-out.ts':
 				'Enter on an empty nested item, on a copy, for a paste’s later line endings'
 		},
 		reason:
-			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`, or `liftItemOut` off to the side',
+			'a route that moves list items itself splits what Tab means: a range’s items would nest one way and a caret’s another; call `nestListItem` or `liftNestedItem`, `nestItemBelow` or `liftItemBelow` inside a commit, or `liftItemOut` off to the side',
 		hits: [
 			at(ROGUE_INDENT_ROUTE, 'await nestListItem(commits, list, 1);'),
 			at(ROGUE_INDENT_ROUTE, 'void liftNestedItem(commits, outer, 0, nested, 1, grammar);'),
-			at(ROGUE_INDENT_ROUTE, 'const at = liftItemOut(nested, writes);')
+			at(ROGUE_INDENT_ROUTE, 'const at = liftItemOut(nested, writes);'),
+			at(ROGUE_INDENT_ROUTE, 'nestItemBelow(scope, path, grammar);')
 		],
 		misses: [
 			at(ROGUE_INDENT_ROUTE, 'await listContext.promoteNestedItem(0, nested, 1);'),
@@ -3155,11 +3190,11 @@ const DOM_PRESENCE: Record<string, { branches: number; reason: string }> = {
 	'src/lib/caret/drawn-caret.svelte.ts :: caretMedia': {
 		branches: 1,
 		reason:
-			'with no media queries (no DOM, or jsdom) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
+			'with no media queries (no DOM, or the unit suites’ page) there is no pointer to ask, so `auto` leaves the browser’s caret alone'
 	},
 	'src/lib/debug/input-recorder.ts :: environment': {
 		branches: 1,
-		reason: 'with no media queries (jsdom) a recording names its pointer `none`'
+		reason: 'with no media queries (the unit suites’ page) a recording names its pointer `none`'
 	},
 	'src/lib/testing/command-check.ts :: drawnCommand': {
 		branches: 1,
@@ -3375,7 +3410,7 @@ const FOLLOW_ROUTE: FileRule = {
 
 // ── G4.165 a write that moves text without resizing its block reports it ────
 
-const FOCUS_ATTRIBUTION = `${SOURCE_DIR.components}editor-root/focus.ts`;
+const FOCUS_ATTRIBUTION = `${SOURCE_DIR.components}editor-root/focus.svelte.ts`;
 const CONSTRUCT_REVEAL = `${SOURCE_DIR.textBlock}construct-reveal.ts`;
 
 const TEXT_MOVES: FileRule = {
@@ -3471,6 +3506,64 @@ const READS_WALK_NOTHING: FileRule = {
 	misses: [at(DOCUMENT_READ, 'return walkFrom(this.#reads.blocks);')]
 };
 
+// ── G4.601 a picture import starts in one function ───────────────────────────
+
+const ROOT_PASTE = `${SOURCE_DIR.components}editor-root/paste.ts`;
+const IMAGE_ARM = `${SOURCE_DIR.components}paste-image-arm.ts`;
+
+/** The host's image hook taken to be called: any mention but a declaration, a hand-over by name
+ *  and the question whether there is one (`!!onPasteImage`). */
+const TAKES_IMAGE_HOOK = /(?<!!!(?:\w+\.)*)\bonPasteImage\b(?!\??\s*[:,}=])/g;
+const IMPORT_RUNS = /(?<!function\s+)\bcreateImagePasteArm\s*\(|\bimageArm\s*\.\s*run\s*\(/g;
+
+/** Whether `file` takes the host's image hook anywhere but the image arm, or makes an arm or runs
+ *  its import anywhere but the paste entry's `imported`, which lists each import in its box. */
+function importsOutsideTheDoor(file: SourceFile): boolean {
+	const classes = fileClasses(file);
+	const sites = (shape: RegExp) =>
+		[...file.code.matchAll(shape)].filter(({ index }) => classes[index] === CODE);
+	if (file.relPath !== IMAGE_ARM && sites(TAKES_IMAGE_HOOK).length > 0) return true;
+	return sites(IMPORT_RUNS).some(({ 0: call, index }) => {
+		if (file.relPath !== ROOT_PASTE) return true;
+		return (
+			!call.startsWith('create') && enclosingFunction(file.code, index, classes) !== 'imported'
+		);
+	});
+}
+
+const IMPORT_DOOR: FileRule = {
+	id: 'G4.601 the host’s image hook is called through one function, which lists the import in its box',
+	matches: importsOutsideTheDoor,
+	reaches: [ROOT_PASTE, IMAGE_ARM],
+	reason:
+		'an import started anywhere else is listed in no box, so the box it lands in draws no wait for it (`ctx.imports`): hand the files to `paste.ts :: imported`, through a paste or `importImages`',
+	hits: [
+		at(ROOT_PASTE, 'function pasteRead(aimed, images) { return imageArm.run(images); }'),
+		at(ROOT_PASTE, 'const hook = deps.onPasteImage(); await hook(image);'),
+		at(`${SOURCE_DIR.components}x.ts`, 'const arm = createImagePasteArm(deps);'),
+		at(`${SOURCE_DIR.components}x.ts`, 'const md = await policies.onPasteImage()?.(image);'),
+		at(`${SOURCE_DIR.components}x.svelte`, '<script>const hook = onPasteImage;</script>')
+	],
+	misses: [
+		at(
+			ROOT_PASTE,
+			'function imported(aimed, images) { return { settled: imageArm.run(images) }; }'
+		),
+		at(ROOT_PASTE, 'const imageArm = createImagePasteArm(deps);'),
+		at(ROOT_PASTE, 'const canImportImages = () => !!deps.onPasteImage();'),
+		at(IMAGE_ARM, 'const importImage = deps.onPasteImage();'),
+		at(
+			`${SOURCE_DIR.components}x.ts`,
+			'const paste = { onPasteImage: () => onPasteImage, events };'
+		),
+		at(`${SOURCE_DIR.components}x.ts`, 'interface D { onPasteImage?: PasteImageHook }'),
+		at(
+			`${SOURCE_DIR.components}x.ts`,
+			'export function createImagePasteArm(deps: D): A { return a; }'
+		)
+	]
+};
+
 const SOURCES = collectEditorSources();
 describeFileRules(
 	[
@@ -3489,7 +3582,8 @@ describeFileRules(
 		ONE_WRITE,
 		SPLICE_READS,
 		PAINT_CALLERS,
-		READS_WALK_NOTHING
+		READS_WALK_NOTHING,
+		IMPORT_DOOR
 	],
 	SOURCES
 );

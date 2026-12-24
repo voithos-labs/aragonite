@@ -35,6 +35,7 @@ import { documentBytes } from '#lib/selection/range-bytes.js';
 import { createSelectionState } from '#lib/selection/selection-state.svelte.js';
 import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
 import { createKeptStarts } from '#lib/editor-actions/commit/kept-starts.js';
+import { heldWhileUnchanged } from '#lib/testing/held-while-unchanged.js';
 
 describe('a copy reads the editor’s bytes, made once per content version', () => {
 	it('serializes nothing and lays the document out once for two copies of one version', () => {
@@ -52,7 +53,8 @@ describe('a copy reads the editor’s bytes, made once per content version', () 
 			doc: () => doc,
 			source: () => source,
 			measured: starts.read,
-			vouch: starts.vouch
+			vouch: starts.vouch,
+			hold: heldWhileUnchanged(() => source)
 		});
 		const selection = createSelectionState({ getDoc: () => doc });
 		selection.enterCrossBlock({ path: [0, 1, 0], offset: 1 }, { path: [1], offset: 2 });

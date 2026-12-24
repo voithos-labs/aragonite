@@ -59,6 +59,8 @@ const CARET_GESTURE_DOORS: Record<string, Door> = {
 /** Click handlers that place no caret. A new click-handling file joins this map or the one
  *  above; there is no third answer. */
 const NON_CARET_PRESS_FILES: Record<string, string> = {
+	'packages/carousel/src/CarouselBlock.svelte':
+		"a press on a carousel's arrow or dot keeps the caret where it is; the click steps the strip",
 	'src/lib/components/drawn-block/stopped-press.ts':
 		'notes a press entering a drawing and names one the drawing stopped, in dev; places no caret',
 	'src/lib/components/overlays/DecorationOverlay.svelte':
@@ -89,7 +91,7 @@ const NON_CARET_PRESS_FILES: Record<string, string> = {
 		'the reveal-anchor release: a press on the scroll port drops the pin and touches no caret',
 	'src/lib/caret/drawn-caret.svelte.ts':
 		'arms the drawn caret’s paint at the next frame for a caret the press moves; places none',
-	'src/lib/components/editor-root/focus.ts':
+	'src/lib/components/editor-root/focus.svelte.ts':
 		'notes that a button is down so the preview modes paint markers on release; touches no caret',
 	'src/lib/selection/multi-click.ts':
 		'the second and third presses of a click run select the word or the surface under them: a selection gesture whose first press already went through the door',

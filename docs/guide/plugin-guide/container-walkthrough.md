@@ -66,7 +66,7 @@ const conspiracy = container<Verdict>({
 export const conspiracyPlugin = definePlugin({
 	name: 'conspiracy',
 	version: '1.0.0',
-	editor: '^0.12.0',
+	editor: '^0.12.1',
 	contributes: () => ({ blocks: [conspiracy] })
 });
 ```
@@ -94,9 +94,17 @@ box.children.map((child) => child.type.name); // ['paragraph']
 
 The title row is a line you type in like any other, with a few manners: a selection that runs onto it from the blocks around clears only the theory, nothing merges into it, and a paste with the caret on the name lands in the theory. So the box doesn't lose its name by accident. Losing it on purpose works too: select the colons (or `:::conspiracy ` whole) and delete, and the box unwraps, its closing line gone and the theory and the body left as plain blocks. Renaming it on purpose (a chord, or someone typing over the name) reads the box again under the new name.
 
+If your type has only one name, live mode never shows it on that line, so nobody can delete the colons there. Give the type an action that unwraps the box, the way the carousel has "Ungroup pictures".
+
 ## The drawing
 
 Your drawing supplies only its own chrome: the border, the title's styling, a stamp. The editor handles everything else, the child list and its windowing (it only mounts the blocks in view) included.
+
+A drawing that lays its children side by side (a carousel, say) sets `layout: 'strip'` and a `height` on its type. Every child then stays mounted, and the editor guesses the box's height from `height` alone. So hold the box at that height in your CSS, however many children it has. In that CSS the child list is `.block-list` and each child in it a `.block-host`, the title row first. Those two names are promised; any other class you find in there can change. Add `reorders: true` and a reader can reorder them with Alt+Arrow or their grips, sideways in a strip; the title row stays first. Without it the box moves whole from anywhere inside, which is what the carousel does.
+
+A `+` that adds pictures hands the picked files to the host's import: `ctx.editor.importImages(files, { into: block, slot: block.children.length })` lands them after the last child, one undo step, and leaves the caret and focus where they were. Draw the `+` only while `editor.canImportImages` is true. While the host uploads, `ctx.imports` lists a ticket for every import waiting to land in the box: its `files`, `slot()`, where they will land as the place stands now (draw a placeholder there), and `settled`, which says which files landed, which the host declined and which failed. The ticket `importImages` hands back is one of them.
+
+Add `takesChildren(pasted)` to the type and a paste inside the box lands as children too, where your answer says yes (say no to plain text, and a caption still takes its paste). A pasted or dropped picture then waits in `ctx.imports` like your `+`'s, so one placeholder covers all three. A picture dragged over the box sets `ctx.drag` to `{ slot }`, where it would land: draw your cue from it in `update`.
 
 ```css
 /* conspiracy.css */

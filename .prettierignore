@@ -30,3 +30,6 @@ src/lib/e2e/recordings/
 
 # The spellcheck package's word data: scripts/vendor/generate-spell-dictionary.mjs writes it
 packages/spellcheck/src/english/en-us-data.ts
+
+# Documents GitHub rendered as they are, and its answers
+src/lib/test/gfm-conformance/github-answers/

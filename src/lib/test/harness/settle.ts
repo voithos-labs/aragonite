@@ -1,15 +1,14 @@
-// Waiting out a gesture and sending a key, the one way every unit suite does both, on `tick()`
-// alone (no timers, G4.4).
+// Waiting out a gesture and sending a key, the one way every unit suite does both. The wait is the
+// browser's own: every microtask a listener queued runs before its next event, in either Svelte mode.
 
-import { tick } from 'svelte';
+import { renderPending } from '#lib/rendered.js';
+import { microtaskCheckpoint } from './microtask-settle';
 
-/** The most scheduler turns a gesture's commit, render and after-commit work take to land. */
-const SETTLE_TURNS = 12;
-
-/** Await `tick()` until `done` answers true, or for the whole bounded budget without one: a
- *  gesture's commit and render effect land several turns after its event. */
-export async function settleEditor(done?: () => boolean): Promise<void> {
-	for (let i = 0; i < SETTLE_TURNS && !done?.(); i++) await tick();
+/** Drains the microtask checkpoint, then fails if an editor step still waits on its render, since
+ *  that step would let the next event in. */
+export async function settleEditor(): Promise<void> {
+	await microtaskCheckpoint();
+	if (renderPending()) throw new Error('an editor step outlived the microtask checkpoint');
 }
 
 /** A bubbling, cancelable keydown at `el`, as a browser delivers one. Its `defaultPrevented` on
@@ -17,6 +16,17 @@ export async function settleEditor(done?: () => boolean): Promise<void> {
 export function dispatchKey(el: EventTarget, init: KeyboardEventInit): KeyboardEvent {
 	const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
 	el.dispatchEvent(event);
+	return event;
+}
+
+/** Runs `action`, a dispatched `event`'s default action, once the editor has settled from the
+ *  event and unless a listener prevented it: a browser drains the microtasks first. */
+export async function thenDefaultAction<E extends Event>(
+	event: E,
+	action: () => unknown
+): Promise<E> {
+	await settleEditor();
+	if (!event.defaultPrevented) await action();
 	return event;
 }
 

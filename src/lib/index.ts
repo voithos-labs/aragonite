@@ -32,9 +32,11 @@ export type {
 	ThematicBreakData
 } from './schema/builtin-data';
 export type { Selection, SelectionInput } from './schema/selection-read';
-export type { View } from './schema/view';
+export type { Pin, View } from './schema/view';
 export type { Mode } from './presentation-mode';
-export type { Change, EditInfo, EditorError, Events } from './editor-events';
+export type { Change } from './core/change';
+export type { EditInfo, EditorError, Events } from './editor-events';
+export { mapPos } from './tree-operations/byte-changes';
 
 export type {
 	EditorDiagnostics,
@@ -65,6 +67,7 @@ export type { Match } from './search/document-scan';
 
 export type { PluginsProp } from './schema/plugin-unit';
 export type { PluginError } from './schema/plugin-unit';
+export type { ImportOutcome, ImportPlace, ImportTicket } from './schema/plugin-unit';
 
 // ── Keybindings ────────────────────────────────────────────────────────────────
 

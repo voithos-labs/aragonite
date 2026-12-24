@@ -4,7 +4,8 @@
  * merges; the pick's draft and the editor's commands are recorded instead of run, so a test reads
  * what a pick asked for: which Markdown, where, and which command.
  */
-import { tick } from 'svelte';
+import { rendered } from '#lib/plugin.js';
+import { settleEditor } from '../../harness/settle';
 import { parse, type DocumentView } from '#lib';
 import { createEditorEvents, type EditEvent } from '#lib/editor-events.js';
 import { createInlineMenuState } from '#lib/inline-menu/inline-menu-state.svelte.js';
@@ -17,6 +18,7 @@ import { slashCommands, type SlashCommandsOptions } from '#packages/slash-comman
 import { measured } from '#lib/tree-operations/top-level-starts.js';
 import { fixtureReading } from '../../harness/fixture-grammar';
 import { createPluginAsking } from '#lib/schema/plugin-asking.js';
+import { standingHold } from '#lib/test/harness/held-range-input.js';
 
 const typedEdit = (path: number[]): EditEvent => ({ op: 'input', path, timestamp: 0 }) as EditEvent;
 
@@ -74,7 +76,7 @@ export function slashHarness(
 			},
 			data: () => draft,
 			body: () => draft,
-			now: (at) => at,
+			now: (range) => range,
 			async commit(options) {
 				for (const { from, to, text } of writes)
 					write(raw().slice(0, from) + text + raw().slice(to));
@@ -100,6 +102,7 @@ export function slashHarness(
 		showsSource: () => false,
 		editorFor: () => editor,
 		pickDraft: recordingDraft,
+		hold: standingHold,
 		endBurst: () => {},
 		events,
 		report: (error) => void events.emit('error', { origin: 'subscriber', error: error.cause }),
@@ -108,10 +111,10 @@ export function slashHarness(
 		commitRange: async (path, start, end, bytes, caretAfter) => {
 			write(raw().slice(0, start) + bytes + raw().slice(end));
 			events.emit('edit', typedEdit(path));
-			await tick();
+			await rendered();
 			caret = caretAfter;
 			events.emit('selectionChange', null);
-			await tick();
+			await rendered();
 			return true;
 		},
 		undoStep: async (_path, _offset, run) => void (await run())
@@ -135,19 +138,19 @@ export function slashHarness(
 			if (!arrived) {
 				arrived = true;
 				events.emit('selectionChange', null);
-				await tick();
+				await settleEditor();
 			}
 			for (const ch of text) {
 				write(raw().slice(0, caret) + ch + raw().slice(caret));
 				caret += 1;
 				events.emit('edit', typedEdit([0]));
-				await tick();
+				await settleEditor();
 			}
 		},
 		/** Enter on the open list; false where the list holds no key and Enter would split. */
 		async pick(): Promise<boolean> {
 			const taken = menu.isOpen && menu.commit();
-			for (let i = 0; i < 4; i++) await tick();
+			await settleEditor();
 			return taken;
 		}
 	};

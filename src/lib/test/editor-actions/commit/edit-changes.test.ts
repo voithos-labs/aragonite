@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '#lib/core/parser.js';
 import type { DocumentView } from '#lib/core/node-views.js';
-import type { Change } from '#lib/editor-events.js';
+import type { Change } from '#lib/core/change.js';
 import { blockBytes, type TopLevelChange } from '#lib/tree-operations/top-level-starts.js';
 import { createEditChanges } from '#lib/editor-actions/commit/edit-changes.js';
 
@@ -20,7 +20,8 @@ function changesOver(texts: string[], runs: (readonly TopLevelChange[] | null)[]
 	let before = parse(texts[0], { scope: 'document' }) as DocumentView;
 	for (let i = 1; i < texts.length; i++) {
 		const after = parse(texts[i], { scope: 'document' }) as DocumentView;
-		changes.heard({ runs: runs[i - 1], before: blockBytes(before.children) }, after);
+		const was = { prefix: before.prefix, suffix: before.suffix };
+		changes.heard({ runs: runs[i - 1], before: blockBytes(before.children), was }, after);
 		before = after;
 	}
 	return changes.take(() => texts[texts.length - 1])();
@@ -34,11 +35,11 @@ describe('edit.changes', () => {
 		expect(applied(was, changes)).toBe(now);
 	});
 
-	it('is the whole text where a write could not say what it changed', () => {
-		expect(changesOver(['a\n\nb\n', 'c\n'], [null])).toEqual([{ from: 0, to: 5, insert: 'c\n' }]);
+	it('cuts the whole text where a write could not say what it changed', () => {
+		expect(changesOver(['a\n\nb\n', 'c\n'], [null])).toEqual([{ from: 0, to: 4, insert: 'c' }]);
 	});
 
-	it('spans two writes heard before one edit with one change over both', () => {
+	it('gives two writes heard before one edit as the smallest changes of each', () => {
 		const texts = [
 			'a\n\nb\n\nc\n\nd\n\ne\n',
 			'a\n\nB!\n\nc\n\nd\n\ne\n',
@@ -46,7 +47,10 @@ describe('edit.changes', () => {
 		];
 		const one = { at: 1, removed: 1, inserted: 1 };
 		const changes = changesOver(texts, [[one], [{ ...one, at: 3 }]]);
-		expect(changes).toHaveLength(1);
+		expect(changes).toEqual([
+			{ from: 3, to: 4, insert: 'B!' },
+			{ from: 9, to: 10, insert: 'DD' }
+		]);
 		expect(applied(texts[0], changes)).toBe(texts[2]);
 	});
 

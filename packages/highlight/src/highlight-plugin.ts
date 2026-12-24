@@ -13,8 +13,8 @@ export interface HighlightOptions {
 
 export const highlight = definePlugin<HighlightOptions>({
 	name: 'highlight',
-	version: '0.12.0',
-	editor: '0.12.0',
+	version: '0.12.1',
+	editor: '0.12.1',
 	defaults: {},
 	contributes: ({ renderer }) => (renderer ? { code: renderer() } : {})
 });

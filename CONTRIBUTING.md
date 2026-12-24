@@ -60,7 +60,7 @@ A bug fix has three habits: fix the class of bug and not the one instance, watch
 
 They have a few ways of lying to you:
 
-- `perf:check` times a production build against baselines from one calibration machine, so anywhere else it reads red by design. Off that machine its red is a hint, not a verdict: CI's scaled perf job decides. `test:editor:perf` is not the ship gate, since it already runs inside `npm test`.
+- `perf:check` times a production build against baselines from one calibration machine, so anywhere else it reads red by design. On your own machine run `npm run perf:compare` instead: it builds the last release beside your tree and times both, in about 40 minutes. `test:editor:perf` is not the ship gate, since it already runs inside `npm test`.
 - Don't pipe a gate command. bash reports the pipe's last exit code, and so does PowerShell when the last stage is another program, so a failure looks like a success. Redirect to a file and check the exit code.
 - Run the full e2e suite and the simulation with nothing else running on the same tree, because contention produces false failures. Some e2e specs also keep absolute time budgets that a slow or busy machine can miss. CI is the verdict there too.
 - An interrupted e2e run can leave its server holding the port, and the next run dies on the spot. Kill the server and rerun.

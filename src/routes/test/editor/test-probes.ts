@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import type {
 	InputRecording,
 	InputRecordingHandle,
@@ -17,6 +17,8 @@ import { spliceChildren } from '#lib/tree-operations/children.js';
 import { getStateForNode, isUnmountedBlockListState } from '#lib/block-lists/state-registry.js';
 import type { CstNode, Document, PluginBlockKind } from '#lib/core/nodes.js';
 import type { Block } from '#lib/schema/doc-view.js';
+import type { Pin } from '#lib/schema/view.js';
+import type { ImportTicket } from '#lib/schema/plugin-unit.js';
 import type { GapCaretPosition } from '#lib/selection/gap-caret.js';
 import type { EditorSelection } from '#lib/selection/primitives.js';
 import { createDocPaints } from './doc-paints';
@@ -349,7 +351,7 @@ interface ImagePasteResponse {
 	/** Markdown to insert; omitted or null exercises the case where the image is skipped. */
 	markdown?: string | null;
 	reject?: boolean;
-	/** Stay pending until `release()`, so a spec can move the caret mid-import. */
+	/** Stay pending until `release`, so a spec can move the caret mid-import. */
 	hold?: boolean;
 }
 
@@ -361,9 +363,18 @@ interface ImagePasteCall {
 
 let imagePasteResponses: ImagePasteResponse[] = [];
 const imagePasteCalls: ImagePasteCall[] = [];
-let releaseHeldImport: (() => void) | null = null;
+// The imports a spec holds, oldest first.
+let heldImports: (() => void)[] = [];
+// The error the hook threw last, so a spec can tell the `error` event hands that same object on.
+let lastRejection: Error | null = null;
+let importTicket: ImportTicket | null = null;
 
-export async function harnessPasteImage(image: PastedImage): Promise<string | null> {
+/** A harness page's `onPasteImage`, on for `?imagePaste=on`: the prop is fixed at mount, so the
+ *  opt-in is a URL flag and each image's response is swapped behind the one hook. */
+export const harnessPasteImageFor = (flag: string | null) =>
+	flag === 'on' ? harnessPasteImage : undefined;
+
+async function harnessPasteImage(image: PastedImage): Promise<string | null> {
 	const response = imagePasteResponses[
 		Math.min(imagePasteCalls.length, imagePasteResponses.length - 1)
 	] ?? { markdown: null };
@@ -372,18 +383,28 @@ export async function harnessPasteImage(image: PastedImage): Promise<string | nu
 		suggestedName: image.suggestedName ?? null,
 		bytes: image.blob.size
 	});
-	if (response.hold) await new Promise<void>((resolve) => (releaseHeldImport = resolve));
-	if (response.reject) throw new Error('harness image import rejected');
+	if (response.hold) await new Promise<void>((resolve) => heldImports.push(resolve));
+	if (response.reject) throw (lastRejection = new Error('harness image import rejected'));
 	return response.markdown ?? null;
 }
 
 let capturedBlockRef: ReturnType<EditorInstance['__test']['getBlockComponent']> = null;
-const viewProbe: { held: Block | null; drop: (() => void) | null } = { held: null, drop: null };
+const viewProbe: {
+	held: Block | null;
+	drop: (() => void) | null;
+	pin: Pin | null;
+	stopNotes: (() => void) | null;
+} = { held: null, drop: null, pin: null, stopNotes: null };
 type KeyRead = { anchor: number | null; head: number | null };
 const keyProbe: {
 	keys: { key: string; live: KeyRead | null; selection: KeyRead | null }[] | null;
 	stop: (() => void) | null;
 } = { keys: null, stop: null };
+type HeardEdit = {
+	before: string;
+	changes: readonly { from: number; to: number; insert: string }[];
+};
+const editProbe: { heard: HeardEdit[]; stop: (() => void) | null } = { heard: [], stop: null };
 
 /** The block at a path of child indices, read through the document's blocks. */
 function blockAtPath(blocks: readonly Block[], path: readonly number[]): Block | null {
@@ -435,6 +456,12 @@ export function installTestProbes({
 		});
 
 	// The plugin each `error` event names, from mount on, so a spec counts one failure's reports.
+	const clipboardErrors: { message: string; hooks: boolean }[] = [];
+	editor.__test.getEventChannel().on('error', (e: { origin: string; error: unknown }) => {
+		if (e.origin !== 'clipboard') return;
+		const message = (e.error as Error)?.message ?? String(e.error);
+		clipboardErrors.push({ message, hooks: e.error === lastRejection });
+	});
 	const errorPlugins: (string | null)[] = [];
 	editor.__test.getEventChannel().on('error', (e: { context?: { plugin?: string } }) => {
 		errorPlugins.push(e.context?.plugin ?? null);
@@ -454,10 +481,10 @@ export function installTestProbes({
 			try {
 				if (editor.__test.readSource() === md) {
 					source.load(md === '' ? '\n' : '');
-					await tick();
+					await rendered();
 				}
 				source.load(md);
-				await tick();
+				await rendered();
 			} finally {
 				off();
 			}
@@ -626,7 +653,24 @@ export function installTestProbes({
 		// makes it: viewport coordinates the app read off its own element.
 		placeCaretAtPoint: (x: number, y: number): boolean => editor.__test.placeCaretAtPoint(x, y),
 		// The insertion call, made the way a consumer's toolbar makes it.
-		insertMarkdown: (md: string): Promise<boolean> => editor.insertMarkdown(md),
+		insertMarkdown: (md: string, below = false): Promise<boolean> =>
+			editor.insertMarkdown(md, below ? { placement: 'below' } : undefined),
+		recordsWrites: (): boolean => editor.__test.recordsWrites(),
+		// A write the author didn't make, as a host relaying another writer's change makes it; `more`
+		// are further changes the same draft writes.
+		hostReplace: async (
+			from: number,
+			to: number,
+			text: string,
+			...more: [number, number, string][]
+		): Promise<boolean> => {
+			let draft = editor.edit().replace({ from, to }, text);
+			for (const [f, t, x] of more) draft = draft.replace({ from: f, to: t }, x);
+			return (await draft.commit()).ok;
+		},
+		// Another editor's write, as a host relaying a peer's change makes it.
+		peerWrite: (from: number, to: number, insert: string): void =>
+			editor.applyChanges([{ from, to, insert }], { origin: 'peer' }),
 		// The byte splice with a text caret, which the perf rows time beside today's paste.
 		spliceSource: (md: string, at: number): Promise<boolean> =>
 			editor.__test.spliceSource(
@@ -657,15 +701,33 @@ export function installTestProbes({
 			setResponses: (responses: ImagePasteResponse[]): void => {
 				imagePasteResponses = responses;
 			},
-			release: (): void => {
-				releaseHeldImport?.();
-				releaseHeldImport = null;
-			},
+			release: (at = 0): void => heldImports.splice(at, 1)[0]?.(),
 			getCalls: (): ImagePasteCall[] => [...imagePasteCalls],
 			reset: (): void => {
 				imagePasteResponses = [];
 				imagePasteCalls.length = 0;
-				releaseHeldImport = null;
+				heldImports = [];
+				clipboardErrors.length = 0;
+			},
+			// Each clipboard `error` since the reset, and whether it carried the hook's own throw.
+			errors: () => [...clipboardErrors],
+			canImportImages: (): boolean => editor.canImportImages,
+			// `editor.importImages` into the block at `path`, files made here by name and type.
+			importImages: (path: number[], slot: number, files: { name: string; type: string }[]) => {
+				const into = blockAtPath(editor.doc.blocks, path)!;
+				const made = files.map(({ name, type }) => new File(['x'], name, { type }));
+				importTicket = editor.importImages(made, { into, slot });
+			},
+			importSlot: (): number | null => importTicket?.slot() ?? null,
+			// The settled ticket's files by name, in its three outcomes.
+			importSettled: async () => {
+				const outcome = await importTicket!.settled;
+				const names = (files: readonly File[]) => files.map((file) => file.name);
+				return {
+					landed: names(outcome.landed),
+					declined: names(outcome.declined),
+					failed: names(outcome.failed)
+				};
 			}
 		},
 		// ── Paint probe (with `?paint=on`: the probe plugin's paint and its repaint) ────
@@ -689,6 +751,21 @@ export function installTestProbes({
 			reveal: (path: number[]): Promise<boolean> => editor.__test.getEditorRects().reveal(path),
 			scrollTo: (path: number[], opts?: { block?: 'nearest' | 'center' }): Promise<boolean> =>
 				editor.__test.getEditorRects().scrollTo(path, opts)
+		},
+		// ── Each `edit`'s changes, with the text before it, as a host relaying them reads them ──
+		edits: {
+			start: (): void => {
+				let text = editor.doc.text;
+				editProbe.heard = [];
+				editProbe.stop = editor.on('edit', (info) => {
+					editProbe.heard.push({ before: text, changes: info.changes });
+					text = info.doc.text;
+				});
+			},
+			stop: (): HeardEdit[] => {
+				editProbe.stop?.();
+				return editProbe.heard;
+			}
 		},
 		// ── What a host's key handler reads, beside what the editor's own key commands read ──
 		keyReads: {
@@ -726,6 +803,11 @@ export function installTestProbes({
 				const box = editor.view.caretBox();
 				return box && plainRect(box);
 			},
+			caretBoxAt: (at: number): PlainRect | null => {
+				const box = editor.view.caretBoxAt(at);
+				return box && plainRect(box);
+			},
+			select: (at: number): Promise<boolean> => editor.select(at),
 			boxOf: (): PlainRect | null => {
 				const box = viewProbe.held && editor.view.boxOf(viewProbe.held);
 				return box ? plainRect(box) : null;
@@ -740,7 +822,68 @@ export function installTestProbes({
 				el.innerHTML = html;
 				viewProbe.drop = editor.view.overlay(el, at ?? viewProbe.held!);
 			},
-			dropOverlay: (): void => viewProbe.drop?.()
+			dropOverlay: (): void => viewProbe.drop?.(),
+			// A line two px wide and as tall as the caret it stands for.
+			pin: (at: number): void => {
+				const el = document.createElement('div');
+				el.dataset.testid = 'view-pin';
+				el.style.cssText =
+					'width: 2px; height: var(--editor-pin-height); background: magenta; pointer-events: none';
+				viewProbe.pin = editor.view.pin(el, at);
+			},
+			// `count` pins spread over the first `span` bytes.
+			pins: (count: number, span: number): void => {
+				for (let i = 0; i < count; i++) {
+					const el = document.createElement('div');
+					el.dataset.testid = 'many-pins';
+					editor.view.pin(el, Math.floor((i * span) / count));
+				}
+			},
+			pinsShown: (): number =>
+				[...editor.element.querySelectorAll<HTMLElement>('[data-testid="many-pins"]')].filter(
+					(el) => el.style.visibility !== 'hidden'
+				).length,
+			// Notes in a column of the page's own, each level with its range's first line and pushed
+			// down by the one above it, `tall` px each.
+			notes: (ranges: { from: number; to: number }[], tall: number): void => {
+				const column = document.createElement('div');
+				column.dataset.testid = 'notes';
+				column.style.cssText = 'position: absolute; top: 0; right: 0; width: 80px';
+				const parent = editor.element.parentElement!;
+				parent.style.position = 'relative';
+				parent.append(column);
+				const notes = ranges.map((_, i) => {
+					const el = column.appendChild(document.createElement('div'));
+					el.textContent = `note ${i}`;
+					el.style.cssText = `position: absolute; height: ${tall}px`;
+					return el;
+				});
+				viewProbe.stopNotes = editor.view.track(() => {
+					const top = column.getBoundingClientRect().top;
+					const lines = ranges.map((range) => editor.view.boxesOf(range)[0]?.top);
+					return () => {
+						let floor = 0;
+						notes.forEach((note, i) => {
+							const line = lines[i];
+							note.style.visibility = line === undefined ? 'hidden' : '';
+							if (line === undefined) return;
+							const y = Math.max(line - top, floor);
+							note.style.top = `${y}px`;
+							floor = y + tall;
+						});
+					};
+				});
+			},
+			// A host whose measure narrows the editor's text by a tenth of the text's height, so its
+			// own write changes the sizes the editor watches.
+			narrowByHeight: (): void => {
+				const root = editor.element;
+				const list = root.querySelector(':scope > .block-list')!;
+				viewProbe.stopNotes = editor.view.track(() => {
+					const { height } = list.getBoundingClientRect();
+					return () => void (root.style.paddingRight = `${Math.round(height / 10)}px`);
+				});
+			}
 		},
 		// ── Cross-block caretRect timing probe ─────────────────────────────
 		// Read inside the synchronous handler, before the data-painted-range attribute updates, so
@@ -786,7 +929,7 @@ export function installTestProbes({
 			keydownCount: interactionTraceKeydownCount
 		},
 		// The harness's one way to wait out a gesture that records no keydown result.
-		drainTick: (): Promise<void> => tick(),
+		drainRender: (): Promise<void> => rendered(),
 		// ── The consumer's diagnostics call (real, not the extracted builder) ──
 		// Through the real call, so the `includeSource ?? false` default is exercised where
 		// it lives.

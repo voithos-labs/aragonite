@@ -12,11 +12,13 @@ import { bareImports } from './verify-prebuilt.mjs';
 import { verifyTypes } from './verify-types.mjs';
 
 // Gzipped bytes of each package's prebuilt JS, a little above what it measured. Measured:
-// admonitions 2,639, details 1,167, emoji 16,261, footnotes 2,182, highlight 5,485, highlight-occurrences 1,257,
-// latex 4,515, mermaid 5,644, parrot 3,069, slash-commands 1,725, spellcheck 4,494, toc 2,158.
+// admonitions 2,639, carousel 7,678, details 1,167, emoji 16,261, footnotes 2,182, highlight 5,485,
+// highlight-occurrences 1,257, latex 4,515, mermaid 5,644, parrot 3,069, slash-commands 1,725,
+// spellcheck 4,901, toc 2,158.
 /** @type {Record<string, number>} */
 const BUDGET = {
 	admonitions: 3_300,
+	carousel: 8_200,
 	details: 1_650,
 	emoji: 16_500,
 	footnotes: 2_700,
@@ -26,7 +28,7 @@ const BUDGET = {
 	mermaid: 6_200,
 	parrot: 4_450,
 	'slash-commands': 2_100,
-	spellcheck: 4_650,
+	spellcheck: 5_100,
 	toc: 2_500
 };
 

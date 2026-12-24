@@ -1,0 +1,351 @@
+{
+	"refs": [
+		{
+			"name": "next",
+			"sha": "69b9b87d0"
+		},
+		{
+			"name": "ci/tab-over-a-run-is-one-edit",
+			"sha": "3ad55a361"
+		}
+	],
+	"rounds": 6,
+	"runs": [
+		{
+			"ref": "next",
+			"round": 1,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.266,
+					"p95Ms": 4.797,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 47.571,
+					"p95Ms": 51.801,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 1,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.491,
+					"p95Ms": 5.039,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 74.477,
+					"p95Ms": 86.461,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 2,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.826,
+					"p95Ms": 4.47,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 48.704,
+					"p95Ms": 53.438,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 2,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.165,
+					"p95Ms": 4.736,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 71.963,
+					"p95Ms": 81.973,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 3,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.298,
+					"p95Ms": 4.985,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 45.825,
+					"p95Ms": 52.514,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 3,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.195,
+					"p95Ms": 4.812,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 77.391,
+					"p95Ms": 85.49,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 4,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.574,
+					"p95Ms": 3.985,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 47.748,
+					"p95Ms": 51.859,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 4,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.601,
+					"p95Ms": 4.067,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 73.262,
+					"p95Ms": 83.314,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 5,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.157,
+					"p95Ms": 4.778,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 47.851,
+					"p95Ms": 52.825,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 5,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.188,
+					"p95Ms": 5.059,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 75.476,
+					"p95Ms": 84.684,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "next",
+			"round": 6,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 3.895,
+					"p95Ms": 4.532,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 47.58,
+					"p95Ms": 51.726,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		},
+		{
+			"ref": "ci/tab-over-a-run-is-one-edit",
+			"round": 6,
+			"rows": {
+				"plain-letter": {
+					"order": 63,
+					"label": "main-thread ms: a letter typed in a paragraph (the control)",
+					"key": [],
+					"p50Ms": 4.172,
+					"p95Ms": 5.173,
+					"change": {
+						"blocks": 0,
+						"bytes": 1
+					}
+				},
+				"tab-item": {
+					"order": 37,
+					"label": "main-thread ms: Tab, then Shift+Tab, in a three-item list amid 1 MB of small blocks",
+					"key": [],
+					"p50Ms": 72.537,
+					"p95Ms": 86.646,
+					"change": {
+						"blocks": 0,
+						"bytes": 2
+					}
+				}
+			}
+		}
+	]
+}

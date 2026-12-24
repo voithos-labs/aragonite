@@ -17,7 +17,7 @@ import type { Draft } from './drafts';
 import type { Block, Doc } from './doc-view';
 import type { BlockRewrite, PasteRewrite } from './paste-rewrite';
 import type { Selection, SelectionInput } from './selection-read';
-import type { BlockPaint, Paint, PaintContext } from '../decorations/paint';
+import type { BlockPaint, MarkAt, Paint, PaintContext } from '../decorations/paint';
 import type { CodeHighlighter } from './code-highlighter';
 import type { Inline } from './inline-type';
 import type { MarkerPair } from './marker-pair-maker';
@@ -140,15 +140,15 @@ export interface Editor {
 	/** Types a caret menu's trigger and `query` at the caret and opens it there, even where a typed
 	 *  trigger wouldn't; false, writing nothing, away from prose or for a menu not listed here. */
 	openMenu<R>(menu: CaretMenu<R>, query?: string): boolean;
-	/** Opens an action's rows over `range` just under `anchor`'s rect (or at its point), following the
-	 *  range through a scroll, taking no focus; any edit, Escape or a press elsewhere closes it. */
+	/** Opens an action's rows under `anchor`, taking no focus, until Escape or a press elsewhere;
+	 *  they take ArrowUp, ArrowDown and Enter, though under a hover's `at` not until `takeKeys()`. */
 	openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
-		anchor: DOMRect | { readonly x: number; readonly y: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number } | MarkAt,
 		/** Told true as the pointer comes onto the menu and false as it leaves, for a hover card. */
 		pointer?: (inside: boolean) => void
-	): { readonly isOpen: boolean; close(): void };
+	): { readonly isOpen: boolean; close(): void; takeKeys(): void };
 	/** A write in the document's bytes, committed as one undo step now or after a wait; a plugin's
 	 *  is refused as `off` once the plugin is. */
 	edit(): Draft;
@@ -161,6 +161,36 @@ export interface Editor {
 	/** Asks the plugin's `paint` again for `blocks` (one that left the document is skipped), or
 	 *  for every block on screen; a host's handle asks every plugin's. */
 	repaint(blocks?: readonly Block[]): void;
+	/** Whether the host imports images (`onPasteImage`), read live. */
+	readonly canImportImages: boolean;
+	/** Hands `files` to the host's image import and lands what it answers as children of
+	 *  `place.into` at `place.slot`, in order, as one undo step that moves no caret and no focus. */
+	importImages(files: readonly File[], place: ImportPlace): ImportTicket;
+}
+
+/** A child slot of `into`: an index into its `children`, `children.length` past the last. */
+export interface ImportPlace {
+	readonly into: Block;
+	readonly slot: number;
+}
+
+/** Pictures handed to the host's import, as they wait and land: what `importImages` answers, and
+ *  what a box's `ctx.imports` lists for a paste, a drop or a call alike. */
+export interface ImportTicket {
+	/** The pictures handed over, in order. */
+	readonly files: readonly File[];
+	/** The slot the files will land at as the place stands now, or of the child a paste over a
+	 *  selection lands in; null once that place is gone or the import settled. */
+	slot(): number | null;
+	readonly settled: Promise<ImportOutcome>;
+}
+
+/** Where each file went. `failed` is exactly the files an `error` was emitted for (the hook threw,
+ *  or its answer had nowhere to land); `declined`, the rest that didn't land, nothing reported. */
+export interface ImportOutcome {
+	readonly landed: readonly File[];
+	readonly declined: readonly File[];
+	readonly failed: readonly File[];
 }
 
 /** A block type as the editor holds it: `name` is its kind, qualified by its plugin's name once an

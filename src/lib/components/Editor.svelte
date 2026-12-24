@@ -9,7 +9,8 @@
 	 * build order. A dependency named further down is reached through an arrow, which runs only
 	 * once the component has mounted.
 	 */
-	import { setContext, tick, onMount, onDestroy, untrack } from 'svelte';
+	import { setContext, onMount, onDestroy, untrack } from 'svelte';
+	import { rendered } from '../rendered';
 	import '../styles/editor.css';
 	import type { BlockComponent } from '../block-component';
 	import type { AnyBlockKind, Document } from '../core/nodes';
@@ -17,6 +18,7 @@
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
 	import type { Draft } from '../schema/drafts';
 	import { onPluginEvent, type Events, type PluginEventReads } from '../editor-events';
+	import type { Change } from '../core/change';
 	import {
 		BLOCK_EDIT_KEY,
 		CONTAINER_EDIT_KEY,
@@ -34,8 +36,9 @@
 	import { createCaretMemory } from '../caret/caret-memory';
 	import { createCaretWriter } from '../browser/caret-writer';
 	import { createDrawnCaret } from '../caret/drawn-caret.svelte';
+	import { clippedBetween } from '../caret/drawn-caret-measure';
 	import { createCompositionTracker } from '../browser/composition';
-	import { caretRectAt, caretRectAtRaw } from '../browser/visual-lines';
+	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
 	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
@@ -45,6 +48,7 @@
 	import { dragsAsRange, installRangeDrag, paintedRangeAt } from '../selection/range-drag';
 	import { countDragPaint } from '../browser/point';
 	import type { PasteContext } from '../selection/cross-block/range-paste';
+	import type { GapCaretPosition } from '../selection/gap-caret';
 	import { createContentVersion } from '../editor-actions/commit/content-version.svelte';
 	import { createCurrentSource } from '../editor-actions/commit/current-source';
 	import { useRootWindowing } from '../windowing/use-container-windowing.svelte';
@@ -54,8 +58,16 @@
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
 	import { coverRange, rangeCoverage, readsIn } from '../selection/range-coverage';
-	import { documentBytes, rangePaint } from '../selection/range-bytes';
+	import {
+		documentBytes,
+		holdBlock,
+		holdSpan,
+		rangePaint,
+		type BlockSpan
+	} from '../selection/range-bytes';
 	import { createKeptStarts } from '../editor-actions/commit/kept-starts';
+	import { followChanges, type FollowWrites } from '../editor-actions/commit/edit-changes';
+	import { createFollowedBytes } from '../editor-actions/commit/followed-bytes';
 	import { findSurfacePathForElement } from '../selection/path-lookup';
 	import { createSelectionDescription } from '../selection/selection-description';
 	import { EDITOR_LABEL, blockAccessibleName } from '../a11y-strings';
@@ -66,8 +78,10 @@
 	import { createDraftRegistry } from '../editor-actions/commit/draft-registry.svelte';
 	import { createShownSourceState } from './blocks/text/shown-source.svelte';
 	import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
-	import { failWrite, startsAlone } from '../editor-actions/commit/reading-write-gate';
+	import { failWrite, startsAlone, writeOpen } from '../editor-actions/commit/reading-write-gate';
 	import { createPluginAsking } from '../schema/plugin-asking';
+	import { createRemoteWrites, createWriteHolds } from '../editor-actions/commit/remote-write';
+	import { idsHolding } from '../windowing/child-ids';
 	import { isCollapsed, selectionsEqual, type EditorSelection } from '../selection/primitives';
 	import { widgetSpanAt } from './blocks/text/widget-adjacency';
 	import { assignIds } from '../block-id';
@@ -117,9 +131,15 @@
 	import { scriptedClip } from '../browser/clipboard';
 	import { createModeFlip } from './editor-root/mode-flip';
 	import { aroundRender } from '../around-render.svelte';
-	import { createFocusAttribution } from './editor-root/focus';
+	import { createFocusAttribution } from './editor-root/focus.svelte';
 	import { createRootGestures } from './editor-root/gestures';
-	import { createRootMenus, type BlockMenuModel, type OpenRows } from './editor-root/menus';
+	import {
+		createRootMenus,
+		UNOPENED_ROWS,
+		type BlockMenuModel,
+		type OpenRows
+	} from './editor-root/menus';
+	import type { MarkAt } from '../decorations/paint';
 	import { createSelectionActions } from './editor-root/selection-actions';
 	import type { SelectionAction } from '../schema/selection-action';
 	import { createFocusedSurface } from './editor-root/focused-surface';
@@ -132,7 +152,9 @@
 	} from './editor-root/geometry';
 	import { createSelectionAnnouncer } from '../selection/selection-announcer';
 	import { createKindCue } from './kind-cue.svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { createTextMoves } from './overlays/text-moves';
+	import { createLayoutTrack } from './overlays/layout-track';
 	import {
 		installEditorFocusAnnouncer,
 		installModActiveTracker,
@@ -153,7 +175,8 @@
 		registerEditor,
 		unregisterEditor,
 		markEditorInteracted,
-		releaseInteractedEditor
+		releaseInteractedEditor,
+		isFormField
 	} from '../active-editor';
 	import {
 		canRunCommandById,
@@ -178,6 +201,8 @@
 		installPluginList,
 		reportWords,
 		type BlockType,
+		type ImportPlace,
+		type ImportTicket,
 		type InstalledPlugin,
 		type PluginError,
 		type PluginList
@@ -190,6 +215,7 @@
 	import { serialize } from '../core/serializer';
 	import { createEditorPluginContexts, mintEditorId } from '../schema/plugin-editor-context';
 	import { insertRows } from '../schema/insert-catalogue';
+	import { isWholeBlockUnit } from '../schema/whole-block-unit';
 	import { createEditorGrammar } from '../schema/editor-grammar';
 	import { installOwnSyntax, readsAlike } from '../schema/own-syntax';
 	import type { Reading } from '../schema/reading';
@@ -400,6 +426,7 @@
 	);
 	// Bumped by every path that writes bytes; inline widgets derive on it directly.
 	const contentVersion = createContentVersion();
+	const holds = createWriteHolds();
 	const starts = createKeptStarts(
 		() => doc,
 		contentVersion.bump,
@@ -417,7 +444,8 @@
 		doc: () => doc,
 		source: starts.source,
 		measured: starts.read,
-		vouch: starts.vouch
+		vouch: starts.vouch,
+		hold: (range) => drafts.edit(undefined, range)
 	});
 	const linkReferences = createLinkReferences(initial);
 	/** This editor's one reading context, shared by the block components (through context) and
@@ -460,7 +488,11 @@
 	let findBarEl: HTMLDivElement | undefined = $state();
 	let typeScaleProbeEl: HTMLDivElement | undefined = $state();
 	let widthProbeEl: HTMLDivElement | undefined = $state();
-	const undoManager = createUndoManager({ doc: () => doc, version: contentVersion.read });
+	const undoManager = createUndoManager({
+		doc: () => doc,
+		version: contentVersion.read,
+		text: starts.source
+	});
 	const sharing = createSharingState();
 	// Each change to what the memory answers repaints the drawn caret's look; it's built below.
 	const caretMemory = createCaretMemory({ onChange: () => drawnCaret.request() });
@@ -484,7 +516,8 @@
 		},
 		getDoc: () => doc,
 		// Read off the live document, since a widget's own commits move its end byte.
-		widgetSpan: (target) => widgetSpanAt(doc, target, reading)
+		widgetSpan: (target) => widgetSpanAt(doc, target, reading),
+		holdSpan: (span) => holdBytes(span)
 	});
 	const composition = createCompositionTracker();
 	// `scrollOwner` is built further down; the drawn caret watches sizes only after init.
@@ -532,14 +565,19 @@
 		// Clear first: Svelte skips the DOM write on a ===-equal assignment, which drops
 		// the second of two identical announcements.
 		editAnnouncement = '';
-		await tick();
+		await rendered();
 		editAnnouncement = message;
 	};
 
 	// One element each for the whole editor, so dragging costs nothing per mounted block.
 	let reorderGhost = $state<{ clientX: number; clientY: number; label: string } | null>(null);
-	let reorderLine = $state<{ left: number; top: number; width: number } | null>(null);
+	let reorderLine = $state<{ left: number; top: number; width: number; height?: number } | null>(
+		null
+	);
 	let dropCaret = $state<DropCaretRect | null>(null);
+	// Keyed by the box's path, so a drag over one box redraws no other.
+	const dragSlots = new SvelteMap<string, number>();
+	const imports = new SvelteMap<ImportTicket, () => GapCaretPosition | null>();
 
 	$effect(() => {
 		const dispose = events.on('edit', (e) => {
@@ -552,14 +590,14 @@
 		return () => dispose();
 	});
 
-	// Off the content version, since a swap changes bytes with no `edit`; the tick keeps the find
-	// bar's rescan off a half-applied tree.
+	// Off the content version, since a swap changes bytes with no `edit`; waiting for the render
+	// keeps the find bar's rescan off a half-applied tree.
 	let notifiedVersion = contentVersion.read();
 	$effect(() => {
 		const version = contentVersion.read();
 		if (version === notifiedVersion) return; // the mount run announces nothing
 		notifiedVersion = version;
-		void tick().then(() => {
+		void rendered().then(() => {
 			searchState.documentChanged();
 		});
 	});
@@ -607,8 +645,9 @@
 
 	// The caret snapshot and entry checks live on the link card state so no entry path skips
 	// them. Each refuses a range across blocks; a click also refuses a selection, which create needs.
+	const holdBytes = (span: BlockSpan) => holdSpan(bytes, span);
 	const linkCard = createLinkCardState(
-		linkCardGates(selectionState, () => linkCardCaret.saveCurrent())
+		linkCardGates(selectionState, () => linkCardCaret.saveCurrent(), holdBytes)
 	);
 
 	/* -------------------------------------------------------------------------- */
@@ -629,6 +668,7 @@
 		stamps,
 		starts,
 		events,
+		holds,
 		doc: () => doc,
 		measured: starts.read,
 		source: bytes.source,
@@ -657,6 +697,7 @@
 			setIds(assignIds(doc.children));
 		},
 		starts,
+		holds,
 		clearBlockRefs: () => {
 			blockRefs.length = 0;
 		},
@@ -666,6 +707,7 @@
 		undoManager,
 		caretMemory,
 		menus: menuPresence,
+		view: { takePins: () => editorView.takePins() },
 		stamps,
 		drafts,
 		// Built below; a swap runs post-init.
@@ -707,7 +749,10 @@
 	rootEffect(() => {
 		const target = getScrollHost();
 		if (!target) return;
-		return installRevealAnchorRelease(target, scrollOwner.release);
+		return removeAll(
+			installRevealAnchorRelease(target, scrollOwner.release),
+			onRoot(target, 'scroll', scrollOwner.scrolled, { passive: true })
+		);
 	});
 
 	rootEffect((root) => {
@@ -808,6 +853,10 @@
 		getBlockElByPath,
 		getBlockBoxByPath,
 		getEditorRoot: () => editorEl ?? null,
+		focusInText: () => {
+			const at = document.activeElement;
+			return !!editorEl?.contains(at) && !isHostChrome(at) && !isFormField(at);
+		},
 		heldRangeInput,
 		scroll: scrollOwner,
 		isReading: () => reading.mode() === 'reading'
@@ -828,6 +877,7 @@
 			doc = v;
 		},
 		starts,
+		holds,
 		bytes,
 		refreshDefinitions: (replaced) => linkReferences.refresh(doc, replaced),
 		setBlockIds: setIds,
@@ -925,25 +975,50 @@
 		scroll: scrollOwner,
 		ownsRange: () => selectionState.ownsRange,
 		holdsWidget: () => selectionState.widget !== null,
-		isHostChrome,
-		caretRectAt,
+		// A form field's caret, a plugin's textarea too, is drawn by the browser where nothing measures it.
+		caretInDocument: () => getSelection() !== null && !isFormField(document.activeElement),
+		caretBoxOf,
 		caretRectAtRaw,
 		readSelection: readNativeSelection
 	});
 
+	const textMoves = createTextMoves();
+	const layoutTrack = createLayoutTrack({
+		root: () => editorEl ?? null,
+		list: () => editorEl?.querySelector(':scope > .block-list') ?? null,
+		widthProbe: () => widthProbeEl ?? null,
+		events,
+		textMoves
+	});
+
+	const followWrites: FollowWrites = (heard) =>
+		followChanges({ starts, doc: getDoc, after: bytes.source }, heard);
 	const editorView = createEditorView({
 		rects,
 		read: documentRead,
 		root: () => editorEl ?? null,
 		layer: () => overlayLayerEl ?? null,
 		caretTargetAt: (root, x, y) => rootGestures.caretTargetAtPoint(root, x, y),
-		resized(listen) {
-			const list = editorEl?.querySelector(':scope > .block-list');
-			return list ? observeResize(list, listen) : () => {};
+		scrolledOut(path, box, of) {
+			const el = of === 'text' ? getBlockElByPath([...path]) : getBlockBoxByPath([...path]);
+			const inner = of === 'text' ? el : el?.parentElement;
+			return !!inner && !!editorEl && clippedBetween(inner, editorEl, box);
 		},
-		events
+		standsWhole(path) {
+			const node = blockNodeAt(doc, [...path]);
+			return !!node && isWholeBlockUnit(node);
+		},
+		track: layoutTrack.track,
+		trackHost: layoutTrack.trackHost,
+		moved: () => layoutTrack.moved(),
+		bytes: createFollowedBytes(followWrites),
+		report: (error) => events.emit('error', { origin: 'subscriber', error })
 	});
 	onDestroy(editorView.dispose);
+	rootEffect(() => {
+		editorView.begin();
+		layoutTrack.begin();
+	});
 
 	const editorId = mintEditorId();
 	/** The id a plugin's `Editor.id` reads, the same value. */
@@ -968,6 +1043,7 @@
 		showsSource: shownSource.holds,
 		editorFor: (plugin) => pluginContexts.scoped(plugin),
 		pickDraft: (plugin, watch) => drafts.edit(plugin, watch),
+		hold: holdBytes,
 		endBurst: () => controller.flushDebouncedCheckpoint()
 	});
 	inlineMenu.setMenus(contributions.menus);
@@ -993,6 +1069,8 @@
 		view: editorView,
 		pluginEvents: () => pluginEvents,
 		blockAt: (at) => blockAt(at),
+		canImportImages: () => rootPaste.canImportImages(),
+		importImages: (files, place) => importImages(files, place),
 		repaint: (plugin, blocks) => repaintPlugin(plugin, blocks),
 		edit: (plugin) => drafts.edit(plugin),
 		units: () => units,
@@ -1082,12 +1160,10 @@
 		getPresentationMode: reading.mode,
 		announce: async (label) => {
 			kindAnnouncement = '';
-			await tick();
+			await rendered();
 			kindAnnouncement = label;
 		}
 	});
-
-	const textMoves = createTextMoves();
 
 	/* --------------------------- Context provision ---------------------------- */
 
@@ -1174,12 +1250,15 @@
 		menuPresence,
 		menuClipboard,
 		drafts,
+		holdSpan: holdBytes,
 		shownSource,
 		stamps,
 		kindCue,
 		textMoves,
 		readingFocus,
-		containerChords
+		containerChords,
+		dragSlot: (path) => dragSlots.get(path.join()) ?? null,
+		importsIn: (path) => rootPaste.importsIn(path)
 	} satisfies EditorServices);
 
 	setContext(EDITOR_POLICIES_KEY, {
@@ -1192,7 +1271,6 @@
 		placeholder: () => placeholderPolicy,
 		theme: () => theme,
 		activationClick,
-		onPasteImage: () => onPasteImage,
 		onRunCode: () => onRunCode,
 		codeMenuItems: () => codeMenuItems,
 		browserSpellcheck: () => browserSpellcheck,
@@ -1281,7 +1359,11 @@
 				isReadOnly: () => effectiveMode === 'reading',
 				paintedRangeAt: (target) => paintedRangeAt(target, coverage),
 				dropPointAt: (x, y) => rootGestures.dropPointAt(root, x, y),
-				pasteEntry: rootPaste
+				pasteEntry: rootPaste,
+				setDragSlot(at) {
+					dragSlots.clear();
+					if (at) dragSlots.set(at.path.join(), at.slot);
+				}
 			}),
 			installRangeDrag({
 				editorRoot: root,
@@ -1309,7 +1391,7 @@
 		},
 		editable: () => reading.mode() !== 'reading',
 		rangeRects: (path, start, end) => rects.rangeRects(path, start, end),
-		edit: (plugin) => drafts.edit(plugin),
+		edit: () => drafts.edit(),
 		report: reportPluginError
 	});
 
@@ -1338,6 +1420,7 @@
 		insertBelow: async (md) => (await drafts.edit().insertBelow(md).commit()).ok,
 		clipboard: menuClipboard,
 		openDraft: (spec, path) => drafts.open(spec, path),
+		bytes,
 		inserts: () => inserts,
 		activation: activePlugins,
 		reading,
@@ -1393,6 +1476,7 @@
 			editorRoot: root,
 			getScrollHost,
 			moveReorderUnit: reorder.moveReorderUnit,
+			holdBlock: (path) => holdBlock(bytes, path),
 			getDoc,
 			reading,
 			overlay: {
@@ -1503,6 +1587,9 @@
 			return editorEl;
 		},
 		selection: selectionState,
+		liveSelection: () => readCurrentSelection(selectionState, blockRefs),
+		keepCaret: (run) => caretLanding.still(run),
+		followWrites,
 		context: pasteContext,
 		holdRange: editorCrossBlock.holdRange,
 		pasteOverRange: editorCrossBlock.pasteOverRange,
@@ -1513,7 +1600,8 @@
 		onPasteImage: () => onPasteImage,
 		events,
 		isHostChrome,
-		stamps
+		stamps,
+		imports
 	});
 
 	/* --------------------- Editor-root clipboard routing ---------------------- */
@@ -1584,6 +1672,17 @@
 		});
 	});
 
+	// Its size moves every block and no box the track watches; its first report covers a header
+	// that came late, and one that goes reports on the way out.
+	$effect(() => {
+		if (!headerEl) return;
+		const stop = observeResize(headerEl, () => layoutTrack.moved('resize'));
+		return () => {
+			stop();
+			layoutTrack.moved();
+		};
+	});
+
 	/* --------------------------- Focus attribution ---------------------------- */
 
 	const focusAttribution = createFocusAttribution({
@@ -1598,12 +1697,14 @@
 	});
 	rootEffect((root) => focusAttribution.install(root));
 	rootEffect((root) => textMoves.install(root));
+	// At the frame, since every key beside a picture reloads the picture and reports here.
+	rootEffect((root) => textMoves.watch(root, drawnCaret.repaintAtFrame));
 
 	/* -------------------------- Top-level windowing --------------------------- */
 
 	const listTree = createListTree({
 		getScrollTop: () => scrollOwner.port()?.scrollTop() ?? null,
-		getFocusPath: focusAttribution.getFocusedPath
+		getViewportHeight: () => scrollOwner.port()?.viewportHeight() ?? 0
 	});
 
 	// Set after the windowing signals it holds exist; the windowing hook below reads it back.
@@ -1619,7 +1720,7 @@
 		scrollHost: getScrollHost,
 		scrollport: scrollOwner.port,
 		blockElLookup: getBlockElByPath,
-		focusedPath: focusAttribution.getFocusedPath,
+		focusedIds: focusAttribution.trackFocusedIds,
 		heightOracle,
 		followWrites: starts.follow,
 		listTree,
@@ -1723,6 +1824,29 @@
 		return drafts.edit();
 	}
 
+	const remoteWrites = createRemoteWrites({
+		controller,
+		holds,
+		events,
+		source: bytes.source,
+		composition,
+		composing: composingBytes
+	});
+
+	// The top-level block holding the composition, found by id: a path read off the page lags a write
+	// that renumbered it in this turn. Where none can be told, the whole document.
+	function composingBytes(): { from: number; to: number } | null {
+		const host = composition.host();
+		if (!host && !composition.live()) return null;
+		const top = host && idsHolding(host)?.at(-1);
+		const block = top ? bytes.layout().block([plainIds.indexOf(top)]) : undefined;
+		return block ? { from: block.from, to: block.to } : { from: 0, to: bytes.source().length };
+	}
+
+	export function applyChanges(changes: readonly Change[], options?: { origin?: unknown }): void {
+		remoteWrites.apply(changes, options?.origin);
+	}
+
 	export async function insertMarkdown(
 		md: string,
 		options?: InsertMarkdownOptions
@@ -1733,7 +1857,7 @@
 
 	function runCommand(commandId: string, arg?: unknown): boolean {
 		if (asking.refuses('run')) return false;
-		if (!startsAlone({ starts, events })) return false;
+		if (!startsAlone({ starts, events, holds })) return false;
 		return runCommandById(commandId as AnyCommandId, arg, focusedSurface.commandTarget(), commands);
 	}
 
@@ -1764,7 +1888,7 @@
 		root: () => editorEl,
 		searchBarEnabled: () => searchBar,
 		searchOpen: () => searchState.isOpen,
-		menusOpen: () => menuPresence.isOpen,
+		menusTakeKeys: () => menuPresence.takesKeys,
 		menuTakesEscape: () => menuPresence.takesEscape,
 		inlineMenu,
 		opensLinkCard: (e) => opensLinkCard(e, linkCard, getDoc(), commands),
@@ -1797,6 +1921,7 @@
 	const currentSelection = $derived.by(
 		() => (void contentVersion.read(), void selectionMoves, pluginSelection())
 	);
+	const canImportImages = $derived(rootPaste.canImportImages());
 	export {
 		pluginList as plugins,
 		mode,
@@ -1804,6 +1929,7 @@
 		inserts,
 		currentDoc as doc,
 		currentSelection as selection,
+		canImportImages,
 		rootElement as element
 	};
 
@@ -1888,6 +2014,8 @@
 
 	export function openMenu<R>(menu: CaretMenu<R>, query?: string): boolean {
 		if (asking.refuses('openMenu')) return false;
+		// It types the menu's trigger, a write.
+		if (!startsAlone({ starts, events, holds })) return false;
 		return inlineMenu.openMenu(menu as CaretMenu<unknown>, query);
 	}
 
@@ -1899,22 +2027,33 @@
 		repaintPlugin(null, blocks);
 	}
 
+	export function importImages(files: readonly File[], place: ImportPlace): ImportTicket {
+		return rootPaste.importImages(files, documentRead.pathOf(place.into), place.slot);
+	}
+
 	export function openRows(
 		action: SelectionAction,
 		range: { readonly from: number; readonly to: number },
-		anchor: DOMRect | { readonly x: number; readonly y: number },
+		anchor: DOMRect | { readonly x: number; readonly y: number } | MarkAt,
 		pointer?: (inside: boolean) => void
 	): OpenRows {
-		if (asking.refuses('openRows')) return { isOpen: false, close() {} };
+		if (asking.refuses('openRows')) return UNOPENED_ROWS;
 		const group = selectionActions.over(action, { from: range.from, to: range.to });
-		if (!group) return { isOpen: false, close() {} };
-		// Just under a rect, clear of a mark drawn along its bottom edge.
-		const point =
-			'bottom' in anchor ? { x: anchor.left, y: anchor.bottom + 4 } : { x: anchor.x, y: anchor.y };
+		if (!group) return UNOPENED_ROWS;
+		const point = rowsPoint('rects' in anchor ? anchor.anchor : anchor);
 		// Pinned to the block holding the range, so the rows follow it through a scroll.
 		const path = documentRead.pathAt(group.captured.range.from);
 		const block = (path && getBlockElByPath(path)) ?? editorEl ?? document.body;
-		return rootMenus.openGroup(group, point, block, pointer);
+		// Rows a resting pointer opened leave the caret its keys; anything else was asked for.
+		const hovered = 'rects' in anchor && anchor.handler === 'hover';
+		return rootMenus.openGroup(group, point, block, { takesKeys: !hovered, pointer });
+	}
+
+	// Just under a rect, clear of a mark drawn along its bottom edge.
+	function rowsPoint(anchor: DOMRect | { readonly x: number; readonly y: number }) {
+		return 'bottom' in anchor
+			? { x: anchor.left, y: anchor.bottom + 4 }
+			: { x: anchor.x, y: anchor.y };
 	}
 
 	/** The plugins the editor runs: the list as written, its plugin values with their definitions
@@ -1988,7 +2127,7 @@
 			return void afterUse.push({ cause: error });
 		}
 		// Before the list changes: the re-read below is a write, refused inside another.
-		if (!startsAlone({ starts, events })) return;
+		if (writeOpen({ starts, events })) return;
 		const was: RunningList = {
 			entries: pluginEntries,
 			units,
@@ -2065,6 +2204,7 @@
 		id,
 		getBlockKindAt,
 		edit,
+		applyChanges,
 		insertMarkdown,
 		isCommandActive,
 		getSearch,
@@ -2089,6 +2229,9 @@
 		get selection() {
 			return pluginSelection();
 		},
+		get canImportImages() {
+			return canImportImages;
+		},
 		get element() {
 			return rootElement;
 		},
@@ -2104,7 +2247,8 @@
 		openRows,
 		blockAt,
 		select,
-		repaint
+		repaint,
+		importImages
 	} satisfies EditorInstance);
 
 	/* -------------------------------------------------------------------------- */
@@ -2119,6 +2263,7 @@
 		getUndoStack: () => undoManager.getStacks(),
 		getOperationsLog: () => operationsLog,
 		ownsRange: () => selectionState.ownsRange,
+		recordsWrites: () => drafts.watching(),
 		getGapCaret: () => selectionState.gapCaret,
 		getKeyFocus: (e) => keyClaims.readKeyFocus(e),
 		getDecorationEngine: () => decorationEngine,
@@ -2197,9 +2342,9 @@
 		slots={blockRefSlots}
 		parentPath={[]}
 		window={topWindowing.window}
-		reorderable={true}
+		reordersFrom={0}
 	/>
-	<!-- Where `view.overlay` puts a plugin's element: in the scroll content, outside the blocks. -->
+	<!-- Where `view.overlay` and `view.pin` put a plugin's element: in the scroll content, outside the blocks. -->
 	<div class="editor-overlays" data-host-content bind:this={overlayLayerEl}></div>
 	<SelectionGapFill getEditorEl={() => editorEl ?? null} />
 	{#if effectiveMode !== 'reading'}
@@ -2216,6 +2361,7 @@
 			label={blockMenu.label}
 			onPick={blockMenu.pick}
 			onPointer={blockMenu.pointer}
+			takesKeys={blockMenu.takesKeys}
 			onClose={() => swapMenu(null)}
 			{menuPresence}
 		/>
@@ -2247,14 +2393,14 @@
 		getEditorEl={() => editorEl ?? null}
 		lifetime={lifetimeController.signal}
 		{menuPresence}
+		holdSpan={holdBytes}
 		fieldCaret={imageFieldCaret}
 		editorTakesChord={claimsChord}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<LinkCardHost
 		card={linkCard}
 		{inlineRange}
-		{events}
 		{getDoc}
 		getEditorEl={() => editorEl ?? null}
 		measureRange={rects.rangeRects}
@@ -2264,7 +2410,7 @@
 		{reading}
 		{menuPresence}
 		{commands}
-		{textMoves}
+		track={layoutTrack.track}
 	/>
 	<InlineMenuHost
 		menu={inlineMenu}
@@ -2281,6 +2427,7 @@
 		<div
 			class="reorder-line"
 			style="left:{reorderLine.left}px;top:{reorderLine.top}px;width:{reorderLine.width}px"
+			style:height={reorderLine.height && `${reorderLine.height}px`}
 		></div>
 	{/if}
 	{#if dropCaret}

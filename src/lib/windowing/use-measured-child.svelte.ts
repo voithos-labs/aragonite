@@ -6,6 +6,7 @@
 import { getContext, untrack } from 'svelte';
 import { CHILD_MEASURE_KEY, type ChildMeasureChannel } from '../editor-keys';
 import { laidOutBox } from './observe-resize';
+import { noteChildEl } from './child-ids';
 
 export interface MeasuredChildOpts {
 	getId: () => string;
@@ -15,11 +16,14 @@ export interface MeasuredChildOpts {
 	getEl: () => HTMLElement | null;
 	/** Read reactively: a change re-measures, except at mount, which the batched pass owns. */
 	getRaw: () => string;
+	/** The element holding all of the child, where that isn't the measured one (a table row's
+	 *  cells), so focus anywhere inside reads back to this child. */
+	getHolderEl?: () => Element | null;
 }
 
 export function useMeasuredChild(opts: MeasuredChildOpts): void {
 	const channel = getContext<ChildMeasureChannel | undefined>(CHILD_MEASURE_KEY);
-	// Absent only in a bare test mount with no list above.
+	// Absent in a bare test mount, and under a container whose children all stay mounted.
 	if (!channel) return;
 
 	const readHeight = () => {
@@ -41,6 +45,11 @@ export function useMeasuredChild(opts: MeasuredChildOpts): void {
 			return;
 		}
 		untrack(() => channel.measureNow(opts.getId()));
+	});
+
+	$effect(() => {
+		const el = (opts.getHolderEl ?? opts.getEl)();
+		if (el) noteChildEl(el, opts.getId());
 	});
 
 	// Growth with no edit (an image decoding, a formula showing its source) would slide the page.

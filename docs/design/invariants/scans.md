@@ -13,7 +13,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.1 | `createBlockListState` takes getters, never values | L |
 | G4.2 | The render path computes inline content, never reads the cache | L |
 | G4.3 | Every container passes the conformance kit, and its declarations resolve | harness |
-| G4.4 | No timing hacks for sequencing | L |
+| G4.4 | No timing hacks for sequencing; the one wait is `rendered()` | L |
 | G4.5 | No synthetic `KeyboardEvent` in editor runtime source | L |
 | G4.6 | Editor CSS and tokens live where the ownership rules say | L |
 | G4.7 | A render memo keys on every input its built DOM embeds | D·N |
@@ -280,6 +280,13 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 | G4.438 | Every built-in kind binding the hard break has a row in the hard-break kinds table | L |
 | G4.443 | Every block surface takes `beforeinput` through the editable surface | L |
 | G4.484 | A block's own removal of a selection is written in one file | L |
+| G4.537 | What is drawn over the blocks from outside them follows the layout track | L |
+| G4.538 | Each capture of every scroller's scroll is a listed file | L |
+| G4.557 | A paste that waits lands at a place held as bytes when it was made | L |
+| G4.558 | _Retired upward_: no flush on an update's stack; Svelte's `flushSync` runs only in `rendered.ts`, from its own microtask (G4.4) | L |
+| G4.569 | A pending mark is promised by a format chord alone | L |
+| G4.601 | The host's image hook is called through one function, which lists the import in the box it lands in | L |
+| G4.610 | An item's marker is written only in the file where a join also sets its indent | L |
 
 ### The entries
 
@@ -289,7 +296,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.3 · Container conformance kit.** The kit plus declaration sanity: `unwrapRole` strategies resolve, `rebuildRaw` runs. Built-ins are swept registry-derived, and `check` derives a `container()` type's fixtures from its sample (`testing/container-shape.ts`). Cells: `src/lib/testing/container-conformance.ts`, and the built-in sweep's own (an op over two scopes, the declaration check) in `src/lib/test/invariants/builtin-container-cells.ts` · `container-conformance.test.ts` (built-ins), `check/container-shape.test.ts`, `container-cell-guards.test.ts` (two cells shown failing).
 
-**G4.4 · No timing hacks.** No timing primitive is used for sequencing; `await tick()` is the one wait. `lint/file-rules.test.ts` holds a closed allowlist, each with its reason: the rAF throttles and placements (autoscroll, the pointer session, the drag handle, a size watch's start, the drawn caret's paint, G4.143), the undo debounce, the occurrence plugin's typing pause, the regex scan deadline, `check`'s wait bound and one-macrotask turn. Unit tests follow the same rule (`lint/suite-file-rules.test.ts`): wait with `settleEditor`, fake timers or `vi.waitFor`, never by flushing a macrotask.
+**G4.4 · No timing hacks.** `await rendered()` (`src/lib/rendered.ts`) is the one wait. A row of `lint/suite-file-rules.test.ts` rejects `tick`, `settled` or `flushSync` from `svelte` anywhere else (`tick` waits a frame in async mode), tests included, but a unit test may flush its own mount. `lint/file-rules.test.ts` holds a closed timer allowlist: rAF throttles and placements, the undo debounce, the occurrence plugin's typing pause, the regex deadline, `check`'s wait bound and turn. Tests wait with `settleEditor`, fake timers or `vi.waitFor`.
 
 **G4.5 · No synthetic keyboard events.** No synthetic `KeyboardEvent` in editor runtime source. `lint/file-rules.test.ts`.
 
@@ -355,7 +362,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 `lint/manifest-rules.test.ts`.
 
-**G4.37 · Content-empty stamp parity.** The files rendering a fragment into a contenteditable the caret walk reads (`renderInlineNodes`, `renderCodeBlock`) are exactly the files stamping `data-content-empty`; a surface without the stamp paints a marker-only block as an empty line nobody can reach. A file naming a renderer that mounts nothing carries a reason. `lint/manifest-rules.test.ts`.
+**G4.37 · Content-empty stamp parity.** The files rendering a fragment into a contenteditable the caret walk reads (`renderInlineNodes`, `drawCodeBlock`) are exactly the files stamping `data-content-empty`; a surface without the stamp paints a marker-only block as an empty line nobody can reach. A file naming a renderer that mounts nothing carries a reason. `lint/manifest-rules.test.ts`.
 
 **G4.38 · Editable surface parity.** Every component mounting the text surface (`createEditableSurface`) publishes each member of `src/lib/block-component.ts` :: `EDITABLE_SURFACE_MEMBERS`, as an instance export or in the surface literal it hands `publishRefSlot`. `BlockComponent` declares them optional, so a missing one compiles and silently declines (every paste into the block, say). A `createSourceLeaf` leaf is G4.73's. Add a member to the tuple and both rules take it. `lint/insert-door-surface-parity.test.ts`.
 
@@ -403,7 +410,7 @@ This is the catalogued set, not the whole of `test/invariants/lint/`: a scan hol
 
 **G4.62 · Text contrast.** Every `--code-tok-*` color, the grey text and done-or-inert tokens, each marker colour at `--syntax-marker-dim` and faded raw-block text clear WCAG AA (4.5:1) in both themes against `--color-surface`, the fence background and, for UI greys, `--color-bg`. It's computed from `editor-theme.css`, since the editor paints no background and axe would measure the host's. Code tokens are found by prefix and an unparseable value fails; the other families are named lists, so a new text token in one needs its own row in `lint/code-token-contrast.test.ts`.
 
-**G4.63 · Bundled-plugin test boundary.** Every file under `src/lib/test/plugins/<plugin>/` imports only a published entry point (any the exports map lists, `#lib/svelte.js` included), its own plugin's source, another plugin's published subpath, the copyable test support, a relative path outside library code, or an npm package. A deep `#lib` import names something the testing entry point is missing; each allowlist entry names it, and a dead entry fails. `lint/bundled-plugin-test-boundary.test.ts`.
+**G4.63 · Bundled-plugin test boundary.** Every file under `src/lib/test/plugins/<plugin>/` imports only a published entry point (any the exports map lists, `#lib/svelte.js` included), its own plugin's source, another plugin's published subpath, the copyable test support, a relative path outside library code, or an npm package. A deep `#lib` import names something the testing entry point is missing; each allowlist entry says what. The collaboration page's presence plugin is held to the entries too. `lint/bundled-plugin-test-boundary.test.ts`.
 
 **G4.64 · The tree-ops layering.** `node-primitives.ts`, `unshare.ts`, `separator-writes.ts`, `content-write.ts`, `stored-as.ts`, `leaf-range.ts`, `node-ops.ts` and `chain-rebuild.ts` import only downward, in that order. An import cycle passes every behavior test and `svelte-check`, so only a source scan holds it. `lint/tree-op-ladder.test.ts`.
 
@@ -490,7 +497,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.111 · One write for a block's own text.** A block's editable element changes its own text through `components/blocks/editable/surface-write.ts :: writeText`, which gives undo the caret from before the key, keeps the line ending, and puts the caret back. `lint/call-site-rules.test.ts` fails an `updateBlockContent` call under `components/`, `selection/` or a plugin's code (`packages/`, `src/routes/test/plugins/`) elsewhere, except the few listed by function that are still to move, and the block's own edit actions in `editable-surface.ts`, which `writeText` writes through.
 
-**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves (`nestListItem`, `liftNestedItem`) are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`, `dispatch.ts`). `lint/file-rules.test.ts`.
+**G4.112 · An indent key over a range has one route.** Over a range, Tab, Shift+Tab and any key bound to an indent command nest or lift every list item it reaches once, through `range-indent.ts :: indentRange`. Three rows: the item moves of `tree-operations/list/item-moves.ts` are called only from a caret's Tab in `list-context.ts` and the range indent; the container step (`editor-actions/container-chords.ts`) leaves a key a live range owns to the range; and a range replace's command insertion is never built for Tab (`cross-block/keydown.ts`, `dispatch.ts`). `lint/file-rules.test.ts`.
 
 **G4.114 · One paint decision under a range.** Whether a block under a cross-block range paints one box, its selected text, or nothing is `selection/primitives.ts :: classifyBlockForSelection` (and `blockPaintsWholeBox`), and whether the range spans blocks is `rangeSpansBlocks` beside it. `lint/file-rules.test.ts` fails a read of the coverage's roots, edges or an end table's cell run, or of the paint's box lookup, outside `selection/` (its fields, dotted or destructured), and a `pathsEqual` of a range's two paths. A bracket read gets past it.
 
@@ -644,7 +651,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.240 · One home for size observation.** The browser has two size-report quirks: an element first observed while it delivers reports is skipped, and a size changed inside a delivery is reported as a loop error. So every observer is made in `windowing/observe-resize.ts`, whose entry points say when observing starts. `file-rules.test.ts`.
 
-**G4.243 · One read of the caret's line.** At a soft wrap a caret's one DOM position is on two lines, and `caretRectAt` reads one of them whatever the browser shows. So at a wrap the line checks in `browser/visual-lines.ts` ask the browser through the caret writer, the one file G4.270 lets call `Selection.modify`. Every other `caretRectAt` caller is listed with why getting the line wrong at a wrap is harmless or a known gap. `lint/file-rules.test.ts`.
+**G4.243 · One read of the caret's line.** At a soft wrap a caret's one DOM position is on two lines, and `caretRectAt` reads one of them whatever the browser shows. So at a wrap the line checks in `browser/visual-lines.ts` ask the browser through the caret writer, the one file G4.270 lets call `Selection.modify`. Every other caller of `caretRectAt` (or `caretBoxOf`, which borrows a neighbour's box where the caret has none) is listed with why getting the line wrong at a wrap is harmless or a known gap. `lint/file-rules.test.ts`.
 
 **G4.245 · One way to run a write rule.** A kind's `rawWrite` is read only by `tree-operations/node-primitives.ts :: kindWriteRule`, which checks every run against G1.143, and a title row's one-line rule (`schema/reserved-chrome.ts :: titleRowWrite`) only by `writeRuleAt`, which runs it after the row kind's own. The leaf-text reader (it reads the rule's `text`) and the conformance kit are the listed exceptions. `lint/file-rules.test.ts`.
 
@@ -660,7 +667,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.255 · A fixme names its issue.** Every `test.fixme` and `test.describe.fixme` in an e2e spec carries a reason starting `#<issue>: `, so when `npm run release:fixme-recheck` lists a row that passes again, it also says which issue to look at. `e2e/lint/fixme-names-issue.test.ts`.
 
-**G4.258 · The commit's own steps.** The fix-up (`tree-operations/fix-up/`, entered through `fix-up/apply.ts`), the chain rebuild, the open last line, keep-a-block and the fold publish are imported at runtime only by `editor-actions/commit/` and `invariants/`. A mutation writes below its scope through `own`, `writeLeaf` and `splice`, and the commit rebuilds what it owned once. The few files that still call a step say why, and what has to land before they stop. `lint/commit-private-steps.test.ts`.
+**G4.258 · The commit's own steps.** The fix-up (`tree-operations/fix-up/`, entered through `fix-up/apply.ts`), the chain rebuild, the open last line, keep-a-block and the fold publish are imported at runtime only by `editor-actions/commit/` and `invariants/`. A mutation writes below its scope through `own`, `writeLeaf` and `splice`, and the commit fixes up and rebuilds what it owned once. The few files that still call a step say why, and what has to land before they stop. `lint/commit-private-steps.test.ts`.
 
 **G4.259 · One write to a list of blocks.** The fix-up's writer (`fix-up/apply.ts`), the content write and the copy before a write change a list of blocks only through `tree-operations/node-primitives.ts :: spliceList`, which first tells the list's `beforeWrite` what it writes. A keystroke saves its leaf's list there and notes the blocks it changed, so its rollback puts back what the fix-up merged and its announcement names them; a direct write would survive a rolled-back key and go unannounced. `lint/one-list-writer.test.ts`, `keystroke-commit-frame.test.ts`.
 
@@ -752,7 +759,7 @@ A route copying any step fails with that step's reason. The content version and 
 
 **G4.347 · A window covers a wait.** Given a tree that is the parse of its bytes, a byte splice reads from the highest block waiting at the change under a reading no line closes, until no block it read waits past it, and at the top level where the wait runs into a container (`schema/block-openers.ts :: waitingAboveThrough`). A tree wrong outside the window stays so. In a run with no blank line it parses the same bytes at N lines as at 4N, and its asks grow as the run does. `test/tree-operations/byte-splice.test.ts`, `splice-window-declared-reach.test.ts`, `test/perf/splice-look-cost.test.ts`.
 
-**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` the system clipboard's text. A second read sees less, or another clipboard. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
+**G4.344 · One clipboard read.** Only `browser/clipboard.ts` calls `getData`, `clipboard.read` or `clipboard.readText`: `readPasteEvent` takes every type of a paste event's data at once, the editor's own entry and the plain-paste chord with it, and `readClipboard` takes every text type and picture of the system clipboard in one `read` (`readText` only where a browser has no `read`). A second read sees less, or another clipboard, and Safari and Firefox ask the person again. The input recorder copies a payload and writes nothing. `lint/file-rules.test.ts`.
 
 **G4.349 · A container line costs its child.** The range-edit layout lays out a container's lines one at a time (`ContainerMap.lineAt`), from the child holding the byte, each the line the whole pairing gives at every byte, spans dropped or just spliced. A range gesture lays out as many lines among 2,000 children as among 500, save what its cost rows declare, and a keystroke or a held range lays out none. `test/range-edit/layout-lines.property.test.ts`, `test/range-edit/cost.test.ts`, `test/perf/range-edit-window-cost.test.ts`.
 
@@ -819,3 +826,17 @@ A route copying any step fails with that step's reason. The content version and 
 **G4.443 · One entry point for a block's input.** Every block surface binds `editableSurface.onBeforeInput`, which asks G4.442's question before the block's own handlers and the range's, so no block hears a disabled key's default first. `lint/surface-beforeinput-home.test.ts`.
 
 **G4.484 · A block's own removal of a selection is written in one file.** A cut, the menu's Cut and a break key or command over a selection in a text block or a table cell remove it through `components/blocks/editable/surface-write.ts :: selectionRemover`, which waits for a shown source to be written first. A removal written anywhere else under `components/` (`selectionRemoval`, or `replaceDrawnRange` or `drawnRangeWrite` with nothing typed) fails it. `lint/selection-removal-home.test.ts`.
+
+**G4.557 · A paste that waits lands where it was made.** A clipboard read or a picture import awaited before a write lands at a place held as bytes at the gesture and read back once the wait ends: the paste entry's cases through `components/editor-root/paste.ts :: heldLanding`, Replace with clipboard through its block's hold in `menus.ts :: openBlockActions`. A file that reads the clipboard or runs an import, by any call, without being declared fails it. `lint/waiting-paste-holds.test.ts`.
+
+**G4.537 · Over the blocks, on the track.** An element drawn beside the blocks (a plugin's overlay, the link card, a picture's ring) stays put when they move, and a list per element of what moves them always missed something. `components/overlays/layout-track.ts :: createLayoutTrack` keeps the one list. A file that writes a measured `top` calls its `track` or is allowed with what moves it instead: the selection handles and the paint between blocks still keep their own. `lint/drawn-over-blocks.test.ts` · `placed-over-text.spec.ts`.
+
+**G4.538 · Who hears every scroll.** A captured `scroll` runs each frame of any scroller's scroll. What follows its text goes through the layout track, which leaves the editor's own scroll out; a new capture says in the list why it can't. `lint/drawn-over-blocks.test.ts`.
+
+**G4.558 · Retired upward.** No flush runs on an update's stack, where Svelte's `flushSync` can drop the host app's own `{#if}` branches (Svelte 5.58.1 on). It runs only in `src/lib/rendered.ts`, from the wait's own microtask, and G4.4's import row holds that. What must be in place when a call returns is placed while the component renders (`components/drawn-block/DrawnSlot.svelte`). React's `flushSync` flushes only React, so it passes. `scripts/smoke/svelte-host-smoke.mjs` runs a host on the newest Svelte the peer range admits.
+
+**G4.569 · Only a chord pends a format.** A key that empties a run takes its format with it, whichever route emptied it (`live-mode.md` § 4.3), so a call that toggles a pending mark outside the chord's command and the caret memory fails. The edge delete can't reach one at all: its dispatch is handed no pending marks. `lint/file-rules.test.ts`.
+
+**G4.601 · A picture import starts in one place.** A paste's, a drop's and an `importImages` call's pictures go to the host's import through `components/editor-root/paste.ts :: imported`, which lists the import in the box it will land in, so the box's drawing can draw the wait (`ctx.imports`). The hook (`onPasteImage`) read anywhere but the image arm, or the arm made or run anywhere else, fails it; asking whether there is a hook passes. `lint/file-rules.test.ts`.
+
+**G4.610 · One home for an item's style in its list.** Tab, a lift, an unwrap, a reorder and the items a lifted item takes in all join a list through `tree-operations/list/ordered-markers.ts`, where the item takes the list's marker and the indent of the item above it (the one below, if it lands first). A `.marker =` write anywhere else fails it. `lint/item-style-home.test.ts`.

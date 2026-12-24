@@ -13,6 +13,9 @@
 
 	$effect(() => {
 		if (left && right) (window as unknown as { __editorsReady?: boolean }).__editorsReady = true;
+		// Whether each editor records what a write changed, which a held drag or paste makes it do.
+		(window as unknown as { __recordsWrites?: () => boolean[] }).__recordsWrites = () =>
+			[left, right].map((editor) => !!editor?.__test.recordsWrites());
 	});
 </script>
 
@@ -20,7 +23,16 @@
      belonging to neither editor. -->
 <div class="multi-harness aragonite-editor-theme">
 	<input data-testid="outside-input" aria-label="outside field" />
-	<Editor bind:this={left} source={'# One\n\nAlpha paragraph\n'} />
+	<!-- The left editor's picture import waits for `__releaseImport`, so a spec can act meanwhile. -->
+	<Editor
+		bind:this={left}
+		source={'# One\n\nAlpha paragraph\n'}
+		onPasteImage={() =>
+			new Promise<string>((resolve) => {
+				(window as unknown as { __releaseImport?: () => void }).__releaseImport = () =>
+					resolve('![[held.png]]');
+			})}
+	/>
 	<Editor bind:this={right} source={'# Two\n\nBeta paragraph\n'} />
 </div>
 

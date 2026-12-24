@@ -4,7 +4,8 @@
 // earlier text still reloads. Driven through a host component, since the rule sits in the effect.
 // Miss-analysis: every swap test wrote a text the editor didn't hold, from a host that never echoed.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import { flushSync, mount, tick, unmount } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { installLayoutStubs, placeCaret } from '#lib/test/harness/mount-editor.svelte.js';
 import { pressKey, settleEditor } from '#lib/test/harness/settle.js';
 import { UNDO_DEBOUNCE_MS } from '#lib/editor-actions/commit/text-batch.js';
@@ -73,7 +74,7 @@ function mountHost(text: string, echo = false) {
 			vi.useFakeTimers();
 			surface().textContent = blockText;
 			surface().dispatchEvent(new InputEvent('input', { bubbles: true }));
-			await tick();
+			await rendered();
 			vi.advanceTimersByTime(UNDO_DEBOUNCE_MS + 50);
 			vi.useRealTimers();
 			await settleEditor();

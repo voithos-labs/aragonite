@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Miss-analysis: no measure test mounted a block whose content arrives later in the same flush.
 import { describe, it, expect } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { fixedOracle, makePara, mountListWindowing } from '../harness/list-windowing.svelte';
 
 const ESTIMATE = 10;
@@ -19,22 +20,22 @@ describe('the batched measure pass reads a host after the flush that mounted it'
 			listHeight: 3 * ESTIMATE
 		});
 
-		let rendered = false;
+		let painted = false;
 		// A block registers in one effect and paints its content in a later one of the same flush,
 		// as a BlockHost and its block component do.
 		const unmount = $effect.root(() => {
 			$effect(() => {
 				return windowing.registerChild('b0', {
 					index: 0,
-					readHeight: () => (rendered ? RENDERED : EMPTY_HOST)
+					readHeight: () => (painted ? RENDERED : EMPTY_HOST)
 				});
 			});
 			$effect(() => {
-				rendered = true;
+				painted = true;
 			});
 		});
 		flushSync();
-		await tick();
+		await rendered();
 
 		expect(applied).toEqual([RENDERED]);
 		// The height table is what the spacers read: block 1 now starts below the rendered height.

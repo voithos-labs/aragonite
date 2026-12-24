@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { setContext, getContext, untrack, tick } from 'svelte';
+	import { setContext, getContext, untrack } from 'svelte';
+	import { rendered } from '../../../rendered';
 	import type { CellPosition, TableAxisAction, TableContext } from '../../../action-contracts';
 	import {
 		CURSOR_END,
@@ -40,6 +41,7 @@
 	import { anchorOn } from '../../menu/menu-anchor.svelte';
 	import type { ClipboardAction } from '../../menu/clipboard-actions';
 	import { showSideways } from '../../../windowing/scroll-owner';
+	import type { BlockSpan, HeldPlace } from '../../../selection/range-bytes';
 
 	let {
 		node,
@@ -70,7 +72,9 @@
 		menuPresence,
 		caretLanding,
 		rangeCoverage,
-		finger
+		finger,
+		holdSpan,
+		scrollOwner
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const {
 		editorRoot: getEditorRoot,
@@ -96,11 +100,11 @@
 	// Plain `let`, not $state: writes happen during keyed-each reconcile via
 	// the focusout handler, which Svelte 5 traps as state_unsafe_mutation.
 	let focusedCell: { rowIdx: number; colIdx: number } | null = null;
-	// The reactive mirror the edge affordances read, written a microtask after the plain one so
+	// The reactive mirror the edge affordances read, written a render after the plain one so
 	// a focusout fired mid-reconcile never mutates state inside the render.
 	let caretCell = $state<{ rowIdx: number; colIdx: number } | null>(null);
 	function mirrorCaretCell(): void {
-		void tick().then(() => {
+		void rendered().then(() => {
 			caretCell = focusedCell;
 		});
 	}
@@ -120,7 +124,8 @@
 	let win = $derived(windowing.window);
 	useWindowFloor(
 		() => tableEl,
-		() => win
+		() => win,
+		scrollOwner.afterMeasures
 	);
 	const sliceWindow = windowSlicer<NodeView>();
 	let slice = $derived(sliceWindow(node.children ?? [], rowsState.innerBlockIds, win));
@@ -258,7 +263,6 @@
 	// focus; null for an empty cell with no caret.
 	type CellSelection = { start: number; end: number };
 	let menu = $state<{
-		target: { rowIdx: number; colIdx: number };
 		x: number;
 		y: number;
 		clipboardSel: CellSelection | null;
@@ -273,10 +277,25 @@
 		anchor?: () => { x: number; y: number } | null;
 	} | null>(null);
 
+	// The menu's cell held as bytes, so a row written above keeps the row it was opened on.
+	let menuCell = $state.raw<HeldPlace<BlockSpan> | null>(null);
+	const menuTarget = $derived.by(() => {
+		const at = menu && menuCell?.now();
+		return at ? { rowIdx: at.path[at.path.length - 2], colIdx: at.path[at.path.length - 1] } : null;
+	});
+	// A write inside the cell closes the menu; whatever closes it lets go of the cell.
+	$effect(() => {
+		if (menu && !menuTarget) menu = null;
+	});
+	$effect(() => {
+		const held = menu && menuCell;
+		return () => held?.release();
+	});
+
 	const menuItems = $derived(
-		menu
+		menu && menuTarget
 			? tableMenuItems(
-					menu.target,
+					menuTarget,
 					{ rowCount, colCount: columnCount },
 					meta.alignments ?? [],
 					menu.selected,
@@ -308,7 +327,7 @@
 				height: el.offsetHeight
 			};
 		};
-		void tick().then(measure);
+		void rendered().then(measure);
 		return observeResize(el, measure);
 	});
 
@@ -365,9 +384,11 @@
 		// holds keeps the menu to the clipboard rows.
 		const editsLink = !selection.ownsRange && (cell?.isCommandActive?.('link.openCard') ?? false);
 		const editLinkAt = editsLink ? (cell?.getCursorOffset() ?? null) : null;
-		const target = { rowIdx, colIdx };
+		const path = [...myPath, rowIdx, colIdx];
+		const raw = node.children?.[rowIdx]?.children?.[colIdx]?.raw ?? '';
+		menuCell = holdSpan({ path, start: 0, end: raw.length });
 		const editorRange = selection.ownsRange;
-		menu = { target, x, y, clipboardSel, selected, editorRange, editLinkAt, anchor };
+		menu = { x, y, clipboardSel, selected, editorRange, editLinkAt, anchor };
 	}
 
 	// `preventDefault` only over a cell, so a right-click in the table's padding gaps keeps
@@ -383,11 +404,12 @@
 	// Through the caret landing, which mounts the row: it can scroll out of the row window while
 	// the menu is open. A range the cell held comes back whole, as Escape leaves it.
 	async function closeMenuRestoringFocus(): Promise<void> {
-		if (!menu) return;
-		const { target, clipboardSel: held, editorRange } = menu;
+		if (!menu || !menuTarget) return;
+		const { clipboardSel: held, editorRange } = menu;
+		const { rowIdx, colIdx } = menuTarget;
 		menu = null;
-		await tick();
-		const path = [...myPath, target.rowIdx, target.colIdx];
+		await rendered();
+		const path = [...myPath, rowIdx, colIdx];
 		if (held && held.start !== held.end && !editorRange) {
 			const ends = { anchor: { path, offset: held.start }, focus: { path, offset: held.end } };
 			await caretLanding.restore(ends, { reveal: 'mount' });
@@ -400,8 +422,8 @@
 	// A right-click places no caret, so without this an action's follow-the-focus reads no
 	// focused cell and lands in column 0, or row 0, of what it moved.
 	function seatMenuCaret(): void {
-		if (!menu) return;
-		const { rowIdx, colIdx } = menu.target;
+		if (!menu || !menuTarget) return;
+		const { rowIdx, colIdx } = menuTarget;
 		focusCell(rowIdx, colIdx, menu.clipboardSel?.start ?? 'start');
 	}
 
@@ -413,8 +435,8 @@
 	}
 
 	async function runClipboard(action: ClipboardAction): Promise<void> {
-		if (!menu) return;
-		const { rowIdx, colIdx } = menu.target;
+		if (!menu || !menuTarget) return;
+		const { rowIdx, colIdx } = menuTarget;
 		const sel = menu.clipboardSel ?? { start: 0, end: 0 };
 		menu = null;
 		await cellRefAt(rowIdx, colIdx)?.applyMenuClipboard?.(action, sel);
@@ -422,16 +444,16 @@
 
 	// The menu took focus, so the caret goes back where Mod+K would read it first.
 	function runEditLink(): void {
-		if (!menu || menu.editLinkAt === null) return;
-		const { rowIdx, colIdx } = menu.target;
+		if (!menu || !menuTarget || menu.editLinkAt === null) return;
+		const { rowIdx, colIdx } = menuTarget;
 		focusCell(rowIdx, colIdx, menu.editLinkAt);
 		menu = null;
 		cellRefAt(rowIdx, colIdx)?.runCommand?.('link.openCard');
 	}
 
 	async function runAlign(alignment: 'left' | 'center' | 'right'): Promise<void> {
-		if (!menu) return;
-		const { colIdx } = menu.target;
+		if (!menu || !menuTarget) return;
+		const { colIdx } = menuTarget;
 		seatMenuCaret();
 		await ctx.setColumnAlignment(colIdx, alignment);
 		menu = null;

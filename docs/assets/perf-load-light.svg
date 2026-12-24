@@ -22,24 +22,24 @@
 <line x1="584" y1="356" x2="584" y2="361" stroke="#c3c2b7" stroke-width="1"/>
 <text x="584" y="378" font-family="system-ui, sans-serif" font-size="12" font-weight="400" fill="#898781" text-anchor="middle">10 MB</text>
 <text x="342" y="398" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#898781" text-anchor="middle">document size (log-spaced) · vertical axis is log scale</text>
-<polygon points="100,273.95046496388113 342,259.1883081121318 584,194.0829159820246 584,236.54446068420503 342,290.0783287814795 100,312.23083588048917" fill="#2a78d6" opacity="0.16"/>
-<polyline points="100,299.0582692694155 342,269.99997098697185 584,208.57354994980338" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linecap="round"/>
-<circle cx="100" cy="299.0582692694155" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<circle cx="342" cy="269.99997098697185" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<circle cx="584" cy="208.57354994980338" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
-<polyline points="100,303.5441622844129 342,265.4455670273053 584,192.73362506634413" fill="none" stroke="#eb6834" stroke-width="2" stroke-linecap="round"/>
-<circle cx="100" cy="303.5441622844129" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="100" y="291.5441622844129" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">53 ms</text>
-<circle cx="342" cy="265.4455670273053" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="342" y="253.4455670273053" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">180 ms</text>
-<circle cx="584" cy="192.73362506634413" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
-<text x="584" y="180.73362506634413" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">1.8 s</text>
-<circle cx="636" cy="188.73362506634413" r="4" fill="#eb6834"/>
-<text x="646" y="192.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">many small blocks</text>
-<text x="646" y="208.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">392k blocks at 10 MB,</text>
-<text x="646" y="224.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the block count extreme</text>
-<circle cx="636" cy="248.73362506634413" r="4" fill="#2a78d6"/>
-<text x="646" y="252.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">8 other fixture shapes</text>
-<text x="646" y="268.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">band and median,</text>
-<text x="646" y="284.73362506634413" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">452 ms to 1.8 s at 10 MB</text>
+<polygon points="100,256.10198438638724 342,244.9352649194674 584,185.81722368311586 584,231.6884000515914 342,284.8710116215683 100,302.05112893224526" fill="#2a78d6" opacity="0.16"/>
+<polyline points="100,293.51326293285905 342,259.96218797101415 584,201.74552962900486" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linecap="round"/>
+<circle cx="100" cy="293.51326293285905" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="342" cy="259.96218797101415" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="584" cy="201.74552962900486" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<polyline points="100,291.93096765659084 342,256.7297455352261 584,183.0376115377744" fill="none" stroke="#eb6834" stroke-width="2" stroke-linecap="round"/>
+<circle cx="100" cy="291.93096765659084" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="100" y="279.93096765659084" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">77 ms</text>
+<circle cx="342" cy="256.7297455352261" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="342" y="244.72974553522607" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">237 ms</text>
+<circle cx="584" cy="183.0376115377744" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="584" y="171.0376115377744" font-family="system-ui, sans-serif" font-size="11.5" font-weight="400" fill="#52514e" text-anchor="middle" style="font-variant-numeric:tabular-nums">2.5 s</text>
+<circle cx="636" cy="179.0376115377744" r="4" fill="#eb6834"/>
+<text x="646" y="183.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">many small blocks</text>
+<text x="646" y="199.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">392k blocks at 10 MB,</text>
+<text x="646" y="215.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">the block count extreme</text>
+<circle cx="636" cy="239.0376115377744" r="4" fill="#2a78d6"/>
+<text x="646" y="243.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0b0b0b" text-anchor="start">8 other fixture shapes</text>
+<text x="646" y="259.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">band and median,</text>
+<text x="646" y="275.0376115377744" font-family="system-ui, sans-serif" font-size="12.5" font-weight="400" fill="#52514e" text-anchor="start">528 ms to 2.3 s at 10 MB</text>
 </svg>

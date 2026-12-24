@@ -6,26 +6,39 @@
  */
 import { aroundRender } from '../around-render.svelte';
 import type { WindowResult } from './block-window.svelte';
+import type { ScrollOwner } from './scroll-owner';
 
+/** `afterMeasures` is the editor's scroll owner's, absent only in a bare mount. */
 export function useWindowFloor(
 	getBox: () => HTMLElement | null | undefined,
-	getWindow: () => WindowResult | undefined
+	getWindow: () => WindowResult | undefined,
+	afterMeasures: ScrollOwner['afterMeasures'] | undefined
 ): void {
-	let held: HTMLElement | null = null;
+	let held: { box: HTMLElement; px: number; nearEnd: boolean } | null = null;
 	aroundRender(
 		getWindow,
 		(win) => {
 			const box = getBox();
 			if (!box || !win?.active || win.floorPx <= 0) return;
-			box.style.minHeight = `${win.floorPx}px`;
-			held = box;
+			// A hold still waiting on its correction never shrinks: the page end would clamp the scroll.
+			const px = held?.box === box ? Math.max(held.px, win.floorPx) : win.floorPx;
+			box.style.minHeight = `${px}px`;
+			// The list's end within one window of what's mounted, where a correction can reach it.
+			const nearEnd = win.bottomSpacerPx <= win.floorPx - win.topSpacerPx - win.bottomSpacerPx;
+			held = { box, px, nearEnd };
 		},
-		// Released at the end of every render it held, before the browser's next size reports: a
-		// hold left over would move the box inside a later delivery, which the browser reports as a loop.
 		() => {
-			if (!held) return;
-			held.style.minHeight = '';
-			held = null;
+			const hold = held;
+			if (!hold) return;
+			const release = () => {
+				if (held !== hold) return;
+				hold.box.style.minHeight = '';
+				held = null;
+			};
+			// Near the list's end a page shorter than the tables clamps the scroll, so the hold waits for
+			// the mounted heights and their correction, still before the browser's size reports.
+			if (afterMeasures && hold.nearEnd) afterMeasures(release);
+			else release();
 		}
 	);
 }

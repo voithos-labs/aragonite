@@ -87,6 +87,29 @@ test.describe('list Shift+Tab', () => {
 		await editor.bridge.waitForSourceEquals('1. top\n\n2. Xi0\n\n3. end\n\n4. last\n');
 	});
 
+	test('Shift+Tab on the item under an empty one lifts it onto the next line', async () => {
+		await editor.loadContent('- \n  - x\n- b\n');
+		await editor.page.locator('[contenteditable="true"]', { hasText: 'x' }).click();
+		await editor.page.keyboard.press(edgeKey('lineStart'));
+		await editor.page.keyboard.press('Shift+Tab');
+		await editor.bridge.waitForSourceEquals('- \n- x\n- b\n');
+
+		await editor.typeText('X');
+		await editor.bridge.waitForSourceEquals('- \n- Xx\n- b\n');
+	});
+
+	test('Shift+Tab on an item indented four spaces or a tab lifts it to its new siblings’ indent', async () => {
+		for (const indent of ['    ', '\t']) {
+			await editor.loadContent(`- a\n${indent}- x\n- b\n`);
+			await editor.focusBlockAtPath([0, 0, 1, 0, 0], 0);
+			await editor.page.keyboard.press('Shift+Tab');
+			await editor.bridge.waitForSourceEquals('- a\n- x\n- b\n');
+
+			await editor.typeText('X');
+			await editor.bridge.waitForSourceEquals('- a\n- Xx\n- b\n');
+		}
+	});
+
 	test('Tab then Shift+Tab on a loose run’s first item gives back the bytes it had', async () => {
 		await editor.loadContent('- a\n\n- b\n- c\n');
 		await editor.focusBlockAtPath([1, 0, 0], 0);

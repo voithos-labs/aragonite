@@ -1,0 +1,134 @@
+{
+	"recorded": "2026-12-23",
+	"version": "0.12.1",
+	"machine": "AMD Ryzen AI 9 365, 24 GB RAM, Windows 11",
+	"how": "the median of three runs of the size rows in typing-latency.perf.spec.ts, on the production build (PERF=1 PERF_PROD=1)",
+	"rows": {
+		"flat-prose": {
+			"100KB": {
+				"loadMs": 66.7,
+				"keystrokeP50Ms": 6.2
+			},
+			"1MB": {
+				"loadMs": 96.7,
+				"keystrokeP50Ms": 4.6
+			},
+			"10MB": {
+				"loadMs": 527.5,
+				"keystrokeP50Ms": 4.8
+			}
+		},
+		"nested-containers": {
+			"100KB": {
+				"loadMs": 179,
+				"keystrokeP50Ms": 4.1
+			},
+			"1MB": {
+				"loadMs": 344.8,
+				"keystrokeP50Ms": 4.1
+			},
+			"10MB": {
+				"loadMs": 1590.3,
+				"keystrokeP50Ms": 5.2
+			}
+		},
+		"many-small-blocks": {
+			"100KB": {
+				"loadMs": 77.2,
+				"keystrokeP50Ms": 3.8
+			},
+			"1MB": {
+				"loadMs": 237.3,
+				"keystrokeP50Ms": 3.7
+			},
+			"10MB": {
+				"loadMs": 2490.2,
+				"keystrokeP50Ms": 5
+			}
+		},
+		"single-giant-paragraph": {
+			"100KB": {
+				"loadMs": 55.9,
+				"keystrokeP50Ms": 18.8
+			},
+			"1MB": {
+				"loadMs": 124.8,
+				"keystrokeP50Ms": 113.3
+			},
+			"10MB": {
+				"loadMs": 1315.5,
+				"keystrokeP50Ms": 1391.8
+			}
+		},
+		"reference-heavy": {
+			"100KB": {
+				"loadMs": 67.7,
+				"keystrokeP50Ms": 5.4
+			},
+			"1MB": {
+				"loadMs": 129,
+				"keystrokeP50Ms": 4.7
+			},
+			"10MB": {
+				"loadMs": 843.5,
+				"keystrokeP50Ms": 5.1
+			}
+		},
+		"table-heavy": {
+			"100KB": {
+				"loadMs": 242.1,
+				"keystrokeP50Ms": 4.8
+			},
+			"1MB": {
+				"loadMs": 290.5,
+				"keystrokeP50Ms": 3.9
+			},
+			"10MB": {
+				"loadMs": 838.3,
+				"keystrokeP50Ms": 4.2
+			}
+		},
+		"giant-single-list": {
+			"100KB": {
+				"loadMs": 109,
+				"keystrokeP50Ms": 3.9
+			},
+			"1MB": {
+				"loadMs": 345.7,
+				"keystrokeP50Ms": 3.9
+			},
+			"10MB": {
+				"loadMs": 2278.9,
+				"keystrokeP50Ms": 4.6
+			}
+		},
+		"giant-single-blockquote": {
+			"100KB": {
+				"loadMs": 67.7,
+				"keystrokeP50Ms": 3.9
+			},
+			"1MB": {
+				"loadMs": 186.2,
+				"keystrokeP50Ms": 3.6
+			},
+			"10MB": {
+				"loadMs": 1426.6,
+				"keystrokeP50Ms": 3.9
+			}
+		},
+		"giant-single-table": {
+			"100KB": {
+				"loadMs": 79.1,
+				"keystrokeP50Ms": 4.3
+			},
+			"1MB": {
+				"loadMs": 241.9,
+				"keystrokeP50Ms": 3.8
+			},
+			"10MB": {
+				"loadMs": 1670.8,
+				"keystrokeP50Ms": 3.9
+			}
+		}
+	}
+}

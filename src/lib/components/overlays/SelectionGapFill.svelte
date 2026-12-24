@@ -4,7 +4,8 @@
 	 * line and its last (padding, the margin to the next block, a container's rail or indent), so
 	 * the range reads as one region spanning the block column, the way a code editor paints it.
 	 */
-	import { getContext, tick } from 'svelte';
+	import { getContext } from 'svelte';
+	import { rendered } from '../../rendered';
 	import { EDITOR_SERVICES_KEY, type EditorServices } from '../../editor-keys';
 	import { regionGaps } from './rects';
 	import { observeResize } from '../../windowing/observe-resize';
@@ -58,7 +59,7 @@
 		let live = true;
 		// The blocks paint in their own effects, so the first read waits for their flush.
 		(async () => {
-			await tick();
+			await rendered();
 			if (live) measure();
 		})();
 

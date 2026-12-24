@@ -7,13 +7,14 @@
  * undo, the redo and the mode change that close the drafts save them first.
  */
 
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../../rendered';
 import type { Draft, DraftCloseCause, DraftResult, DraftSpec } from '../../schema/drafts';
 import type { DocumentView, NodeView } from '../../core/node-views';
 import type { CommitSnapshotArg, SourceSplice } from '../../action-contracts';
-import type { ByteChange } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
 import type { DocumentStamps } from './document-stamp';
-import { startsAlone, type OpenWriteCheck } from './reading-write-gate';
+import { startsAlone, type WriteEntry } from './reading-write-gate';
 import { serialize } from '../../core/serializer';
 import { trimTrailingLineEnding } from '../../core/lines';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
@@ -37,6 +38,7 @@ import {
 	lengthsBefore,
 	partLengths,
 	positionAt,
+	partPositionIn,
 	rangeThrough,
 	type PartRange,
 	type RecordedChange
@@ -59,14 +61,17 @@ export interface DraftRegistry {
 	record(change: RecordedChange | null): void;
 }
 
-/** A draft the editor's own menus open, which knows where its opening bytes went. */
+/** A draft the editor's own menus and gestures open, which knows where its opening bytes went. */
 export interface InternalDraft extends Draft {
-	/** Where byte `at` of the text it opened on sits now, or null once a write replaced it. */
-	now(at: number): number | null;
+	/** Where `range` of the text it opened on sits now, or null once a write replaced bytes inside
+	 *  it; text written at an edge is outside. */
+	now(range: { from: number; to: number }): { from: number; to: number } | null;
 	/** Ends it because the menu it was picked from closed, so a later commit says `closed`. */
 	close(): void;
 	/** `insertMarkdown`'s insert, at the caret or `below`: the one the plugins' paste rewrites read. */
 	insertAsPaste(markdown: string, below: boolean): this;
+	/** A draft of `plugin`'s over the bytes this one opened on; asked while this one is open. */
+	reopen(plugin: string): InternalDraft;
 }
 
 /** How a draft writes; read at its commit, so the editor can build the writers after the drafts. */
@@ -79,7 +84,7 @@ export interface DraftWrites {
 }
 
 /** `starts` and `events` refuse a commit started while another write is open. */
-export interface DraftRegistryDeps extends OpenWriteCheck {
+export interface DraftRegistryDeps extends WriteEntry {
 	/** `vouch` compares what is kept of the blocks a commit's ranges and data name with the tree. */
 	readonly starts: Pick<KeptStarts, 'writing' | 'vouch'>;
 	stamps: Pick<DocumentStamps, 'current' | 'historySwapping'>;
@@ -123,12 +128,16 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 	function draft(
 		watched: PartRange | null,
 		onEnd: (made: Draft) => void,
-		plugin?: string
+		plugin?: string,
+		// The bytes it opened on, the text for the dev check that no write went unrecorded.
+		origin: Opened & { text: string } = {
+			start: base + log.length,
+			on: deps.stamps.current(),
+			text: devChecksOn ? serialize(deps.doc()) : ''
+		}
 	): InternalDraft {
-		const openedOn = deps.stamps.current();
-		// The bytes it opened on, for the dev check that no write went unrecorded.
-		const openedText = devChecksOn ? serialize(deps.doc()) : '';
-		const opened = { start: base + log.length, on: openedOn };
+		const { on: openedOn, text: openedText } = origin;
+		const opened = { start: origin.start, on: openedOn };
 		const gone = () => !openedOn.live || torn.has(made);
 		open.add(opened);
 		const since = () => (open.has(opened) ? log.slice(opened.start - base) : []);
@@ -146,9 +155,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 		// Fixed at its end, since an ended draft stops hearing writes.
 		let touchedAtEnd = false;
 
+		// A range read once keeps its mapping, so the next read maps only the writes since.
+		const mapped = new Map<string, { at: PartRange | null; upTo: number }>();
 		const current = (range: PartRange): PartRange | null => {
-			let at: PartRange | null = range;
-			for (const change of since()) if (!(at = at && rangeThrough(at, change))) return null;
+			if (!open.has(opened)) return range;
+			const { from, to } = range;
+			const key = `${from.part}:${from.offset}:${to.part}:${to.offset}`;
+			let { at, upTo } = mapped.get(key) ?? { at: range, upTo: opened.start };
+			for (; at && upTo < base + log.length; upTo++) at = rangeThrough(at, log[upTo - base]);
+			mapped.set(key, { at, upTo: base + log.length });
 			return at;
 		};
 
@@ -164,7 +179,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			onEnd(made);
 		}
 
-		async function land(caret: number | undefined): Promise<DraftResult> {
+		async function land(caret: number | undefined, origin: unknown): Promise<DraftResult> {
 			if (!startsAlone(deps, { kind: 'replaceBlock' }))
 				return refused('busy', 'it was committed inside another write');
 			if (gone()) return refused('unloaded', 'another document replaced the one it opened on');
@@ -176,7 +191,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			if (illegal) return refused('illegal', illegal);
 			const doc = deps.doc();
 			if (writes.length === 0 && datas.length === 0 && bodies.length === 0)
-				return write(doc, [], caret);
+				return write(doc, [], caret, origin);
 			const placed: PartRange[] = [];
 			for (const pending of writes) {
 				const at = current(pending.range);
@@ -199,7 +214,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			for (const at of placed) deps.starts.vouch(at.from.part - 1, at.to.part - 1);
 			for (const { path } of [...owned, ...bodied]) deps.starts.vouch(path[0], path[0]);
 			const now = deps.measured();
-			const unsorted: ByteChange[] = placed.map((at, i) => ({
+			const unsorted: Change[] = placed.map((at, i) => ({
 				from: byteIn(now, at.from),
 				to: byteIn(now, at.to),
 				insert: writes[i].text
@@ -214,10 +229,16 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				if (!Array.isArray(changes)) return changes;
 				for (const change of changes) unsorted.push(change);
 			}
-			const changes = [...unsorted].sort((a, b) => a.from - b.from || a.to - b.to);
-			for (let i = 1; i < changes.length; i++) {
-				if (changes[i].from < changes[i - 1].to || changes[i].from === changes[i - 1].from)
-					return refused('overlap', `two of its ranges meet at byte ${changes[i].from}`);
+			// Sorted stably, so inserts at one byte keep the order they were called in.
+			const changes: Change[] = [];
+			for (const change of [...unsorted].sort((a, b) => a.from - b.from || a.to - b.to)) {
+				const last = changes.at(-1);
+				if (last && change.from < last.to)
+					return refused('overlap', `two of its ranges meet at byte ${change.from}`);
+				// An insert followed by a write from its byte is one change: the insert's text, then the write.
+				if (last?.from === change.from)
+					changes[changes.length - 1] = { ...change, insert: last.insert + change.insert };
+				else changes.push(change);
 			}
 			const text = deps.source();
 			if (devChecksOn && lengths) {
@@ -242,10 +263,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			const changed = changes.filter((c) => text.slice(c.from, c.to) !== c.insert);
 			if (changed.length === 0 && inserts.length === 0)
 				return refused('empty', 'it writes only the bytes already there');
-			return write(doc, changed, caret);
+			return write(doc, changed, caret, origin);
 		}
 
-		async function write(doc: DocumentView, changes: ByteChange[], caret: number | undefined) {
+		async function write(
+			doc: DocumentView,
+			changes: Change[],
+			caret: number | undefined,
+			origin: unknown
+		) {
 			// A draft needs no record of its own write.
 			drop(opened);
 			const writer = deps.writes();
@@ -255,9 +281,11 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				if (seed) {
 					landed = await writer.commitSource({
 						changes,
+						exact: () => changes,
 						caret: caret === undefined ? 'keep' : { at: caret, holds: 'text' },
 						op: { kind: 'replaceBlock', detail: { source: 'draft' } },
-						snapshot: seed
+						snapshot: seed,
+						origin
 					});
 				}
 				for (const { markdown, below, asksRewrites } of inserts)
@@ -303,6 +331,7 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 			insert: (markdown) => queue(markdown, false, false),
 			insertBelow: (markdown) => queue(markdown, true, false),
 			insertAsPaste: (markdown, below) => queue(markdown, below, true),
+			reopen: (by) => draft(null, () => {}, by, origin),
 			data(block, data) {
 				datas.push({ block, data });
 				return this;
@@ -315,11 +344,15 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				closed = !ended;
 				end();
 			},
-			now(at) {
+			now({ from, to }) {
+				// With no write since it opened, its bytes are where they were, and nothing is read.
+				if (!open.has(opened) || base + log.length === opened.start) return { from, to };
 				lengths ??= lengthsBefore(partLengths(deps.doc()), since());
-				const position = positionAt(lengths, at);
-				const mapped = current({ from: position, to: position });
-				return mapped && byteAt(partLengths(deps.doc()), mapped.from);
+				const mapped = current({ from: positionAt(lengths, from), to: positionAt(lengths, to) });
+				if (!mapped) return null;
+				deps.starts.vouch(mapped.from.part - 1, mapped.to.part - 1);
+				const now = deps.measured();
+				return { from: byteIn(now, mapped.from), to: byteIn(now, mapped.to) };
 			},
 			async commit(options) {
 				if (closed) return refused('closed', 'the menu it was picked from closed first');
@@ -333,9 +366,9 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 				try {
 					// A commit made inside a render (a drawing saved as windowing removes its block)
 					// lands once that render is done, as a write from inside one corrupts it.
-					if ($effect.tracking()) await tick();
+					if ($effect.tracking()) await rendered();
 					answered = true;
-					return await land(options?.caret);
+					return await land(options?.caret, options?.origin);
 				} finally {
 					end();
 				}
@@ -363,10 +396,11 @@ export function createDraftRegistry(deps: DraftRegistryDeps): DraftRegistry {
 
 	return {
 		edit(plugin, watch) {
-			const lengths = watch && partLengths(deps.doc());
-			const watched = lengths && {
-				from: positionAt(lengths, watch.from),
-				to: positionAt(lengths, watch.to)
+			// Read off the kept starts the caller found `watch` by, with no walk over the blocks.
+			const laid = watch && deps.measured();
+			const watched = laid && {
+				from: partPositionIn(laid, watch.from),
+				to: partPositionIn(laid, watch.to)
 			};
 			return draft(watched || null, () => {}, plugin);
 		},
@@ -421,7 +455,7 @@ function dataChanges(
 	laid: Measured,
 	{ block, node, path, data }: Owned,
 	grammar: GrammarView
-): ByteChange[] | DraftResult {
+): Change[] | DraftResult {
 	const map = documentByteMap(laid);
 	const byteOf = (offset: number) => map.byteOf(path, offset);
 	const written = makingOf(block.type)?.registration.writeData?.(node, data, grammar) ?? null;
@@ -449,7 +483,7 @@ function bodyChanges(
 	laid: Measured,
 	source: string,
 	{ block, node, path, data }: Owned
-): ByteChange[] | DraftResult {
+): Change[] | DraftResult {
 	const text = data as string;
 	if (text === block.body) return [];
 	const map = documentByteMap(laid);

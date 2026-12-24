@@ -39,7 +39,7 @@ import { modeOf, type PresentationMode } from '../presentation-mode';
 import type { Reading } from '../schema/reading';
 import { createDocumentRead, type DocumentRead } from '../editor-actions/commit/document-read';
 import { createDraftRegistry } from '../editor-actions/commit/draft-registry.svelte';
-import { startsAlone } from '../editor-actions/commit/reading-write-gate';
+import { writeOpen } from '../editor-actions/commit/reading-write-gate';
 import { createUndoController } from '../editor-actions/commit/undo-controller';
 import {
 	createHeadlessActions,
@@ -220,9 +220,12 @@ const OFF_SCREEN: View = {
 	boxOf: () => null,
 	boxesOf: () => [],
 	caretBox: () => null,
+	caretBoxAt: () => null,
 	posAt: () => null,
 	reveal: async () => false,
-	overlay: () => () => {}
+	overlay: () => () => {},
+	pin: () => ({ move() {}, off() {} }),
+	track: () => () => {}
 };
 
 /** `answer`, noting `member` in `screen` each time it's asked. */
@@ -292,6 +295,7 @@ function standIn(
 		stamps: deps.stamps,
 		starts: deps.starts,
 		events: headless.events,
+		holds: deps.holds,
 		doc: () => deps.doc,
 		measured: () => deps.bytes.measured(),
 		source: () => deps.bytes.source(),
@@ -345,9 +349,12 @@ function standIn(
 			boxOf: asked('view.boxOf', OFF_SCREEN.boxOf),
 			boxesOf: asked('view.boxesOf', OFF_SCREEN.boxesOf),
 			caretBox: asked('view.caretBox', OFF_SCREEN.caretBox),
+			caretBoxAt: asked('view.caretBoxAt', OFF_SCREEN.caretBoxAt),
 			posAt: asked('view.posAt', OFF_SCREEN.posAt),
 			reveal: asked('view.reveal', OFF_SCREEN.reveal),
-			overlay: asked('view.overlay', OFF_SCREEN.overlay)
+			overlay: asked('view.overlay', OFF_SCREEN.overlay),
+			pin: asked('view.pin', OFF_SCREEN.pin),
+			track: asked('view.track', OFF_SCREEN.track)
 		},
 		on: () => () => {},
 		run: (command: Command<unknown, never> | string, arg?: unknown) => {
@@ -366,11 +373,18 @@ function standIn(
 		},
 		claims: () => false,
 		openMenu: asked('openMenu', () => false),
-		openRows: asked('openRows', () => ({ isOpen: false, close() {} })),
+		openRows: asked('openRows', () => ({ isOpen: false, close() {}, takeKeys() {} })),
 		edit: () => tracked(drafts.edit()),
 		blockAt: (at) => read.blockAt(at),
 		select: asked('select', async () => false),
-		repaint: () => {}
+		repaint: () => {},
+		// A checked editor has no host, so no image import: every file is declined.
+		canImportImages: false,
+		importImages: (files) => ({
+			files: [],
+			slot: () => null,
+			settled: Promise.resolve({ landed: [], declined: files.slice(), failed: [] })
+		})
 	};
 	return {
 		editor,
@@ -385,7 +399,7 @@ function standIn(
 		within: (wait, what) => within(wait, bound, what),
 		caret: (at) => void (caret = at),
 		swap(text) {
-			if (!startsAlone({ starts: deps.starts, events: headless.events })) return;
+			if (writeOpen({ starts: deps.starts, events: headless.events })) return;
 			deps.stamps.retire();
 			drafts.closeAll('document-swap');
 			const next = context.parse(text);

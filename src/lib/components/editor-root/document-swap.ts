@@ -22,7 +22,9 @@ import type { DraftRegistry } from '../../editor-actions/commit/draft-registry.s
 import type { DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import type { KeptStarts } from '../../editor-actions/commit/kept-starts';
 import type { MarkHoverTracker } from '../../decorations/mark-hover';
-import { startsAlone } from '../../editor-actions/commit/reading-write-gate';
+import { writeOpen } from '../../editor-actions/commit/reading-write-gate';
+import type { WriteHolds } from '../../editor-actions/commit/remote-write';
+import type { EditorView } from '../../schema/view';
 
 export interface ParsedDocument {
 	doc: Document;
@@ -64,6 +66,8 @@ export interface DocumentSwapDeps {
 	adoptDocument(doc: Document): void;
 	/** The window the tree changes in, as every byte writer's does; its close announces the bytes. */
 	starts: Pick<KeptStarts, 'duringWrite' | 'writing'>;
+	/** A peer's changes waiting for the outgoing document, which a swap drops. */
+	holds: Pick<WriteHolds, 'drop'>;
 	clearBlockRefs(): void;
 	layout: Pick<LayoutState, 'forgetMeasuredHeights'>;
 	undoManager: Pick<UndoManager, 'clear'>;
@@ -71,6 +75,9 @@ export interface DocumentSwapDeps {
 	/** Every open menu acts on a block or bytes of the outgoing document. Closed before the
 	 *  blocks unmount, which a menu may react to. */
 	menus: Pick<MenuPresence, 'closeAll'>;
+	/** A pinned byte of the outgoing document: taken before the write, which nothing maps it past,
+	 *  and told once the new document is in. */
+	view: Pick<EditorView, 'takePins'>;
 	selection: Pick<SelectionState, 'batch' | 'clear' | 'announceSelection'>;
 	/** Unconditional: the outgoing resolver closes over the swapped-out document. */
 	adoptLinkReferences(resolver: LinkReferenceResolver, signature: string): void;
@@ -103,13 +110,13 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 
 	return {
 		swapTo(source) {
-			if (source !== deps.currentSource() && startsAlone(deps)) replace(source);
+			if (source !== deps.currentSource() && !writeOpen(deps)) replace(source);
 		},
 		load(source) {
-			if (startsAlone(deps)) replace(source);
+			if (!writeOpen(deps)) replace(source);
 		},
 		reparse() {
-			if (startsAlone(deps)) adopt(deps.currentSource, 'keep');
+			if (!writeOpen(deps)) adopt(deps.currentSource, 'keep');
 		},
 		generation: () => generation
 	};
@@ -118,7 +125,10 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		const source = incoming();
 		let reset = initDocument(source, deps.grammar);
 		// A re-read keeps the bytes, so a write waiting on them still lands.
-		if (history === 'clear') deps.stamps.retire();
+		if (history === 'clear') {
+			deps.stamps.retire();
+			deps.holds.drop();
+		}
 		deps.drafts.closeAll('document-swap');
 		deps.markHover.end();
 		deps.flushDebouncedCheckpoint();
@@ -127,9 +137,10 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		if (incoming() !== source) reset = initDocument(incoming(), deps.grammar);
 		// Only a re-read still has a draft open here: a swap's all closed above.
 		const capture = deps.drafts.watching() ? captureChange(deps.doc(), null) : null;
+		const tellPins = history === 'clear' ? deps.view.takePins() : null;
 		deps.starts.duringWrite(() => {
 			deps.adoptDocument(reset.doc);
-			if (capture) deps.drafts.record(changeAfter(deps.doc(), capture, null));
+			if (capture) deps.drafts.record(changeAfter(deps.doc(), capture, null, null));
 			return { touched: null };
 		});
 		deps.clearBlockRefs();
@@ -138,6 +149,7 @@ export function createDocumentSwap(deps: DocumentSwapDeps): DocumentSwap {
 		if (history === 'clear') deps.undoManager.clear();
 		deps.caretMemory.forget();
 		deps.menus.closeAll('document-swap');
+		tellPins?.();
 		// Announced explicitly: on a native-only caret the clear sees no change, and subscribers
 		// would keep the outgoing document's selection. Batched, so a real range emits once.
 		deps.selection.batch(() => {

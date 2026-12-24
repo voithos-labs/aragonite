@@ -23,7 +23,7 @@ This is gonna be a long one, so here are the sections:
 | [Events](#events) | The nine channels an editor reports on, and what each one carries |
 | [Presentation modes](#presentation-modes) | One document shown five ways, from raw Markdown to fully rendered |
 | [Images and links](#images-and-links) | Rewriting URLs, importing pasted images, and which URLs the editor refuses to load |
-| [Plugins](#plugins) | Listing plugins per editor, and the twelve that ship in the box |
+| [Plugins](#plugins) | Listing plugins per editor, and the thirteen that ship in the box |
 | [Theming](#theming) | The CSS variables the editor reads, and three ways to restyle it |
 | [Keyboard shortcuts](#keyboard-shortcuts) | Every shortcut, how to rebind or disable one, and which keys the editor swallows |
 | [Embedding in a host layout](#embedding-in-a-host-layout) | Letting your page scroll the editor, and putting your own content above the document |
@@ -122,7 +122,7 @@ Two things hold for all three:
   import '@voithos-labs/aragonite/styles/editor-theme.css';
   ```
 
-- **Plugins go in `plugins` as usual.** Every bundled plugin runs here (import its `style.css` too, `@voithos-labs/aragonite-latex/style.css` say, if it has one: admonitions, details, footnotes, latex, mermaid, parrot, spellcheck and toc do), and so does any plugin that draws with plain DOM. One that ships Svelte components of its own needs a bundler that compiles Svelte; [the plugin guide](plugin-guide.md#what-draws-your-plugin-and-where-it-runs) says which plugins those are.
+- **Plugins go in `plugins` as usual.** Every bundled plugin runs here (import its `style.css` too, `@voithos-labs/aragonite-latex/style.css` say, if it has one: admonitions, carousel, details, footnotes, latex, mermaid, parrot, spellcheck and toc do), and so does any plugin that draws with plain DOM. One that ships Svelte components of its own needs a bundler that compiles Svelte; [the plugin guide](plugin-guide.md#what-draws-your-plugin-and-where-it-runs) says which plugins those are.
 
 ### React
 
@@ -237,7 +237,7 @@ The table is the exports you'll actually reach for, grouped by job. It's not eve
 | Group | Exports | What for |
 | --- | --- | --- |
 | **Mounting** | `createEditor`, `CreateEditorOptions`, `EditorHandle`, `EditorOptions`, `EditorInstance`, `EDITOR_OPTION_SPECS` | Mounting without Svelte, and the handle you talk to (`EditorInstance` is the `bind:this` one). `EDITOR_OPTION_SPECS` says whether each option is live or set once, and whether it's a boolean, in case you're writing a wrapper of your own |
-| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Mode`, `Events`, `EditInfo`, `Change`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
+| **Reading the document** | `Doc`, `Block`, `Piece`, `Selection`, `SelectionInput`, `View`, `Pin`, `Mode`, `Events`, `EditInfo`, `Change`, `mapPos`, `EditorError`, `Draft`, `DraftResult`, `HeadingData` and the other built-in kinds' data types | What the handle's `doc`, `selection`, `view`, `mode`, `on` and `edit()` hand back, every position in document bytes |
 | **Prop shapes** | `SyntaxOptions`, `PresentationMode`, `LinkClick`, `PlaceholderBlock`, `KeybindingOverride`, `CommandId`, `InsertMarkdownOptions` | What the `syntax`, `presentationMode`, `linkClick`, `placeholder` and `keybindings` props take, and `insertMarkdown()`'s second argument |
 | **Host hooks** | `ResolveImageUrl`, `ImageCrossOrigin`, `ResolveLinkUrl`, `ImageLoadPolicy`, `PastedImage`, `PasteImageHook`, `CodeRunRequest`, `RunCodeHook`, `CodeMenuItem`, `CodeMenuItemsHook` | The URL and image props, the image-import hook, and the code-block hooks |
 | **Plugins** | `PluginsProp`, `PluginError` | What the `plugins` prop and `use` take, and what a plugin's failure reports |
@@ -349,7 +349,7 @@ The `block` it gets is a `PlaceholderBlock`:
 
 ## The instance surface
 
-You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. Here's what you can read:
+You set the editor up with props when it mounts. After that you talk to it through its handle: `bind:this` in Svelte, the ref in React or Vue, or what `createEditor` returns. Every position it takes or hands back is a **document byte**: an offset into `doc.text`, the Markdown you save. It counts the way a JavaScript string does (UTF-16 units), so an emoji is usually 2, and a server in another language has to convert. Here's what you can read:
 
 | Member | What it answers |
 | --- | --- |
@@ -366,6 +366,7 @@ You set the editor up with props when it mounts. After that you talk to it throu
 | `inserts` | The blocks the insert menus offer, plugin blocks included (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
 | `getDiagnostics()` | The bug-report tooling (see [Diagnostics](consumer-guide/shipping.md#diagnostics)) |
 | `reservedChords()` / `claims(event)` | Which shortcuts this editor consumes (see [Which shortcuts the editor consumes](#which-shortcuts-the-editor-consumes)) |
+| `canImportImages` | Whether `onPasteImage` is installed |
 
 And what you can write:
 
@@ -375,10 +376,12 @@ And what you can write:
 | `load(text)` | Replaces the document, clearing undo, and hands back the new `doc` (see [Loading another document](#loading-another-document)) |
 | `setMode(mode)` / `setTheme(theme)` | Switches the presentation mode or the theme until the prop of that name next changes, so a wrapper re-rendering with the same prop keeps it |
 | `insertMarkdown(md, options?)` | Inserts Markdown at the caret, or as a block of its own, exactly as pasting it would, less its last line ending (see [Inserting Markdown at the caret](#inserting-markdown-at-the-caret)) |
+| `applyChanges(changes, options?)` | Writes changes another editor made, exactly as given, with no undo entry (see [Collaboration](#collaboration)) |
 | `edit()` | Writes byte ranges of the document as one undo step, now or after a wait, and is refused with a reason if the author wrote over them meanwhile (see [`Draft`](plugin-api.md#draft-draftresult)) |
 | `run(command, arg?)` | Runs an editor command by id, or a plugin's command, no keystroke involved (see [Toolbar commands](#toolbar-commands)) |
 | `openMenu(menu, query?)` | Types a caret menu's trigger (and the query) at the caret and opens it, the way a shortcut or a toolbar button does; `false`, writing nothing, in a table cell, in reading mode, or for a menu this editor doesn't list |
-| `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect) or at it (a point), taking no focus, for a hover card over a mark; hands back `{ isOpen, close() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `openRows(action, range, anchor, pointer?)` | Opens a plugin's selection action rows over `range`, just under `anchor` (a rect, or a mark's `at`) or at it (a point), taking no focus. The rows take ArrowUp, ArrowDown and Enter from the caret, unless `anchor` is the `at` a mark's `hover` got: those leave every key but Escape to the caret until you call `takeKeys()` (see [Selection actions](plugin-api.md#selection-actions)). Hands back `{ isOpen, close(), takeKeys() }`, and tells `pointer` as the pointer comes onto the menu (`true`) and leaves it (`false`) |
+| `importImages(files, place)` | Hands files to `onPasteImage` and lands what it answers as children of a box, at a slot, moving no caret and no focus: a toolbar's or a plugin's "add picture" (see [Image paste](#image-paste)) |
 | `repaint(blocks?)` | Asks every listed plugin's `paint` again, for those blocks or every one on screen (see [Decorations](#decorations)) |
 | `use(plugins)` | Swaps this editor's plugin list for a new one. Where the new list reads the text differently (a block type or an inline it adds or drops), it reads the document again, keeping the bytes and the undo history but not the selection. A list that only adds or drops paint, menus, commands or listeners keeps the selection too. Whatever a plugin you took off added goes with it. Called while a write is still running, it changes nothing and says so on `error`, and a dev build throws. If a plugin throws as the document is read again or as it starts, the editor goes back to the list it was running and says so on `error` |
 
@@ -490,7 +493,7 @@ One call runs the whole paste route:
 
 The caret is read when you call, and the promise resolves once the edit has landed and the caret is placed, so `doc.text` after an `await` sees it. `false` means nothing changed: no caret in this editor, or reading mode. A caret parked between two blocks takes the insert as blocks there.
 
-`placement: 'below'` is what the right-click "Insert block" rows do: an empty paragraph goes in after the top-level block holding the caret, and the text is pasted into it, so a sentence is never split around a new block. On an empty line, an empty item or an empty to-do it goes in right there instead. The paragraph and the insert are one undo entry. An `edit` listener hears the two as `insertBlock` and then `paste`, and on an empty line just the `paste`.
+`placement: 'below'` is what the right-click "Insert block" rows do: an empty paragraph goes in after the top-level block holding the caret, and the text is pasted into it, so a sentence is never split around a new block. On an empty line, an empty item or an empty to-do it goes in right there instead. Inside a box whose type takes the insert as children (a carousel's slide), it goes in as the next child instead, with no paragraph. The paragraph and the insert are one undo entry. An `edit` listener hears the two as `insertBlock` and then `paste`, and on an empty line or inside such a box just the `paste`.
 
 `inserts` lists the blocks those rows offer, in their order: an `id`, a `label`, an `icon` name, maybe some `keywords`, and `insert`, the Markdown to hand this call. On the code block and the table, `insert` is a function of a typed word (`/table 3x4`) instead, returning `{ markdown, detail }`; call it with `''` and hand over its `markdown` for the plain block. A plugin's block is in the list while this editor lists its plugin, so a `+` button or a menu of your own shows it without naming it. Hand its Markdown over with `placement: 'below'`: an entry such as `- ` is one line, and one line after text goes in as text.
 
@@ -578,7 +581,7 @@ off();
 
 | Channel | Fires | Payload |
 | --- | --- | --- |
-| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo | `EditInfo`: `op`, its `detail`, the `doc` after the write and its `changes` |
+| `edit` | After every applied edit: a structural operation, a keystroke (each one, as it's written), an undo or redo, another editor's changes | `EditInfo`: `op`, its `detail`, the `doc` after the write, its `changes` and its `origin` |
 | `selection` | Whenever the selection changes | `{ selection }`, a `Selection` or `null` |
 | `focus` | As focus comes into the editor, and once it has left (a move between blocks is neither) | `true` or `false` |
 | `load` | A whole document replaced the last: a `source` write or `load()`. No `edit` fires for it | `{ doc, generation }` |
@@ -592,7 +595,89 @@ Events fire synchronously from wherever they happen. **An `edit` or `selection` 
 
 A keystroke fires its `edit` as it's written, one per key. Undo still groups a burst of typing into one step, but `edit` doesn't wait for the burst to end. So if you save on `edit`, that's a save per keystroke: debounce your own, say a second after the last `edit`.
 
-Each entry in `changes` can cover more than the bytes that differ: today it spans whole top-level blocks, so one key in a long list reports the whole list. Sending them to another editor, a collaborator's say? Trim each one to the bytes that differ first, or the caret over there jumps to the next block.
+`changes` are cut down to the bytes that differ: one key in a long list reports that key, and an Enter in a numbered list reports the new item and the digits it bumped. So you can send them to another editor (a collaborator's, say) as they are. Now and then a change still spans a few bytes that stayed put, like the text between two words an undo put back on one line. To keep a position of yours where it belongs, a peer's caret for instance, move it through each edit with `mapPos`:
+
+```ts
+import { mapPos } from '@voithos-labs/aragonite';
+
+let peerCaret = 12;
+editor.on('edit', ({ changes }) => {
+	peerCaret = mapPos(peerCaret, changes, 1); // 13 after a key typed at byte 4
+});
+```
+
+One edit at a time, since each edit's `changes` count bytes as they stood before it. The third argument is the side the position takes when text is typed right where it stands: `1` puts it after that text, `-1` keeps it in front.
+
+### Collaboration
+
+To keep two editors in step, hand each one's `changes` to the other with `applyChanges`, and drop the write that comes back by its `origin`:
+
+```ts
+const RELAY = {};
+a.on('edit', ({ changes, origin }) => {
+	if (origin !== RELAY) b.applyChanges(changes, { origin: RELAY });
+});
+```
+
+- The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text, and if they've gone to another field or another editor, their focus stays there.
+- Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way, except on what its `insert` or `insertBelow` adds.
+- A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
+- Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
+- Called from an `edit` listener, or while an undo lands, the change waits for that write's caret and lands right after.
+- While someone is composing a word with an IME (Japanese, Chinese, a phone keyboard), a change that reaches the block being composed waits until the word is done, and so does every change after it. You hear them land, then the word.
+- Undo and redo take back only what the person wrote in this editor. A peer's text stays, even text written in the middle of theirs, so you don't need an undo of your own beside a peer.
+
+So each `edit` you hear is in bytes after every change you handed over and every `edit` you heard before. That holds while your listeners write nothing from `edit`: a write made from an earlier listener is heard first by every later one.
+
+**Showing the other people** is yours to draw, and a small plugin does it: [`view.pin`](#screen-geometry) holds each caret, and [`paint`](plugin-guide/decorations.md#decorations) tints what they selected. Between their messages it moves everyone past each write:
+
+```ts
+import { definePlugin, mapPos, type Pin } from '@voithos-labs/aragonite/plugin';
+
+interface Person { anchor: number; head: number; color: string; pin: Pin }
+const people = new Map<string, Person>();
+
+const presence = definePlugin({
+	name: 'presence',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		paint: (block) =>
+			[...people.values()].flatMap(({ anchor, head, color }) => {
+				const from = Math.max(block.from, Math.min(anchor, head));
+				const to = Math.min(block.to, Math.max(anchor, head));
+				const attrs = { style: `background: ${color}` };
+				return from < to ? [{ type: 'mark', from, to, class: 'their-text', attrs }] : [];
+			}),
+		setup(editor) {
+			editor.on('edit', ({ changes }) => {
+				for (const person of people.values()) {
+					const way = Math.sign(person.head - person.anchor);
+					if (way === 0) continue; // its pin follows by itself
+					// Text typed at either end of a selection stays outside it.
+					person.anchor = mapPos(person.anchor, changes, way < 0 ? -1 : 1);
+					person.head = mapPos(person.head, changes, way > 0 ? -1 : 1);
+					person.pin.move(person.head);
+				}
+				editor.repaint();
+			});
+		}
+	})
+});
+```
+
+- Send a person's place after the changes it counts in. A `selection` can fire before its own write's `edit`, so hold it until that `edit` has gone out.
+- On their message: store the bytes, call `pin.move`, then `editor.repaint()` if they have, or had, text selected.
+- Give the caret line `pointer-events: none`, or it eats clicks on the text under it.
+- `selection` is `null` with the caret between two blocks, and once the editor loses focus. Send nothing then, and they stay where they were.
+
+If a CRDT such as Automerge holds the text between your editors:
+
+- All of a call's changes count in the text before the call, as an `edit`'s do. Automerge's patches each count in the text the last one left, so take off what the earlier ones added.
+- Merge and call `applyChanges` with no `await` between. A change worked out from older text can still fit, and then it lands in the wrong place without a word. If you have to wait, keep `const seen = editor.doc` first, and work the changes out again if `seen.current` has turned `false`.
+- An empty document reads `'\n'`. So where your text is `''`, hand over `{ from: 0, to: 1, insert: '' }` right after the mount or the `load`. Otherwise the first Enter is reported past the end of your text.
+- A change that waits isn't in `doc.text` yet, so don't compare the two texts right after a call.
+- If a call throws, `load` your text. That costs the undo history and the caret. A plugin that throws on the new text fails the change without the call throwing: only `error` hears it, with `applyChanges` as its `context.op`. `load` there too, and if that throws as well, relay nothing until a `load` works.
 
 **`error`** carries an `EditorError`, `{ origin, error, context? }`.
 
@@ -629,7 +714,7 @@ A plugin error raised while the editor mounts fires before a Svelte parent's `on
 | `'preview-inline'` | Rendered, except the construct under the caret shows its markers | yes |
 | `'live'` | Rendered, markers never shown | yes |
 
-**`'reading'`** is a rendered reading view, and it writes no bytes. Every edit is refused, whatever asked for it (your own `source` write still replaces the document, though). Switching into it counts as leaving the block the caret was in, same as clicking elsewhere: an edit still open there gets committed first, and an empty heading the caret sat in turns back into a blank line. So yes, the switch itself can emit `edit`. Markers are hidden, inline widgets (an image, a rendered emoji) draw, and list bullets and numbers show as rendered chrome (chrome: what the editor paints around the text, not bytes in the document). Blocks aren't `contenteditable` here, so there's no caret inside a block, the same deal as other reading views (Obsidian's reading mode has no caret either). The keyboard is the page's: Tab and Shift+Tab walk the document's links, footnote references and buttons, and the editor itself is one stop in that walk (the block you last clicked or jumped to, else the first one), the way any web page works. Safari's Tab skips plain links unless the reader turned on its "Press Tab to highlight each item" setting, and the editor leaves that choice to them. The arrows step from block to block (a block taller than the editor scrolls a line at a time until its end shows), and a click anywhere on a block (its text, its padding, a quote's bar) focuses that block without leaving a caret. That also means Shift+Arrow has no caret to move, so it selects nothing. Selecting is the mouse's job here, like on any page: a drag, a double click, a click then Shift+click, or select-all. Switch back out and the caret picks up where you were: on whatever reading mode last focused (the footnote you jumped to, the word you clicked), or where it sat before you switched in.
+**`'reading'`** is a rendered reading view, and it writes no bytes. Every edit is refused, whatever asked for it (your own `source` write still replaces the document, though, and another editor's changes through `applyChanges` still land). Switching into it counts as leaving the block the caret was in, same as clicking elsewhere: an edit still open there gets committed first, and an empty heading the caret sat in turns back into a blank line. So yes, the switch itself can emit `edit`. Markers are hidden, inline widgets (an image, a rendered emoji) draw, and list bullets and numbers show as rendered chrome (chrome: what the editor paints around the text, not bytes in the document). Blocks aren't `contenteditable` here, so there's no caret inside a block, the same deal as other reading views (Obsidian's reading mode has no caret either). The keyboard is the page's: Tab and Shift+Tab walk the document's links, footnote references and buttons, and the editor itself is one stop in that walk (the block you last clicked or jumped to, else the first one), the way any web page works. Safari's Tab skips plain links unless the reader turned on its "Press Tab to highlight each item" setting, and the editor leaves that choice to them. The arrows step from block to block (a block taller than the editor scrolls a line at a time until its end shows), and a click anywhere on a block (its text, its padding, a quote's bar) focuses that block without leaving a caret. That also means Shift+Arrow has no caret to move, so it selects nothing. Selecting is the mouse's job here, like on any page: a drag, a double click, a click then Shift+click, or select-all. Switch back out and the caret picks up where you were: on whatever reading mode last focused (the footnote you jumped to, the word you clicked), or where it sat before you switched in.
 
 - Inert: typing, paste, cut, Enter and Backspace, undo and redo, block commands, checkbox toggles, drag handles, table structure edits.
 - Still live: text selection, copy (the rendered text inside one block, the Markdown across blocks), scrolling, find (not replace), and links, which open on plain click since there's no caret to place.
@@ -668,7 +753,7 @@ Hiding every marker means one screen position can mean two raw offsets wherever 
 - **A fresh start is plain.** `Enter` starts the new block plain, even in the middle of a bold word, and so does a click in the blank space past the end of a line. A click on the text, `Home`, `End`, a merge and collapsing a selection all land on text, where the character before the caret decides. Two exceptions: `End` on a line ending in a code chip lands past the chip, so the next letter types outside it, and `Home` and `End` next to a picture or a decoration land outside it ([Keyboard shortcuts](#keyboard-shortcuts) has where).
 - **`Enter` inside a construct closes it and reopens it.** Splitting `**bold**` down the middle leaves two balanced constructs rather than one stranded delimiter in each half, and a split link carries its destination into both halves. Where no balanced rewrite shows what the screen showed (a code span whose reopened backticks would collide with its own, say), the split falls back to a plain byte cut.
 - **A cut keeps the format of what's left.** For `Backspace`, `Delete`, a range delete, a cut, a drag, typing over a selection, and a paste alike, a bold (or italic, link, code span...) the cut went through stays on the half you kept, the way a word processor does it: delete from the middle of a bold word to past its end, and the start of the word stays bold. Text you type or paste over the selection takes the format of the character before it. A closer meeting an opener around nothing is dropped, and every cleanup is checked against what the two sides showed. In the rare spot where the run can't be closed (its closer would touch another run of the same character), the run goes and the text stays plain, so you never see a stray `**`.
-- **The format toggles work at a collapsed caret.** `Mod+B`, `Mod+I`, `Mod+Shift+X`, and `Mod+E` over a selection wrap or unwrap it as always; at a caret they arm the format for the next thing you type or paste, a phone keyboard and an IME included (at the end of a bold, `Mod+B` turns the bold off for the next letter), which is what a mode with no visible delimiters needs. A selection ending on a space wraps the word and leaves the space beside it (a run closing against whitespace is no run at all), and a press whose wrap the screen wouldn't survive writes nothing rather than printing delimiters you can't see to delete. Deleting back through everything a chord just wrapped arms the format again, so the next character is still bold and a second press still turns it off.
+- **The format toggles work at a collapsed caret.** `Mod+B`, `Mod+I`, `Mod+Shift+X`, and `Mod+E` over a selection wrap or unwrap it as always; at a caret they arm the format for the next thing you type or paste, a phone keyboard and an IME included (at the end of a bold, `Mod+B` turns the bold off for the next letter), which is what a mode with no visible delimiters needs. A selection ending on a space wraps the word and leaves the space beside it (a run closing against whitespace is no run at all), and a press whose wrap the screen wouldn't survive writes nothing rather than printing delimiters you can't see to delete. Deleting a format's last character takes the format with it, so the next character types plain.
 
 Bytes only change where a rule above says so; a gesture that strands nothing writes exactly what source mode writes. One exception: `Backspace` at the very start of a `# ` with no heading text drops the construct, where source mode does nothing.
 
@@ -686,7 +771,7 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 
 ### Image paste
 
-`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret. The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
+`onPasteImage` is the import hook for a paste carrying image files, and for image files dropped on the editor, which land where the drop puts the caret (on a box whose type takes children, such as a carousel, as children at the slot under the pointer, leaving the caret where it was). The editor hands you each image, you store it however your app stores assets, and you return the Markdown that stands in for it: a wiki-style embed, a URL, whatever your `resolveImageUrl` understands. Return `null` to skip that image.
 
 ```svelte
 <Editor
@@ -699,14 +784,16 @@ A picture copies as a picture (Ctrl+C on a selected image, or its menu's "Copy i
 />
 ```
 
-**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it.
+A plugin's own "add picture" button (or yours) reaches the same hook through `importImages(files, { into, slot })`. What it lands fires `edit` as a paste does, and a picture that can't land, or that your hook threw on, reports on `error` with `origin: 'clipboard'`.
 
-- **Once per image, in clipboard order, one insertion.** The images are offered one after another and what they return is inserted as a single edit, so one paste is one undo entry and a single Ctrl+Z takes the whole thing back.
+**Installing the hook takes the whole paste.** The clipboard's `text/plain` isn't pasted alongside, and with no hook installed an image-bearing paste behaves like it would in an editor with no image support at all. The same goes for a drop: with no hook, or with no image among the files, the editor leaves the drop to the page, so a dropzone of yours around the editor still gets it. One exception: Safari may not say what kind of file is dragged until it's dropped, so there any file dropped on a box that takes children is the editor's, and one that isn't a picture lands nothing.
+
+- **Once per image, in clipboard order, one undo entry.** The images are offered one after another and what they return lands as a single edit, so a single Ctrl+Z takes the whole paste back. In text they sit side by side. Where the paste lands between blocks (a gap, a selected block, an empty line), each image gets a block of its own.
 - **Failure is skip-and-continue.** A hook that rejects on one image surfaces on the `error` channel with `origin: 'clipboard'`, and the remaining images still land. A hook that answers `null` for every image still consumes the paste; there's no `text/plain` waiting behind it.
 - **The paste replaces the selection it lands on**, within a block and across blocks alike, like every other paste. The deletion runs only after your hook has answered, so a declined or failed import destroys nothing.
-- **A block can disappear mid-import.** If the block the paste fired from is unmounted before a slow hook resolves, the insertion is declined on the `error` channel (same `clipboard` origin) rather than dropping Markdown somewhere the user never pointed.
+- **A paste that can't land says so.** If something rewrites the text the paste was made over before a slow hook resolves, or another document is loaded, the insertion is declined on the `error` channel (same `clipboard` origin) rather than dropping Markdown somewhere the user never pointed. A block scrolled out of view still takes it.
 
-For the curious, where the Markdown lands when the user moves the caret during a slow upload: where the paste was, frozen at paste time, so a caret moved or a selection made mid-upload doesn't drag the insertion with it. A paste over a selection whose text changed mid-upload lands nowhere, and says so on `error` (`origin: 'clipboard'`). The Markdown is your own insert: no plugin's paste rewrite reads it, and its last line ending lands as `insertMarkdown`'s does.
+For the curious, where the Markdown lands when the document changes during a slow upload: where the paste was made, and that spot moves with its text. An edit above it pushes it along, and so do letters typed right at it, so what the user typed while waiting stays in front of the image. The caret goes to the image only if the user hasn't typed or moved since. A paste over a selection whose text changed mid-upload lands nowhere, and says so on `error` (`origin: 'clipboard'`). The Markdown is your own insert: no plugin's paste rewrite reads it, and its last line ending lands as `insertMarkdown`'s does.
 
 ### Running a code block
 
@@ -761,7 +848,7 @@ Each editor reads the plugins its own array lists, at mount, and again when you 
 
 ### Bundled plugins
 
-Twelve first-party plugins ship as packages of their own, one per plugin, named `@voithos-labs/aragonite-<plugin>` (plugins other people wrote are in the [plugin gallery](plugin-gallery.md)). Install the ones you want next to the editor:
+Thirteen first-party plugins ship as packages of their own, one per plugin, named `@voithos-labs/aragonite-<plugin>` (plugins other people wrote are in the [plugin gallery](plugin-gallery.md)). Install the ones you want next to the editor:
 
 ```powershell
 npm install @voithos-labs/aragonite @voithos-labs/aragonite-latex @voithos-labs/aragonite-toc
@@ -771,6 +858,7 @@ Each one releases with the editor and asks for exactly its version, so bump them
 
 ```ts
 import { admonitions } from '@voithos-labs/aragonite-admonitions';
+import { carousel } from '@voithos-labs/aragonite-carousel';
 import { details } from '@voithos-labs/aragonite-details';
 import { toc } from '@voithos-labs/aragonite-toc';
 import { footnotes } from '@voithos-labs/aragonite-footnotes';
@@ -787,6 +875,7 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 | Plugin | What it teaches the editor |
 | --- | --- |
 | `admonitions` or `admonitions({ convertAlertsOnPaste? })` | `:::name` directive callouts and native GitHub alerts (`> [!NOTE]` blockquotes) render as styled boxes |
+| `carousel` | A `:::carousel Title` box of pictures, one per paragraph, shows them one at a time under its title, with arrows, dots and the alt text as a caption. Without the plugin it's the pictures stacked in a plain `:::` box |
 | `details` | A canonical `<details>` HTML block (`<details>` or `<details open>`, a `<summary>` line, a Markdown body, `</details>`) becomes an editable collapsible section whose summary is a real editable child; an opening tag spelled any other way stays a plain HTML block |
 | `toc` or `toc({ maxDepth? })` | A `[[toc]]` line becomes a live table of contents: every heading in the document, indented by level, each entry navigating to its heading on click or on Enter from the keyboard |
 | `footnotes` | GFM footnotes: `[^label]: content` definitions render as an editable block, and `[^label]` references render as superscript numbers in first-reference order |
@@ -797,11 +886,13 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 | `mermaid` or `mermaid({ renderer? })` | A ` ```mermaid ` fence renders as a diagram through an injected engine; without one, the fence renders statically (the source, styled). Each editor keeps its own renderings |
 | `parrot` | A `%%parrot` line renders as an animated ASCII party parrot, with whatever follows the marker as its caption |
 | `slashCommands` or `slashCommands({ entries?, exclude? })` | `/` at the start of a line or after a space opens a list of blocks to insert and headings to turn the line into |
-| `spellcheck` or `spellcheck({ words?, onAddWord?, dictionary? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word. "Add to dictionary" shows when `onAddWord` keeps the word. The browser's own checker is off while it runs |
+| `spellcheck` or `spellcheck({ words?, onAddWord?, onRemoveWord?, dictionary?, hoverOpenDelay?, hoverCloseDelay? })` | Misspelled words in prose get a red wave (an English dictionary unless you pass your own), with their suggestions in the right-click menu, in the selection toolbar when the word is selected, and on a card the pointer opens by resting on the word (400 ms, or your `hoverOpenDelay`; it stays 300 ms after the pointer leaves, or your `hoverCloseDelay`). "Add to dictionary" shows when `onAddWord` keeps the word, and "Remove from dictionary" over an added word when `onRemoveWord` forgets it. The browser's own checker is off while it runs |
 
 A few of them take options or need a word more.
 
 **Admonitions.** Pass `{ convertAlertsOnPaste: true }` to rewrite pasted GitHub alerts to directive source instead of rendering them natively.
+
+**Carousel.** Adding pictures goes through your `onPasteImage` ([Image paste](#image-paste)). Without it there's no `+`, and picture files dropped or pasted on a carousel aren't taken in. A picture by URL still works.
 
 **Table of contents.** Headings inside blockquotes, lists and callouts are listed too, and following an entry changes no bytes, so entries work in every presentation mode. `maxDepth` (1 through 6, default 6) lists only the top levels, in the editor whose list holds it:
 
@@ -813,14 +904,14 @@ const plugins = [toc({ maxDepth: 3 })];
 
 Two editors in one process can list different depths this way. At runtime anything that isn't a level from 1 to 6 lists every level.
 
-**Footnotes.** A reference jumps to its definition on the click a link follows: a plain click in reading mode, Ctrl/Cmd+click while editing, or a plain click in live mode too if you set `linkClick: 'plain'`. Any other plain click opens the reference's source to edit. The definition's own `[^label]` marker is the way back, on the same gesture, and it lands the caret right after the first citation. In reading mode both are links a keyboard reaches with Tab and follows with Enter or Space, and the way back focuses that first citation, so Tab carries on from it; the editing modes give them no tab stop.
+**Footnotes.** A reference jumps to its definition on the click a link follows: a plain click in reading mode, Ctrl/Cmd+click while editing, or a plain click in live mode too if you set `linkClick: 'plain'`. Any other plain click opens the reference's source to edit. The definition's own `[^label]` marker is the way back, on the same gesture, and it lands the caret right after the first citation. Reading mode shows that marker as the reference's number, so the two match. In reading mode both are links a keyboard reaches with Tab and follows with Enter or Space, and the way back focuses that first citation, so Tab carries on from it; the editing modes give them no tab stop.
 
 **Slash commands.** Type `/` at the start of a line or after a space and a list opens under the caret: every block the right-click "Insert block" menu offers (your plugins' blocks included), then Heading 1 to 3. Typing narrows it by label or keyword (`/td` finds the to-do list), Enter picks, and Escape closes it and leaves what you typed. On an empty line the block replaces the line. On a line with text, the `/query` goes and the block lands below it, except a heading row, which turns the line itself into a heading. It never opens in a table cell. Two built-in rows take a word after a space: `/code js` opens a fence tagged `js`, and `/table 3x4` makes three columns by four rows. A plugin's block can take one too, if its [insert row](plugin-api.md#insert-catalogue)'s `insert` is a function of the word. `Mod+/` types the `/` for you, and `run('slash-commands/open', 'table')` opens the list already narrowed, which is how a toolbar button or a touch UI gets there.
 
 The two options:
 
 - `entries` adds rows of your own, listed after the built-in ones. A row either inserts Markdown (`insert`) or runs a function (`run`, handed the pick and, if the row sets `takesArgument: true`, the word typed after a space). The `/query` stays until `run` writes through the pick (`pick.write(text)` or `pick.insertBlock(markdown)`). A `run` may be async: if it opens a picker and waits, the pick writes nothing once you've loaded another note, so a choice made after a note switch lands nowhere. A row whose id matches a built-in one hides that built-in, and yours shows up with your other rows.
-- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `admonitions/admonition`, `details/details`, `latex/block`, `mermaid/diagram` and `toc/toc`).
+- `exclude` hides built-in rows by id: `bullet`, `numbered`, `todo`, `quote`, `divider`, `code`, `table`, `h1`, `h2`, `h3`, plus whatever ids your installed plugins add to `inserts` (the bundled ones add `admonitions/admonition`, `carousel/carousel`, `details/details`, `latex/block`, `mermaid/diagram` and `toc/toc`).
 
 Calling `slashCommands` with options again lays them over the first ones field by field. So `slashCommands({ entries: [stamp] })({ exclude: ['table'] })` still lists the stamp row, and `({ entries: [] })` is how one editor drops them. A row with both `insert` and `run`, or neither, is refused: the editor reports it (to `onError`, and on the `error` event) and runs the plugin on its defaults.
 
@@ -1217,7 +1308,35 @@ await editor.view.reveal(block, { align: 'center' }); // true once it's on scree
 const unpin = editor.view.overlay(badge, block); // your element, at the block's top-left corner
 ```
 
-An overlay moves with its block through scrolls and edits, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+An overlay moves with its block through scrolls and edits, hides while a scroller inside the document (a carousel, a long code line) has its place out of view, and comes off at `unpin()` or once its block is replaced (typing inside it does that), so pin again on the block you read next. Keys and right-clicks inside it are yours.
+
+`pin` holds an element at a byte instead, where the caret would be, and typing beside it doesn't take it off. It's made for somebody else's caret:
+
+```ts
+const caret = document.createElement('div');
+caret.className = 'their-caret'; // width: 2px; height: var(--editor-pin-height); pointer-events: none
+const pin = editor.view.pin(caret, 131);
+pin.move(140); // they moved
+pin.off(); // they left
+```
+
+- Give it an element you made yourself: the editor moves it into a layer of its own, which a framework that owns the node won't like. It's placed before the next paint, and `--editor-pin-height` on it is the caret's height there.
+- Text typed right at the byte goes before the pin. So the end of a selection needs your own [`mapPos`](#events) with the side it leans to, then `move`.
+- An undo doesn't put a pin back inside text it restores, and a block that moves (Alt+Arrow, a drag) leaves its pin where it was. `move` it from what you know.
+- A byte past the end of the document is held hidden until the next `move`, so a caret may arrive ahead of its text.
+- `load` and a new `source` take it off. The third argument is a function that hears it come off, whatever took it.
+
+For notes in a margin of your own, `track` tells you when to look again:
+
+```ts
+const stop = editor.view.track(() => {
+	const line = editor.view.boxesOf({ from: 120, to: 180 })[0];
+	const top = line && line.top - column.getBoundingClientRect().top;
+	return () => (note.style.top = `${top ?? -999}px`);
+});
+```
+
+Your function runs right away, and again after anything that moves the text: a write, a block scrolling in or out, a resize, a picture or a font landing late. Read boxes in it and write in the function it returns, so ten notes don't lay the page out ten times. The editor's own scroll doesn't run it, since a note that scrolls with the text needs nothing. A column outside an editor that scrolls itself does, so listen for `scroll` on `editor.element` too.
 
 To take the reader somewhere, `select(block.from)` lands the caret at the block's start and scrolls it into view, and `view.reveal(block)` scrolls it into view without moving the caret. `reveal` opens a closed `<details>` on the way; `select` leaves it closed ([Restoring a selection](#restoring-a-selection)).
 

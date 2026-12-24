@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import {
 	installHeaderSlotCompensation,
 	installTypeScaleProbe,
@@ -134,6 +134,7 @@ describe('editor-root geometry: header slot compensation', () => {
 		const root = owner.resolveTargetsWith({
 			resolve: () => null,
 			holdForRound: () => null,
+			follow: (path) => () => [...path],
 			mountTop: () => null,
 			pathAt: () => null,
 			syncScrollTop: () => {}
@@ -153,7 +154,7 @@ describe('editor-root geometry: header slot compensation', () => {
 	it('a growing header shifts the port by the delta, keeping the reader in place', async () => {
 		const s = slot();
 		s.grow(30);
-		await tick();
+		await rendered();
 		expect(s.top()).toBe(150);
 	});
 
@@ -164,7 +165,7 @@ describe('editor-root geometry: header slot compensation', () => {
 		const s = slot(opts);
 		const before = s.top();
 		s.grow(30);
-		await tick();
+		await rendered();
 		expect(s.top()).toBe(before);
 	});
 });

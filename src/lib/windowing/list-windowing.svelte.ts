@@ -3,7 +3,8 @@
  * and mounted range, read against the editor's one scroll container in this list's coordinates.
  * See `docs/design/virtual-rendering.md` § Nesting.
  */
-import { tick, untrack } from 'svelte';
+import { untrack } from 'svelte';
+import { rendered } from '../rendered';
 import { HeightModel } from './height-model';
 import type { HeightOracle } from './height-estimator';
 import type { ScrollportReader } from './scrollport';
@@ -44,8 +45,9 @@ export interface ListWindowingDeps {
 	 *  under `scrollMode="self"`, the host's scroller or the page viewport under `"host"`. */
 	getPort: () => ScrollportReader | null;
 	scroll: ListScrollWrites;
-	/** The focused block's full path, so each level knows which block to hold in place. */
-	getFocusPath: () => number[] | null;
+	/** The ids of the focused block and the blocks holding it, so each level knows which block to
+	 *  keep mounted and hold in place. */
+	getFocusIds: () => readonly string[] | null;
 	/** Counter bumped on an editor width change, after the height estimator's measured cache
 	 *  is cleared. Rebuilds the height table at the new width and re-measures mounted blocks. */
 	getWidthVersion: () => number;
@@ -101,7 +103,7 @@ export interface ListWindowing {
 	targetTopOf(index: number): TargetTop | null;
 	/** A scripted `scrollTop` write fires no `scroll` event in time, so the window re-reads it. */
 	syncScrollTop(): void;
-	/** Scroll this list so child `index` is inside the mounted range; resolves after a tick. */
+	/** Scroll this list so child `index` is inside the mounted range; resolves once it renders. */
 	revealChild(index: number): Promise<void>;
 	/** Whether `index` is in the mounted range; read after `revealChild` so a wait for the mount
 	 *  gives up instead of hanging when the scroll didn't bring it in (VR-5). */
@@ -131,7 +133,7 @@ interface RegisteredChild extends MeasureEntry {
 
 // One shared result backs every collapsed list, frozen so a consumer that mutates its
 // window cannot quietly corrupt other lists through the shared object.
-const collapsedWindow: WindowResult = Object.freeze({
+export const collapsedWindow: WindowResult = Object.freeze({
 	active: true,
 	start: 0,
 	end: 1,
@@ -324,8 +326,16 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		);
 	}
 
-	function focusedIndex(): number | null {
-		return focusedIndexIn(deps.getFocusPath(), deps.getParentPath());
+	// A table's lookup of the focus is kept beside it, since the window reads it on every scroll.
+	const focusedIn = new WeakMap<
+		HeightTable,
+		{ ids: readonly string[] | null; index: number | null }
+	>();
+	function focusedIndex(of: HeightTable): number | null {
+		const ids = deps.getFocusIds();
+		let known = focusedIn.get(of);
+		if (known?.ids !== ids) focusedIn.set(of, (known = { ids, index: focusedIndexIn(ids, of) }));
+		return known.index;
 	}
 
 	const win: BlockWindow = createBlockWindow({
@@ -336,7 +346,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		getPort: deps.getPort,
 		getLocalScrollTop: localScrollTop,
 		getViewportHeight: scopeViewportHeight,
-		getPinnedIndex: focusedIndex,
+		getPinnedIndex: () => focusedIndex(table),
 		holdsRange: deps.scroll.roundOpen,
 		overscan: deps.overscan,
 		pinExtensionCap: deps.pinExtensionCap,
@@ -406,6 +416,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 		path: () => knownPath,
 		built: () => latestTable ?? table,
 		current: () => table,
+		focusedIndex: (of) => untrack(() => focusedIndex(of)),
 		contentTop: () => {
 			const port = deps.getPort();
 			const listEl = deps.getListEl();
@@ -483,7 +494,7 @@ export function createListWindowing(deps: ListWindowingDeps): ListWindowing {
 			if (index >= 1 && deps.isCollapsed?.()) return;
 			deps.scroll.scrollToMount([...deps.getParentPath(), index]);
 			win.syncScrollTop();
-			await tick();
+			await rendered();
 		},
 		isInWindow,
 		dispose() {

@@ -4,7 +4,7 @@
 // the range over the same text and undoes in one step. A block with no text keeps its bytes.
 // Miss-analysis: the heading level ran after the range's removal, and the rows pinned that removal
 // (`## ` where two blocks stood), so no row asked for the blocks' text to stay.
-import { tick } from 'svelte';
+import { settleEditor } from '#lib/test/harness/settle.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createHistoryActions } from '#lib/editor-actions/commit/history.js';
 import type { SelectionPoint } from '#lib/selection/primitives.js';
@@ -243,7 +243,7 @@ describe('a heading key over a range re-kinds each text block it reaches', () =>
 			env.selection.enterCrossBlock(from, to);
 			expect(env.crossBlockCommands.canRun('heading.cycle')).toBe(true);
 			expect(env.crossBlockCommands.run('heading.cycle', 2)).toBe(true);
-			for (let i = 0; i < 4; i++) await tick();
+			await settleEditor();
 			expect(env.source()).toBe(after);
 		}
 	);

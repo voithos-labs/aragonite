@@ -203,10 +203,13 @@ export async function measureTypingLatency(
 	mode: PresentationMode = 'source'
 ): Promise<LatencyMeasurement> {
 	await editor.goto(mode === 'source' ? '' : `?presentationMode=${mode}`);
-	const fixture = NEEDS_PROSE_TARGET.has(shape)
-		? PROSE_TARGET + '\n' + generateFixture(shape, bytes)
-		: generateFixture(shape, bytes);
-	return measureTypingIntoDocument(page, editor, fixture, keystrokes);
+	return measureTypingIntoDocument(page, editor, typingFixture(shape, bytes), keystrokes);
+}
+
+/** The document {@link measureTypingLatency} types into, at the end of its block 0. */
+export function typingFixture(shape: FixtureShape, bytes: number): string {
+	const fixture = generateFixture(shape, bytes);
+	return NEEDS_PROSE_TARGET.has(shape) ? PROSE_TARGET + '\n' + fixture : fixture;
 }
 
 /** A JavaScript fence of `lines` lines, then a paragraph, as one document. */
@@ -263,6 +266,33 @@ export async function measureTypingWithPositionReads(
 		throw new Error(`the listener placed ${reads.length} bytes over ${keystrokes} keystrokes`);
 	}
 	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/**
+ * Letters typed at the end of block 0 alone, then with `pins` elements held over the blocks on
+ * screen (`view.pin`), each moved past every letter. A row with none of them showing fails.
+ */
+export async function measureTypingWithPins(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	keystrokes: number,
+	pins: number
+): Promise<{ alone: LatencyMeasurement; pinned: LatencyMeasurement }> {
+	await editor.goto('');
+	const loadMs = await loadFixture(page, editor, generateFixture('many-small-blocks', bytes));
+	await editor.focusBlockEnd(0);
+	await assertMounted(page, [0], 'perf target block');
+	const typed = async (): Promise<LatencyMeasurement> => {
+		const samples = await sampleKeystrokes(page, editor, await block0Length(page), keystrokes);
+		return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+	};
+	const alone = await typed();
+	await page.evaluate((count) => (window as any).__test.view.pins(count, 600), pins);
+	const pinned = await typed();
+	const shown = await page.evaluate(() => (window as any).__test.view.pinsShown());
+	if (shown !== pins) throw new Error(`${shown} of ${pins} pins showed after the keystrokes`);
+	return { alone, pinned };
 }
 
 /**
@@ -834,6 +864,115 @@ export async function measurePaste(
 	}
 	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
 }
+
+/** A peer's one-letter write at the document's middle (inside an item, in a list), timed from the
+ *  call to the frame that draws it. A peer's write takes no undo entry, so each sample adds a letter. */
+export async function measureRemoteInsert(
+	page: Page,
+	editor: EditorPage,
+	shape: FixtureShape,
+	bytes: number,
+	inserts: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture(shape, bytes));
+	const at = await page.evaluate(() => {
+		const text: string = (window as any).__test.getSource();
+		return text.indexOf(' ', text.length >> 1) + 1;
+	});
+	const samples: number[] = [];
+	// One unmeasured write first: the first after a load pays for the document's layout.
+	for (let i = -1; i < inserts; i++) {
+		await editor.waitForRenderFlush();
+		const ms = await page.evaluate(
+			(byte) =>
+				new Promise<number>((resolve) => {
+					const start = performance.now();
+					(window as any).__test.peerWrite(byte, byte, 'x');
+					requestAnimationFrame(() => resolve(performance.now() - start));
+				}),
+			at
+		);
+		if (i >= 0) samples.push(ms);
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+// ── Undo beside a peer ──────────────────────────────────────────────────────
+
+/** A letter typed at block 0's end, then `peers` peer letters in the middle, then Ctrl+Z, timed
+ *  from its keydown to block 0 losing the letter. With no peer it times the plain undo. */
+export async function measureUndoAfterPeers(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	undos: number,
+	peers: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture('many-small-blocks', bytes));
+	const at = await middleSpace(page);
+	await editor.focusBlockEnd(0);
+	const samples: number[] = [];
+	for (let i = -1; i < undos; i++) {
+		const base0 = await block0Length(page);
+		await editor.typeSlowly('x');
+		await waitForBlock0Len(page, base0 + 1, KEYSTROKE_TIMEOUT_MS);
+		await page.evaluate(
+			([byte, count]) => {
+				for (let k = 0; k < count; k++) (window as any).__test.peerWrite(byte, byte, 'p');
+			},
+			[at, peers]
+		);
+		await editor.waitForRenderFlush();
+		const start = performance.now();
+		await editor.undo();
+		await page.waitForFunction(
+			(max) => {
+				const c = (window as any).__test.getDocument().children[0];
+				return c.leadingTrivia.length + c.raw.length <= max;
+			},
+			base0,
+			{ timeout: KEYSTROKE_TIMEOUT_MS, polling: 16 }
+		);
+		// The first pays for the first peer write's seal and the layout after a load.
+		if (i >= 0) samples.push(performance.now() - start);
+		await editor.waitForRenderFlush();
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/** A letter typed at block 0's end right after a peer's letter lands in the middle, timed from its
+ *  keydown to block 0 growing. */
+export async function measureKeyAfterPeer(
+	page: Page,
+	editor: EditorPage,
+	bytes: number,
+	keystrokes: number
+): Promise<LatencyMeasurement> {
+	await editor.goto();
+	const loadMs = await loadFixture(page, editor, generateFixture('many-small-blocks', bytes));
+	const at = await middleSpace(page);
+	await editor.focusBlockEnd(0);
+	const samples: number[] = [];
+	for (let i = -1; i < keystrokes; i++) {
+		await page.evaluate((byte) => (window as any).__test.peerWrite(byte, byte, 'p'), at);
+		await editor.waitForRenderFlush();
+		const base0 = await block0Length(page);
+		const start = performance.now();
+		await editor.typeSlowly('x');
+		await waitForBlock0Len(page, base0 + 1, KEYSTROKE_TIMEOUT_MS);
+		if (i >= 0) samples.push(performance.now() - start);
+	}
+	return { loadMs, samples, p50Ms: percentileMs(samples, 50), p95Ms: percentileMs(samples, 95) };
+}
+
+/** A byte past the first space after the document's middle, where the peer rows write. */
+export const middleSpace = (page: Page): Promise<number> =>
+	page.evaluate(() => {
+		const text: string = (window as any).__test.getSource();
+		return text.indexOf(' ', text.length >> 1) + 1;
+	});
 
 // ── The first range edit after a write inside a giant container ─────────────
 

@@ -1,7 +1,7 @@
 /**
  * The wiring every container's component builds on, in one factory, so no component touches an
  * editor context key. Call synchronously during component init: `getContext` reads the ancestor
- * contexts and `useContainerWindowing` sets its own.
+ * contexts and the windowing hook sets its own.
  */
 
 import { neverACommand } from '../../browser/composition';
@@ -20,6 +20,7 @@ import type {
 	TitleRowLook
 } from '../../block-component';
 import { getBlockKindDescriptor } from '../../schema/block-kind-descriptor';
+import { firstMovingChild } from '../../tree-operations/reorder-unit';
 import { expandContainerPatch, isCollapsedContainer } from '../../schema/reserved-chrome';
 import type { KindCommandTarget } from '../../schema/block-commands';
 import { commandForKey } from '../../schema/commands';
@@ -38,7 +39,10 @@ import type { RefSlots } from '../../block-lists/child-refs';
 import { componentAt, type ChildList } from '../../block-lists/child-list';
 import { findBlockPathForElement } from '../../selection/path-lookup';
 import { selectWholeDocument } from '../../selection/keyboard-extend';
-import { useContainerWindowing } from '../../windowing/use-container-windowing.svelte';
+import {
+	useContainerWindowing,
+	useMountedChildren
+} from '../../windowing/use-container-windowing.svelte';
 import { createContainerExitOverrides } from '../container-exit-overrides';
 import { delegateMoveFocus } from '../focus/focus-dispatch';
 import {
@@ -92,7 +96,7 @@ export interface ContainerBlockListProps {
 	slots: RefSlots<BlockComponent>;
 	parentPath?: number[];
 	window?: WindowResult;
-	reorderable?: boolean;
+	reordersFrom?: number | null;
 	ambientPrefixForFirst?: AmbientPrefix;
 	titleRowForFirst?: TitleRowLook;
 }
@@ -299,14 +303,17 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 				)
 	});
 
-	const windowing = useContainerWindowing({
-		getParentPath: deps.getPath,
-		getChildren: () => deps.getNode().children ?? [],
-		getChildIds: () => listState.innerBlockIds,
-		getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
-		getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
-		isCollapsed: collapsed
-	});
+	const windowing =
+		getBlockKindDescriptor(deps.getNode().kind).layout === 'strip'
+			? useMountedChildren(collapsed)
+			: useContainerWindowing({
+					getParentPath: deps.getPath,
+					getChildren: () => deps.getNode().children ?? [],
+					getChildIds: () => listState.innerBlockIds,
+					getBytes: () => ({ raw: deps.getNode().raw, spans: deps.getNode().childSpans }),
+					getListEl: () => deps.getBoxEl()?.querySelector(':scope > .block-list') ?? null,
+					isCollapsed: collapsed
+				});
 
 	// One composed focus element feeds the component and the keydown check, so a box focused
 	// by the fallback passes the same containment check the key handling uses.
@@ -382,9 +389,9 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		get window() {
 			return windowing.window;
 		},
-		// The same declaration the keyboard's reorder reads, so a drag moves what Alt+Arrow moves.
-		get reorderable() {
-			return getBlockKindDescriptor(deps.getNode().kind).reorderChildren !== undefined;
+		// The same rule the keyboard's reorder reads, so a drag moves what Alt+Arrow moves.
+		get reordersFrom() {
+			return firstMovingChild(deps.getNode().kind);
 		},
 		get ambientPrefixForFirst() {
 			return deps.getAmbientPrefix?.() ?? '';

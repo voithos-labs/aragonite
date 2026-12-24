@@ -6,7 +6,11 @@
  */
 
 import type { DocumentView, NodeView } from '../../core/node-views';
-import { sharedPrefixLength, sharedSuffixLength, writtenSpan } from '../../core/written-span';
+import { changesWithin, writeChanges } from '../../tree-operations/byte-changes';
+import type { Change } from '../../core/change';
+import { sharedSuffixLength } from '../../core/written-span';
+import { lineKey } from '../../schema/line-keys';
+import { nodeAt } from '../../tree-operations/node-primitives';
 import { documentByteMap } from '../../tree-operations/container-offsets';
 import { measured, type Measured } from '../../tree-operations/top-level-starts';
 import { splitLines } from '../../core/lines';
@@ -21,6 +25,8 @@ export interface RecordedChange {
 	readonly after: readonly string[];
 	/** Where a keystroke's typed text ends in the run's new bytes; null when the write can't say. */
 	readonly typedEnd: number | null;
+	/** The write's own changes, in the run's old bytes; null when it didn't hand them over. */
+	readonly exact: readonly Change[] | null;
 }
 
 /** A byte of the document as one of its parts and an offset into it, short of the part's end. */
@@ -58,12 +64,13 @@ export function captureChange(doc: DocumentView, reach: BlockReach | null): Chan
 	return { lo, before: piecesOf(doc, lo, hi), parts };
 }
 
-/** The run the write changed, trimmed to the parts that differ; null when none does. `typedEnd` is
- *  a top-level block after the write and an offset into its blank lines and bytes. */
+/** The run the write changed, trimmed to the parts that differ; null when none does. `exact` is
+ *  the write's own changes, with `at` the byte the capture's first part started at. */
 export function changeAfter(
 	doc: DocumentView,
 	capture: ChangeCapture,
-	typedEnd: { block: number; offset: number } | null
+	typedEnd: { block: number; offset: number } | null,
+	exact: { changes: readonly Change[]; at: number } | null
 ): RecordedChange | null {
 	const { before } = capture;
 	const hi = capture.lo + before.length / 2 + doc.children.length + 2 - capture.parts;
@@ -85,7 +92,10 @@ export function changeAfter(
 		const pieces = (typedEnd.block + 1 - lo) * 2;
 		if (pieces >= 0 && pieces < kept.length) end = lengthOf(kept, pieces) + typedEnd.offset;
 	}
-	return { lo, before: before.slice(head, before.length - tail), after: kept, typedEnd: end };
+	const was = before.slice(head, before.length - tail);
+	const at = exact ? exact.at + lengthOf(before, head) : 0;
+	const own = exact && changesWithin(exact.changes, at, at + lengthOf(was));
+	return { lo, before: was, after: kept, typedEnd: end, exact: own };
 }
 
 /** Whether a block written from `before` to `after` leaves the pairing of openers and closers as
@@ -145,6 +155,19 @@ export function byteIn(of: Measured, at: PartPosition): number {
 	return (at.part <= blocks + 1 ? of.starts.start(at.part - 1) : of.starts.length) + at.offset;
 }
 
+/** Byte `at` of `of`'s document as a part position by its kept starts, `byteIn` the other way: the
+ *  last part starting at or before it, which `positionAt` finds by a walk over the blocks. */
+export function partPositionIn(of: Measured, at: number): PartPosition {
+	const start = (part: number) => byteIn(of, { part, offset: 0 });
+	let part = 0;
+	for (let past = of.doc.children.length + 3; part + 1 < past;) {
+		const mid = (part + past) >> 1;
+		if (start(mid) <= at) part = mid;
+		else past = mid;
+	}
+	return { part, offset: at - start(part) };
+}
+
 export function byteAt(lengths: readonly number[], at: PartPosition): number {
 	let byte = at.offset;
 	for (let part = 0; part < at.part; part++) byte += lengths[part];
@@ -164,7 +187,7 @@ export function blockRange(doc: DocumentView, path: readonly number[]): PartRang
 		measured({ kind: 'document', prefix: '', children: [top], suffix: '' })
 	);
 	const inner = [0, ...path.slice(1)];
-	const node = blockAt(top, path.slice(1));
+	const node = nodeAt(top, path.slice(1));
 	if (!node) return null;
 	const start = alone.byteOf(inner, 0);
 	const end = alone.endOf(inner, node.raw.length);
@@ -189,14 +212,15 @@ export function rangeThrough(range: PartRange, change: RecordedChange): PartRang
 	let [nx, ny] = [x, y];
 	// A range wholly before or after the run needs no diff.
 	if (y !== -Infinity && x !== Infinity) {
-		const { from, to, inserted } = runOf(change);
-		const touched = from < to ? from < y && to > x : x < from && from < y;
-		if (touched || (x === y && from < x && x < to)) return null;
-		const delta = inserted - (to - from);
-		const at = (v: number, right: boolean) =>
-			v < from || (v === from && !(right && from === to)) ? v : v + delta;
-		nx = at(x, true);
-		ny = x === y ? nx : at(y, false);
+		for (const { from, to, insert } of changesOf(change)) {
+			const touched = from < to ? from < y && to > x : x < from && from < y;
+			if (touched || (x === y && from < x && x < to)) return null;
+			const delta = insert.length - (to - from);
+			const moves = (v: number, right: boolean) => v > from || (v === from && right && from === to);
+			if (moves(x, true)) nx += delta;
+			if (moves(y, false)) ny += delta;
+		}
+		if (x === y) ny = nx;
 	}
 	return { from: positionIn(nx, change, range.from), to: positionIn(ny, change, range.to) };
 }
@@ -229,12 +253,6 @@ function partLengthsOf(pieces: readonly string[]): number[] {
 	return lengths;
 }
 
-function blockAt(top: NodeView, path: readonly number[]): NodeView | undefined {
-	let node: NodeView | undefined = top;
-	for (const index of path) node = node?.children?.[index];
-	return node;
-}
-
 /** A position as a byte of the run's old bytes; outside the run, as far as it lies. */
 function spanOffset(at: PartPosition, lo: number, pieces: readonly string[]): number {
 	const end = lo + pieces.length / 2;
@@ -255,41 +273,30 @@ function positionIn(x: number, change: RecordedChange, was: PartPosition): PartP
 	return { part: change.lo + at.part, offset: at.offset };
 }
 
-interface Run {
-	/** The run's old bytes `[from, to)` gave way to `inserted` new bytes. */
-	from: number;
-	to: number;
-	inserted: number;
+const cut = new WeakMap<RecordedChange, readonly Change[]>();
+
+/** What the change replaced, in the run's old bytes: the write's own changes, else the bytes that
+ *  differ, where a keystroke's caret says where text equal to its neighbours went. */
+function changesOf(change: RecordedChange): readonly Change[] {
+	let changes = cut.get(change);
+	if (!changes) {
+		const a = change.before.join('');
+		changes = writeChanges(a, change.after.join(''), change.exact, change.typedEnd, lineKey);
+		if (!change.exact && change.typedEnd === null) changes = everyPlace(a, changes);
+		cut.set(change, changes);
+	}
+	return changes;
 }
 
-const runs = new WeakMap<RecordedChange, Run>();
-
-/** What the change replaced. Text equal to its neighbours could have gone in at several places:
- *  a keystroke's caret says which, and otherwise every place counts as changed. */
-function runOf(change: RecordedChange): Run {
-	let run = runs.get(change);
-	if (run) return run;
-	const a = change.before.join('');
-	const b = change.after.join('');
-	const { start: head, end, removedEnd } = writtenSpan(a, b);
-	const inserted = end - head;
-	const removed = removedEnd - head;
-	const typedFrom = change.typedEnd === null ? -1 : change.typedEnd - inserted;
-	if (inserted === 0 && removed === 0) {
-		// The same bytes split into other blocks (a re-read under another grammar): nothing moved.
-		run = { from: head, to: head, inserted: 0 };
-	} else if (
-		typedFrom >= 0 &&
-		typedFrom <= head &&
-		a.slice(typedFrom + removed) === b.slice(typedFrom + inserted)
-	) {
-		run = { from: typedFrom, to: typedFrom + removed, inserted };
-	} else {
-		// The leftmost place the text could have gone, and the rightmost one's end.
-		const shorter = Math.min(a.length, b.length);
-		const headAfter = sharedPrefixLength(a, b, shorter - sharedSuffixLength(a, b, shorter));
-		run = { from: headAfter, to: removedEnd, inserted: end - headAfter };
-	}
-	runs.set(change, run);
-	return run;
+// Text inserted or deleted beside text equal to it could have gone in at every place along it, so
+// each of those places counts as changed.
+function everyPlace(a: string, changes: readonly Change[]): Change[] {
+	let reached = 0;
+	return changes.map(({ from, to, insert }) => {
+		const kept = a.slice(0, from);
+		const slid = insert && from < to ? 0 : sharedSuffixLength(kept, a.slice(0, to) + insert, from);
+		const start = Math.max(reached, from - slid);
+		reached = to;
+		return { from: start, to, insert: a.slice(start, from) + insert };
+	});
 }

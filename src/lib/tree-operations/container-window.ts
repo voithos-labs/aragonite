@@ -17,7 +17,8 @@ import { tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
 import { spanHolding } from '../schema/child-spans';
 import { assignChildIdsDeep, keepUnchangedDeep } from '../block-id';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { changedBytes, takenLines, writtenLines, type ByteChange } from './byte-changes';
+import { changedBytes, takenLines, writtenLines } from './byte-changes';
+import type { Change } from '../core/change';
 import type { SpliceWindow } from './byte-splice';
 import type { Measured } from './top-level-starts';
 
@@ -34,7 +35,7 @@ export interface TopLevel extends Measured {
 export function containerWindow(
 	top: TopLevel,
 	t: number,
-	changes: readonly ByteChange[]
+	changes: readonly Change[]
 ): { window: SpliceWindow; suffix?: string } | null {
 	const node = top.doc.children[t];
 	const kids = node.children;
@@ -346,7 +347,7 @@ function bodyLineOf(node: NodeView): (line: string) => string {
  *  container (a fence, `$$`, `:::name`, `<details>`); asked with and without its markers. */
 function reachesPast(
 	before: string,
-	changes: readonly ByteChange[],
+	changes: readonly Change[],
 	readings: readonly GrammarReading[],
 	bodyLine: (line: string) => string
 ): boolean {

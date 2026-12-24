@@ -31,8 +31,10 @@ import { caretTargetFor, type CaretTarget } from '../selection/caret-target';
 import type { SelectionRestoreOutcome } from '../selection/selection-restore';
 import { createSharingState } from '../tree-operations/sharing';
 import { createUndoManager } from '../undo/manager';
+import { createWriteHolds } from '../editor-actions/commit/remote-write';
 import { createDocumentStamps } from '../editor-actions/commit/document-stamp';
 import type { ReplacedBlocks } from '../editor-actions/commit/emit-edit';
+import { heldWhileUnchanged } from './held-while-unchanged';
 
 // ── Stubs ────────────────────────────────────────────────────────────────────
 
@@ -197,6 +199,7 @@ export function createHeadlessActions(
 		setBlockIds: (next: string[]) => {
 			blockIds = next;
 		},
+		holds: createWriteHolds(),
 		setBlockRefs: (next: (BlockComponent | undefined)[]) => {
 			replaceRefs(blockRefs, next);
 		},
@@ -206,11 +209,16 @@ export function createHeadlessActions(
 			doc: () => doc,
 			source: starts.source,
 			measured: starts.read,
-			vouch: starts.vouch
+			vouch: starts.vouch,
+			hold: heldWhileUnchanged(starts.source)
 		}),
 		// Nothing here draws a reference link, so the blocks a write replaced reach only a listener.
 		refreshDefinitions: (replaced) => options.onReplaced?.(replaced),
-		undoManager: createUndoManager({ doc: () => doc, version: () => contentVersion }),
+		undoManager: createUndoManager({
+			doc: () => doc,
+			version: () => contentVersion,
+			text: starts.source
+		}),
 		sharing: createSharingState(),
 		caretMemory: spy(stubCaretMemory()),
 		// Document-aware, as the editor's own is: without the document a deep table endpoint is
@@ -255,6 +263,7 @@ export function createHeadlessActions(
 			getBlockElByPath: (path) => deps.getBlockElByPath(path),
 			getBlockBoxByPath: (path) => deps.getBlockElByPath(path),
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: { el: () => null, park: () => null },
 			scroll: null,
 			isReading: () => deps.reading.mode() === 'reading'

@@ -9,9 +9,6 @@ import { metadataOf } from '../../../core/nodes';
 import { displayLines, ownTrailingLineEnding, trimTrailingLineEnding } from '../../../core/lines';
 import { fenceAnatomy, fenceLanguage, type FenceRun } from '../../../core/parsers/fence-syntax';
 import { createCaretAnchor } from '../../../browser/painted';
-import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
-import { checkRenderedTextFidelity } from '../../../invariants/render-fidelity';
-import type { CodePainter } from '../../../schema/code-highlighter';
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
@@ -109,10 +106,18 @@ function openerParts(opener: string): Node[] {
 	return parts;
 }
 
-// ── Top-level render ─────────────────────────────────────────────────────
+// ── The code block's parts ───────────────────────────────────────────────
 
-/** The body goes through `painter`, the block's own, which knows the editor's highlighters. */
-export function renderCodeBlock(node: NodeView, painter: CodePainter): DocumentFragment {
+/** A code block's source as the block draws it: the body as drawn, and `frame`, which changes
+ *  exactly when anything drawn around the body would. */
+export interface CodeBlockParts {
+	source: FencedSource;
+	body: string;
+	language: string;
+	frame: string;
+}
+
+export function codeBlockParts(node: NodeView): CodeBlockParts {
 	const display = trimTrailingLineEnding(node.raw);
 	const language = fenceLanguage(metadataOf(node, 'fencedCode').info ?? '');
 	const source = sliceFencedSource(display, codeFenceRun(node)) ?? {
@@ -120,13 +125,15 @@ export function renderCodeBlock(node: NodeView, painter: CodePainter): DocumentF
 		body: '',
 		closer: ''
 	};
-	const frag = renderFencedSource(source, (body) => painter.code(body, language));
-
-	assertInvariant('rendered-text-fidelity', () =>
-		checkRenderedTextFidelity(frag.textContent ?? '', display)
-	);
-
-	return frag;
+	const body = fenceBodyAsDrawn(source);
+	const frame = [
+		source.opener,
+		source.body.slice(body.length),
+		source.closer,
+		body.endsWith('\n'),
+		display.endsWith('\n')
+	].join('\0');
+	return { source, body, language, frame };
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────

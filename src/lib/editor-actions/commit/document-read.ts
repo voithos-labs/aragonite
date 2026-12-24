@@ -140,7 +140,8 @@ export function createDocumentRead(deps: {
 				// Past this many writes a block held from before them reads -1 unless it stood still.
 				if (log.length > LOG_LIMIT) logFrom += log.splice(0, log.length - LOG_LIMIT / 2).length;
 			},
-			readsBefore: () => changes.listening() || undone !== null || current?.unread === true
+			readsBefore: () => changes.listening() || undone !== null || current?.unread === true,
+			readsChanges: () => changes.listening()
 		});
 	}
 
@@ -303,6 +304,7 @@ export function createDocumentRead(deps: {
 					op: event.op,
 					detail: event.detail,
 					timestamp: event.timestamp,
+					origin: event.origin,
 					get doc() {
 						return docOf();
 					},

@@ -21,6 +21,9 @@ export interface HeldDrag {
 export interface DragOptions {
 	/** The key held from before the press until after the release, which makes the drop a copy. */
 	copyWith?: (typeof COPY_DRAG_MODIFIERS)[number];
+	/** Fires the drag's events by hand in every engine, so its end comes before anything the drop
+	 *  waits on. */
+	fired?: boolean;
 }
 
 /** Presses on the selected text at `from`, drags it to `to` and keeps holding it there. */
@@ -31,7 +34,7 @@ export async function holdSelectionDrag(
 	options: DragOptions = {}
 ): Promise<HeldDrag> {
 	if (options.copyWith) await page.keyboard.down(options.copyWith);
-	const fired = isFirefox(page) || (isMacOS && isWebKit(page));
+	const fired = options.fired || isFirefox(page) || (isMacOS && isWebKit(page));
 	const drag = fired ? await firedDrag(page, from, options) : await mouseDrag(page, from);
 	await drag.moveTo({ x: from.x + 4, y: from.y }, 2);
 	await drag.moveTo(to, 12);

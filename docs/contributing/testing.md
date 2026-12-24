@@ -33,7 +33,9 @@ Two folders hold no test files. `src/lib/test/support/` is only what Vitest load
 - **One gesture.** Mount the block alone with `mountBlock`, overriding only the context you assert on. The mount helpers are all in `src/lib/test/harness/`.
 - **Several gestures.** Mount the whole editor with `mountEditor`. A block mounted alone never receives the re-rendered node, so its second gesture acts on a stale one.
 - **Waiting.** Use `settleEditor`, or the mounted editor's `settle()`; `mountSettled` mounts and settles in one call. No timers.
+- **A key's default action.** A browser sends a key's cut, paste or `beforeinput` only after the microtasks the keydown queued have run, so send it through `thenDefaultAction` in `src/lib/test/harness/settle.ts`, never right after the keydown.
 - **A new required context.** When blocks start requiring a context, add its stub to `src/lib/test/harness/mount-context.ts`, not to each test.
+- **Media queries.** jsdom answers them like a desktop with a mouse, which would have the editor draw its own caret in every mount, so the setup takes `matchMedia` away. A test about the pointer or the drawn caret installs its own (`src/lib/test/harness/drawn-caret-jsdom.ts` :: `installDrawnCaretStubs` does it for you).
 - **A plugin's paint.** jsdom measures nothing onto the page, so a plugin's marks never show up as overlays. Read what it painted with `src/lib/test/harness/painted-marks.ts` :: `paintedMarks`, which gives the text under each mark of a class on one block.
 
 ```ts
@@ -80,7 +82,7 @@ Four ways, narrowest first. Use the first that fits. The helpers are in `src/lib
 3. **The fixture provokes a fire the test isn't about.** Allow the tag for the file, as in `afterEach(() => allowDevWarns(['block-host']))`, with the reason on the line above.
 4. **The run-wide list**, `src/lib/test/support/warn-allowlist.json`. It's empty. A first entry needs a maintainer to agree, and a guard fire never qualifies. It's that strict because an entry hides every fire of that tag at that site, the real ones included.
 
-A fire deferred by a tick still belongs to its test: claim it there (`await tick()`, then take it), not with a file-level allowance. Four more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` or a `finally` (it empties the gate of everything before it), a bare `takeDevWarns()` anywhere (after setup, write `drainDevWarns()`; after an action, assert on what it returns), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
+A fire deferred to the editor's next render still belongs to its test: claim it there (`await rendered()`, then take it), not with a file-level allowance. Four more things are red: a bare `takeDevWarns()` or `drainDevWarns()` in an `afterEach` or a `finally` (it empties the gate of everything before it), a bare `takeDevWarns()` anywhere (after setup, write `drainDevWarns()`; after an action, assert on what it returns), a file-level allowance whose tag never fires, and a fire that arrives after the file's last test has its verdict.
 
 In e2e, declare a fire you intend with `test.use`, as in `test.use({ expectInvariants: ['host-colors-resolve'] })`. There's one option per kind (`expectInvariants`, `expectWarns`, `expectSvelteWarns`, `expectPageErrors`), all in `src/lib/e2e/fixtures.ts`. A declared fire that never comes is red too.
 
@@ -145,7 +147,7 @@ Every row here is a past flake, or a test that couldn't fail. Nobody reads this 
 | Clipboard | `seedClipboard`, `readClipboard` and `paste`. A scan rejects a spec that presses paste itself. |
 | IME | For handler behavior during composition, the unit harness in `src/lib/test/harness/editable-surface.ts`. For real event order, the e2e driver in `src/lib/e2e/simulation/ime.ts`. A key pressed mid-composition, and the key that starts one, go through the driver's `press` and `openingKey`, or the composition ends early. |
 | Scroll-sensitive specs | Click with `clickInPlace`. Firefox's driver centers a target before every action. |
-| A plugin on the editor route | `/test/editor` lists a plugin only when a flag asks for it: `?slash=on` (the slash list), `?actions=on` (a selection action that counts), `?paint=on` (a plugin whose paint a spec sets), and `?spell=on` or `?spell=bare` (the spellcheck package, keeping added words in localStorage or keeping none, so "Add to dictionary" shows only with the first). |
+| A plugin on the editor route | `/test/editor` lists a plugin only when a flag asks for it: `?slash=on` (the slash list), `?actions=on` (a selection action that counts), `?paint=on` (a plugin whose paint a spec sets), and `?spell=on` or `?spell=bare` (the spellcheck package, keeping added words in localStorage or keeping none, so "Add to dictionary" and "Remove from dictionary" show only with the first). |
 
 ## Browser engines
 
@@ -172,6 +174,7 @@ The suites that don't fit "one behavior, one test". Most run inside `npm test` a
 | --- | --- | --- | --- |
 | Conformance differ | The inline parser drifting from a pinned reference parser | `npm run test:editor:conformance` | The baseline can only shrink, both ways: a new divergence is red, and so is a listed one that stopped diverging. Bumping the reference is a deliberate re-bless plus a changelog note. |
 | Property suites | Inputs nobody thought to write down | `npm run test:editor:property:fresh` | The gate's seed is fixed. This script draws random ones: run it when you change the inline parser, the tree or the generators. `PROPERTY_SEED=<n>` replays a printed seed. A find only lasts once its counterexample is committed as a regression case. |
+| GitHub differential | The editor reading a document unlike GitHub does | `node scripts/github-differential.mjs` | The unit suite holds a pinned set to GitHub's own rendering. This script draws 50,000 fresh documents against cmark-gfm, GitHub's library (`pip install cmarkgfm`): run it when you change the block parser or the document generator, and read the causes it files in `conformance-results/github-wide.json`. |
 | Generator floor | A shared generator going tame | `npx vitest run src/lib/test/invariants/corpus-coverage.test.ts` | Red when a shared generator stops producing non-ASCII, astral characters, combining clusters or CRLF. If one guard's check chokes on a generated shape, improve the check. Removing the shape from the generator is the last option, because every suite loses it. |
 | Live-mode gesture fuzzer | Live mode writing bytes source mode wouldn't | `npm run test:editor:simulation` | Random typing and deleting near hidden markers, each gesture replayed in source mode from identical bytes. A live-only divergence is red, a shared one is capped by a ceiling, and a lone surrogate the editor wrote is always red. |
 | Note-taking simulation | Document corruption | `npm run test:e2e:simulation` | Whole notes typed key by key, with typos, undo, paste and resize, checked throughout. It's the strongest corruption detector in the repo, and blind to anything it doesn't type. Predict printable typing only, and re-read the document after anything the editor does automatically. Some notes exist to type one construct mid-session, so keep those constructs. |
@@ -190,9 +193,11 @@ When a job you've never heard of fails your PR, this is the table to search. The
 | `e2e`, `e2e-webkit`, `e2e-firefox` | The e2e suite on each engine, in shards | `npm run test:e2e`, or the engine's script |
 | `e2e-census` | Every test ran in exactly one shard per engine | None. A red means a shard was lost, doubled, or ran other than its planned tests. |
 | `perf` | The keystroke ceilings, against a production build | `npm run perf:check` |
+| `perf-ab` | Fired by hand. With `gate`, whether the branch got slower than the newest release, both timed on one runner | `npm run perf:compare` |
 | `consumer-smoke` | The packed library installs, type-checks, builds and hydrates in `examples/consumer`, inside its size budget | `node scripts/smoke/consumer-smoke.mjs` |
 | `adapter-smoke` | One browser test set passes in each framework wrapper's example app. The release PR runs every app, as `adapter-suite`. | `node scripts/smoke/adapter-smoke.mjs --per-pr`, or without the flag for every app |
 | `template-smoke`, `plugin-check` | The plugin template builds and passes its own checks, and so does every bundled plugin. | `node scripts/smoke/template-smoke.mjs` |
+| `svelte-host` | An app built with Svelte still draws its own `{#if}` blocks beside a plugin's drawn block, on the oldest and the newest Svelte the peer range admits. It runs weekly and by hand and is never required, so a new Svelte release can't red your PR. | `node scripts/smoke/svelte-host-smoke.mjs`, or with a Svelte version, a range or `floor` as its argument |
 | `emoji-table` | The committed emoji table is the generated one | `node scripts/vendor/verify-emoji-table.mjs` |
 | `e2e-webkit-macos` | The e2e suite on WebKit on macOS, the nearest a runner gets to Safari. Nightly, and on pull requests to main. | `npm run test:e2e:webkit` on a Mac |
 | `android`, `ios` | Typing through a phone's own keyboard | None locally. Not required checks, and a green means one keyboard on one browser build. |

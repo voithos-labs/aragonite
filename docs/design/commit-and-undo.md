@@ -4,7 +4,7 @@ What happens once an edit has decided what to write: the undo stack it lands in,
 
 ## Undo / redo
 
-One unified undo stack; browser contenteditable undo is off. Each entry is a snapshot:
+One unified undo stack; browser contenteditable undo is off. Each entry is a snapshot (and, once a peer has written, a trail too: § Undo beside a peer):
 
 ```ts
 // undo/types.ts
@@ -17,7 +17,7 @@ interface UndoEntry {
 }
 ```
 
-Collapsed, single-block, and cross-block selections all use that one `selection` representation. The stack is capped at 200 entries (nobody has asked for more yet), and on a restore the snapshot replaces the tree, so there's never a question of which state is correct.
+Collapsed, single-block, and cross-block selections all use that one `selection` representation. The stack is capped at 200 entries (nobody has asked for more yet). On a restore the snapshot replaces the tree, so there's never a question of which state is correct, at least until a peer writes (§ Undo beside a peer).
 
 **Unless the grammar moved.** Switch a plugin off and an older entry's tree still holds that plugin's blocks, so installing it as it stands would bring them back. So when the editor reads another grammar than the entry was read under (the block openers compared one by one, plus the setext switch), the undo reads the entry's bytes again instead. It splices the live document to them the way the byte splice does (§ The byte splice), so the blocks the undo didn't touch keep their nodes and ids, and the caret goes back to the byte it held, since its path may name another block now. That leans on the live document already reading under the editor's grammar, so whatever changes the grammar reads the document again first. G1.189 checks it in dev.
 
@@ -71,26 +71,26 @@ The commit's steps, in order. `src/lib/editor-actions/commit/undo-controller.ts`
 2. forget the caret memory and end the typing batch's current burst,
 3. capture the snapshot (skipped when an open undo step or the typing batch already holds this gesture's entry, as above),
 4. hand the mutation owned copies: the path down to each container scope, and a top-level children array of its own (the old one is what a throw puts back). With the document among the scopes that's a plain array off the `$state` proxy, published at step 8, since splicing the live one would pay a tracked write for every block it shifts,
-5. run the mutation (and where it changed a list scope's items, renumber that ordered list's later runs, which sit outside the scope), then rebuild every path it wrote below a scope, deepest scope first and each container once. A mutation that reaches deeper than its scope's own list (a format toggle across items, a paste into a list item) asks its scope for it: `own` copies a path, `writeLeaf` writes a leaf there with its fix-up, `splice` splices a list there with its fix-up (`src/lib/editor-actions/commit/scope-writes.ts`). That's why nothing outside the commit runs the fix-up, the chain rebuild or the open-tail step itself (G4.258),
+5. run the mutation (and where it changed a list scope's items, renumber that ordered list's later runs, which sit outside the scope), then fix up every list it owned below a scope (step 6's fix-up) and rebuild the path down to it, deepest scope first and each container once. A mutation that reaches deeper than its scope's own list (a format toggle across items, a paste into a list item) asks its scope for it: `own` copies a path and leaves the list at its end to the commit, `writeLeaf` writes a leaf there with its fix-up, `splice` splices a list there with its fix-up (`src/lib/editor-actions/commit/scope-writes.ts`). That's why nothing outside the commit runs the fix-up, the chain rebuild or the open-tail step itself (G4.258),
 6. run the one fix-up over each list the mutation wrote (`src/lib/tree-operations/fix-up/apply.ts` :: `fixUpEdit`, `structural-edits.md` § Structural operations). The mutation reports what its own kind did (a removed block, a move) through its scope's `describeEdit`, and the fix-up ends the line of every block it placed and of the block right above them, lays out the blank lines and merges the joins around the edit, then splices the result into the list,
 7. give an emptied document its one empty paragraph (`src/lib/tree-operations/fix-up/apply.ts` :: `keepOneBlock`),
 8. publish each scope's new children and ids, then rebuild every enclosing container's `raw`, deepest first and each container once, asking each container's own slot on the way out (`structural-edits.md` § The container `raw` contract),
 9. if the file had no final line break before the commit, take the break off its new last line again, unless that line is blank (`src/lib/tree-operations/fix-up/apply.ts` :: `keepOpenTail`; `docs/design/syntax-tree.md` § Blank lines says why a blank one keeps it),
 10. in a dev build, check every block the commit could have written,
 11. tell any open draft what the write changed (§ Drafts), bump the content version, clear a gap caret, and, when the commit names an `op`, emit an `edit` event (`emitEdit`, which first reads the link definitions again if a block the write took out or put in holds one),
-12. `await tick()`, then read the caller's `landing` and put the caret there, awaited,
+12. `await rendered()`, so the commit's render is in the DOM, then read the caller's `landing` and put the caret there, awaited,
 13. speak the caller's `announce` line in the edit live region, when the commit wrote.
 
 **One write at a time.** A write started while another is being written (from a write rule or a `rebuildRaw`, say) would vanish under the outer write's publish, so it's refused: nothing lands, `error` hears it, a dev build throws where it started, and production answers as it does for any refused write. An `edit` or `selection` listener runs once the write has announced, so it may write (G1.211).
 
 A throw anywhere from the snapshot to the content version's bump (11) rolls the tree and the undo stacks back. A write route that changes a node in place asks `SharingState.isShared` first: the frame saves each node that answer clears, and that's how the rollback reaches it. A throw in the landing rolls nothing back: the commit already succeeded, so it's reported on the `error` channel (§ The event channel) and the next edit runs as normal.
 
-**The keystroke takes the same frame, minus the tick.** A key that keeps its leaf's kind (most of them) writes in place: `src/lib/editor-actions/commit/leaf-commit.ts` :: `createLeafCommit` copies the path down to the leaf, writes it, runs the fix-up over the leaf's list (step 6) and rebuilds the ancestors, all inside the frame, then hands back where the caret goes only if the write moved it off the leaf. So a keystroke gets what a commit gets: the rollback, the dev checks (scoped to the leaf and its ancestors, which keeps typing cheap), the content version, and an `edit` that fires before the decorations re-read anything. Two things differ:
+**The keystroke takes the same frame, minus the wait.** A key that keeps its leaf's kind (most of them) writes in place: `src/lib/editor-actions/commit/leaf-commit.ts` :: `createLeafCommit` copies the path down to the leaf, writes it, runs the fix-up over the leaf's list (step 6) and rebuilds the ancestors, all inside the frame, then hands back where the caret goes only if the write moved it off the leaf. So a keystroke gets what a commit gets: the rollback, the dev checks (scoped to the leaf and its ancestors, which keeps typing cheap), the content version, and an `edit` that fires before the decorations re-read anything. Two things differ:
 
 - It pushes no undo entry and ends no burst. The typing batch already pushed the burst's one at its first key.
 - A rolled-back keystroke rolls back only what that key wrote, and takes the burst's entry back with it when that key opened it. The character the browser already put on screen goes too: the block repaints from the tree.
 
-The landing is a value, not a callback that places anything: a position (a document path and an offset, where the path may name a container) or a stored selection. The commit reads it after the tick, so it sees the tree the commit left, and hands it to the editor's one caret landing (`src/lib/selection/caret-landing.ts` :: `createCaretLanding`). That resolves the position to a leaf a caret can sit in, mounts each level on the way down, gives up if an undo, redo or document swap happened since the commit started, focuses the block through its own `focus` (a stored selection goes back at its exact bytes instead), and scrolls it into view when it's off screen. A few details, for the curious:
+The landing is a value, not a callback that places anything: a position (a document path and an offset, where the path may name a container) or a stored selection. The commit reads it once its render is in the DOM, so it sees the tree the commit left, and hands it to the editor's one caret landing (`src/lib/selection/caret-landing.ts` :: `createCaretLanding`). That resolves the position to a leaf a caret can sit in, mounts each level on the way down, gives up if an undo, redo or document swap happened since the commit started, focuses the block through its own `focus` (a stored selection goes back at its exact bytes instead), and scrolls it into view when it's off screen. A few details, for the curious:
 
 - A commit that reading mode refused lands nothing. One that `discardIfNoop` threw away still lands, since a refused merge still moves the caret across the boundary you pressed at.
 - When an enclosing container collapsed during the commit, the collapse's position replaces the caller's, because the collapse rebuilt the blocks the caller's position names. When a container only gave up blocks (a lazy line leaving a quote), a caller's position in one of them follows its byte there.
@@ -100,7 +100,7 @@ The landing is a value, not a callback that places anything: a position (a docum
 
 Callers pick a scope; they never assemble the steps, and **this is the canonical entry for any new structural mutation** (the op-log isn't a commit step; it subscribes to `edit` downstream). The top-level and container action factories share one core through a `CommitScope` adapter, so the structural-edit sequence is single-sourced and the factories differ only in scope wiring and container-only concerns.
 
-**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event.
+**Reading mode is refused where the bytes are written.** Every entry point that writes the document asks `src/lib/editor-actions/commit/reading-write-gate.ts` :: `admitsWrite` first: every commit and every keystroke written in place (both run the commit frame). Undo and redo ask its sibling `admitsHistoryRequest`. In reading mode each one declines, pushing no snapshot and emitting no event. Another editor's changes ask `admitsPeerWrite` instead and land there too (§ Remote writes).
 
 - A keystroke asks once, before it picks between a commit and the in-place write, and comes back with `admitted: false` and no caret. A dev build also warns `[aragonite:reading-write]`, since whatever got there offered a write it shouldn't have.
 - The reading-mode checks still left on gestures hide an affordance, or keep a promise the refusal can't keep by itself (a `run` that answers `false`, a key the editor still consumes).
@@ -108,7 +108,7 @@ Callers pick a scope; they never assemble the steps, and **this is the canonical
 
 The same check quietly refuses a write made for a document a `source` swap has replaced (a paste that waited on a slow clipboard read, say). Each write handle a block holds is stamped with the document it was made for (`src/lib/editor-actions/commit/document-stamp.ts`) as the block mounts.
 
-**Nothing writes while an undo or redo puts its entry back.** From the document swap until the caret has landed, the gate declines every write, quietly, except one started inside the swap itself, which is refused out loud like any write inside another (G1.211). Otherwise a block that tidies itself up when the caret leaves it (an empty `#` heading turning back into a paragraph, say) would sneak a new edit into the middle of the undo and wipe the redo stack. The install awaits nothing but `tick()`, so no key or click can arrive inside it and get dropped. A block's open draft (a shown math source, say) commits just before the swap, as a step of its own the undo then takes back, so redo brings it back too. A waiting `edit()` draft just hears the undo as one more write (§ Drafts). A shown source stays shown and fills with what the undo put back. In dev, G1.156 checks that the document ends up at the entry's exact bytes.
+**Nothing writes while an undo or redo puts its entry back.** From the document swap until the caret has landed, the gate declines every write, quietly, except one started inside the swap itself, which is refused out loud like any write inside another (G1.211). Otherwise a block that tidies itself up when the caret leaves it (an empty `#` heading turning back into a paragraph, say) would sneak a new edit into the middle of the undo and wipe the redo stack. The install awaits nothing but `rendered()`, so no key or click can arrive inside it and get dropped. A block's open draft (a shown math source, say) commits just before the swap, as a step of its own the undo then takes back, so redo brings it back too. A waiting `edit()` draft just hears the undo as one more write (§ Drafts). A shown source stays shown and fills with what the undo put back. In dev, G1.156 checks that the document ends up at the entry's exact bytes.
 
 Two snapshots still come from outside the primitive. The typing batch's, pushed at a burst's first keystroke before its write, because a keystroke written in place pushes nothing of its own; and undo and redo's own, the current state they push onto the opposite stack before they swap (`captureCurrentState`).
 
@@ -139,11 +139,51 @@ Inside a list, a quote or a table at the top level, the read is smaller: just th
 
 It only goes one level down for now, so a long list inside a quote, or an outline hanging off one item, still reads its top-level block whole.
 
+**Where the caret goes.** A splice names its caret as a byte of its new bytes, or `'keep'`s the person's. `'keep'` (a peer's write, a host draft with no caret named) keeps the whole selection: a caret, a range (its start stays after text written there, its end before it), or the gap caret at its boundary. It moves only where a window reads the selection's block again or the editor's own range had to be cleared. A whole-cell table selection and an inline widget selected whole aren't kept yet.
+
+Each splice places its caret once its render lands, so a second splice before then would leave the first one's byte stale. The editor keeps one waiting caret as bytes instead: a later splice maps it through its own changes and places it, and the earlier one places nothing. Two peer writes in one task, or a host draft made from a paste's `edit`, both land the caret where the person had it.
+
 It goes through the same commit frame as everything else (reading-mode gate, undo entry, rollback, dev checks, the `edit` event, the landing), with two things missing on purpose: no list fix-up and no open-tail step. The read happens inside the frame too, so a plugin opener that throws on the new bytes fails the write and shows up on `error`, like any other write's throw. The bytes you hand it are final, with two exceptions every other write makes too. A hard break whose line a change moves out of its block loses its backslash, which a reload would read as text (`src/lib/tree-operations/stranded-breaks.ts`). An opener a change writes on a line of its own (a `$$`, a fence, a `:::note`) gets its closing line under it when a block below would close it otherwise, at whatever depth the change sits (`src/lib/tree-operations/spliced-openers.ts`). The splice makes both before it reads, and a caret you name past either moves with it. A change that joins two containers into one (two list items, say) doesn't get one yet. Blocks outside every window keep their nodes; inside one, the unchanged blocks around the change keep their ids at every depth, and so does each block read back in its own place (every block of a run read back block for block, or else the first), so their components and measured heights survive. G1.55 reads each window back together with the blocks around it, out to the blank lines, which is how a window cut short shows up in dev. Inside a container, G1.201 also reads the children's old bytes back first and warns when they don't come out as the children the container held.
 
 A range edit reads its own answer this way too. Before it commits, the range-edit core asks what its new bytes hold (where the caret lands, what a paste over a range then lands on), and the editor's host answers with this read over the tree it holds instead of parsing the document (`src/lib/range-edit/host.ts` :: `rangeHost`). That read installs nothing; the bytes still reach the tree through `commitSource`.
 
-`caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all.
+`caret: 'keep'` is for a write the author didn't make just now (a plugin's fetch landing while they type): their caret stays where it is, moved past the new bytes, and it's only put down again when the splice read its block again. An unfocused editor gets no caret at all: a range left selected in it stays selected, moved the same way, and the focus stays wherever the person took it (`selection/caret-landing.ts` :: `LandOptions`, its `away`).
+
+## Remote writes
+
+`applyChanges` is how a host writes changes another editor made (`src/lib/editor-actions/commit/remote-write.ts`). It checks them against the bytes the editor holds, throws if one doesn't fit, cuts each to the bytes that differ, and hands them to the byte splice as `history: 'remote'`.
+
+That one value changes four things:
+
+- The bytes land exactly as given. The editor that wrote them already added any closer and dropped any stranded backslash, and adding them again would make the two documents differ.
+- No undo entry is pushed, the typing burst stays open, and the redo stack stays.
+- Reading mode takes it.
+- The author's caret memory is kept unless the splice reads the caret's block again, and the caret is put back without scrolling to it.
+
+The dev checks that hold the editor's own writes to its own form (an opener closed, no stranded break, the last line as it was, CRLF pairs kept whole) skip it. The checks that the tree reads back as its bytes still run. Its `edit` names `applyChanges` and carries the caller's `origin`, so a host can tell its own echo from a person's write.
+
+A host can call it from inside the editor's own events, and then the change can't always land at once:
+
+- While a write is open, from its first change until its `edit` starts (a `selection` listener inside it, say), the call throws. The host hasn't heard that write yet, so its change has no honest bytes.
+- While a write's `edit` is being heard, while a local write's caret is landing, and while an undo or redo installs, the change waits. The waiting changes land in call order once the last hold ends, so the host hears the local `edit` first and its own change after. The bounds are checked at the call, against the bytes the changes before it will leave.
+- A public write that starts meanwhile (a draft's commit, `run`, `openMenu`, an undo, a paste) lands what waits before it reads anything. Two routes still announce a local `edit` while a change waits, and G1.351 names both: an undo started from an undo's own `edit`, which installs past the firm hold, and a collapsed body that `view.reveal` opens from an `edit` listener, a write that starts after an await.
+- `load` or a `source` swap drops what waits, since it was made for the old text.
+
+A socket message can meet one hold on its own: an IME composing a word. The browser owns that word's text until the composition ends, and a write that redraws its block drops it. So a change that reaches the top-level block being composed waits, and every change after it waits too (a change elsewhere lands at once). The composition's own write lands what waits first and is written past it as a byte change (`writeOverWaiting`), so the host hears the peer's echo, then the word in bytes that already hold it; at a shared point the peer's text goes first. A composition that wrote nothing lets the waiting changes land once it has ended and rendered.
+
+The holds and the queue live in `createWriteHolds`. Keys never meet a hold: every one lasts only microtasks, so a key's task always starts after it ends. The one key that meets the queue is the composition's own write above.
+
+### Undo beside a peer
+
+Ctrl+Z takes back your own writes and nothing of a peer's. A snapshot can't do that: it's the whole document from before your step, peer text missing, so installing it would delete theirs.
+
+So the first peer write gives every entry on both stacks a **trail**: its step as byte changes, the ones that take the document back to the entry's snapshot (worked out from the snapshots, which share every block a step left alone). From then on:
+
+- each peer write moves every trail past its own changes (`mapChanges`, newest entry first, carried down the stack), so a delete of your text splits around the peer's and your deleted text comes back after theirs,
+- each of your writes puts its own undo on the front of the top entry's trail, so a typing burst a peer wrote into is still one step,
+- an undo or redo of an entry a peer's write moved composes its trail and reads the result in, the way a grammar change reads an entry's bytes again, and pushes the exact inverse onto the other stack. It's heard as one `edit` with those changes.
+
+An entry no peer write has moved since its push still installs its snapshot, which is the same text. An editor nobody writes to never builds a trail. `load` and a `source` swap empty both stacks, and the next step is plain again. The code is `src/lib/editor-actions/commit/trails.ts`, and G1.358 checks each install of an entry with a trail in dev.
 
 ## Drafts
 
@@ -153,8 +193,8 @@ The interesting part is how a draft knows the document moved under it. While any
 
 - The commit frame reads the top-level blocks the write names, plus one either side since the fix-up rewrites the block above, before and after the write, and keeps the run that differs. A keystroke names its own block (or all of them, when it opens, closes or moves a fence, which re-pairs blocks however far below), a container's commit its top-level block, the byte splice its windows. A commit on the document's own list can reach any block, so it reads them all (it already copies that whole list anyway).
 - An undo or redo records its swap the same way, and so does `use` when it reads the document again under the new plugin list. The bytes stay, so a waiting draft just follows them into the new blocks; the block drafts close, since their blocks are rebuilt.
-- A draft maps its ranges through every record since it opened. Text written before a range moves it, text written at its start or end lands outside it, and text written inside it makes the draft `stale` and its commit refuses as `moved`.
-- Text equal to its neighbours could have gone in at several places (type `e` into `@que`, before or after the `e`, and the bytes come out the same). A keystroke in a top-level block says which with its caret; inside a container (where the caret's byte can cost a walk over the container's lines) and for any other write, every place it could have gone counts as changed. A draft refused once too often costs a retry, and one landed beside the text would be a wrong write.
+- A draft maps its ranges through every record since it opened, one change of each write at a time, so a format chord's markers on either side of a range leave it whole. Text written before a range moves it, text written at its start or end lands outside it, and text written inside it makes the draft `stale` and its commit refuses as `moved`.
+- Text equal to its neighbours could have gone in at several places (type `e` into `@que`, before or after the `e`, and the bytes come out the same). A keystroke in a top-level block says which with its caret; a write that hands over its own changes (a draft, a move, a drop, Replace All) says exactly; inside a container (where the caret's byte can cost a walk over the container's lines) and for any other write, every place it could have gone counts as changed. A draft refused once too often costs a retry, and one landed beside the text would be a wrong write.
 
 With no draft open a write does nothing extra, and a keystroke pays one check. `stale` is reactive, so an edit box drawn from it hears a write while it's still open, not when it saves. G1.190 checks in dev that no write changed a block past the ones it named, and that a draft no record touched still reads the bytes it opened on.
 

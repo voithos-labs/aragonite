@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures';
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import { EditorPage } from '../../editor-page';
 import { type FixtureShape } from '../../../test/perf/fixtures/generate';
 import {
@@ -7,15 +8,20 @@ import {
 	measureContainerInteriorTyping,
 	measureContainerRangeRemoval,
 	measureFirstCopy,
+	measureKeyAfterPeer,
 	measureListCopy,
 	measureNewParagraphLetter,
 	measurePaste,
+	measureRemoteInsert,
 	measureRangeRemoval,
 	measureStructuralRebuild,
 	measureTypingLatency,
 	measureTypingWithPositionReads,
+	measureTypingWithPins,
+	measureUndoAfterPeers,
 	type FirstCopyShape,
-	type GiantContainer
+	type GiantContainer,
+	type LatencyMeasurement
 } from './latency-harness';
 
 declare const process: { env: Record<string, string | undefined> };
@@ -168,6 +174,32 @@ test.describe('perf gate: the first letter of a new paragraph, with a listener r
 	});
 });
 
+// Other people's carets, which every letter moves: a pass that laid the page out once a pin, or
+// grew with the document, reds the row against the same letters typed with none.
+test.describe('perf gate: keystroke p50 with pins held on screen', () => {
+	for (const pins of [5, 200]) {
+		const key = `many-small-blocks-1MB-key-with-${pins}-pins`;
+		test(key.replace(/-/g, ' '), async ({ page }) => {
+			const { alone, pinned } = await measureTypingWithPins(
+				page,
+				new EditorPage(page),
+				SIZE_BYTES['1MB'],
+				SIZE_KEYSTROKES['1MB'],
+				pins
+			);
+			// The twin ran on this machine, so the runner's scale widens the millisecond floor alone.
+			const ceilingMs = alone.p50Ms * TOLERANCE + FLOOR_MS * RUNNER_SCALE;
+			console.log(
+				`PERF-GATE ${key} p50=${pinned.p50Ms.toFixed(1)}ms ceiling=${ceilingMs.toFixed(1)}ms ` +
+					`(alone ${alone.p50Ms.toFixed(1)}ms) p95=${pinned.p95Ms.toFixed(1)}ms`
+			);
+			expect(pinned.p50Ms, `${key} p50 past the same letters with no pin`).toBeLessThanOrEqual(
+				ceilingMs
+			);
+		});
+	}
+});
+
 // Typing inside a container, which no row above reaches. The caret sits on the first child, always
 // mounted and the only position whose keystroke moves the container's opening line.
 const CONTAINER_INTERIOR_ROWS: Array<[shape: FixtureShape, leafPath: number[], size: string]> = [
@@ -298,6 +330,54 @@ test.describe('perf gate: a paste', () => {
 				12
 			);
 			// Printed ahead of the gate, so a run still shows the row while its baseline waits a bless.
+			console.log(
+				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
+					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`
+			);
+			const { baselineMs, ceilingMs } = gateFor(key);
+			console.log(`PERF-GATE ${key} ceiling=${ceilingMs.toFixed(1)}ms (baseline ${baselineMs}ms)`);
+			expect(m.p50Ms, `${key} p50 regressed past baseline+budget`).toBeLessThanOrEqual(ceilingMs);
+		});
+	}
+});
+
+// A peer's write is one byte splice, as a pasted block is, minus the closer and the undo push.
+test.describe("perf gate: a peer's write", () => {
+	for (const shape of ['many-small-blocks', 'giant-single-list'] as const) {
+		test(`${shape.replace(/-/g, ' ')} 1MB remote insert`, async ({ page }) => {
+			const key = `${shape}-1MB-remote-insert`;
+			const m = await measureRemoteInsert(page, new EditorPage(page), shape, SIZE_BYTES['1MB'], 12);
+			console.log(
+				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
+					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`
+			);
+			const { baselineMs, ceilingMs } = gateFor(key);
+			console.log(`PERF-GATE ${key} ceiling=${ceilingMs.toFixed(1)}ms (baseline ${baselineMs}ms)`);
+			expect(m.p50Ms, `${key} p50 regressed past baseline+budget`).toBeLessThanOrEqual(ceilingMs);
+		});
+	}
+});
+
+// The solo undo beside an undo after 50 peer letters, and a key right after a peer's letter: the
+// first is the control the other two are read against.
+test.describe('perf gate: undo beside a peer', () => {
+	const rows: Array<[key: string, run: (page: Page) => Promise<LatencyMeasurement>]> = [
+		[
+			'many-small-blocks-1MB-undo',
+			(page) => measureUndoAfterPeers(page, new EditorPage(page), SIZE_BYTES['1MB'], 12, 0)
+		],
+		[
+			'many-small-blocks-1MB-undo-after-remote',
+			(page) => measureUndoAfterPeers(page, new EditorPage(page), SIZE_BYTES['1MB'], 12, 50)
+		],
+		[
+			'many-small-blocks-1MB-key-after-remote',
+			(page) => measureKeyAfterPeer(page, new EditorPage(page), SIZE_BYTES['1MB'], 20)
+		]
+	];
+	for (const [key, run] of rows) {
+		test(key.replace(/-/g, ' '), async ({ page }) => {
+			const m = await run(page);
 			console.log(
 				`PERF-GATE ${key} p50=${m.p50Ms.toFixed(1)}ms p95=${m.p95Ms.toFixed(1)}ms ` +
 					`first=${m.samples[0].toFixed(1)}ms load=${m.loadMs.toFixed(1)}ms`

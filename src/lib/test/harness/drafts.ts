@@ -21,6 +21,7 @@ export function idleDraftRegistry(
 		stamps,
 		starts: { writing: () => false, vouch: () => true },
 		events: { emit() {} },
+		holds: { take() {} },
 		doc,
 		measured: () => measured(doc()),
 		source: () => serialize(doc()),
@@ -35,12 +36,13 @@ export function idleDraftRegistry(
 	});
 }
 
-export function draftRegistryOver(h: TopHarness) {
+export function draftRegistryOver(h: TopHarness, stamps = createDocumentStamps()) {
 	return createDraftRegistry({
 		asking: createPluginAsking(),
-		stamps: createDocumentStamps(),
+		stamps,
 		starts: h.deps.starts,
 		events: h.events,
+		holds: h.deps.holds,
 		doc: () => h.deps.doc,
 		measured: () => h.deps.bytes.measured(),
 		source: () => h.deps.bytes.source(),

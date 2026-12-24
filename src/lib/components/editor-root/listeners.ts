@@ -3,7 +3,7 @@
  * teardown. `onRoot` and `removeAll` keep every add paired with its remove.
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import { isModifiedClick, type PressTracker } from '../../activation-click';
 import { findSurfacePathForElement } from '../../selection/path-lookup';
 import { readNativeSelection } from '../../browser/selection-read';
@@ -100,7 +100,10 @@ export function installUndoStepEnd(root: HTMLElement, endStep: () => void): () =
 
 /** A block stays held in place until the user's next gesture on the scroll container; not
  *  `scroll`, which a programmatic correction fires too. */
-export function installRevealAnchorRelease(port: EventTarget, release: () => void): () => void {
+export function installRevealAnchorRelease(
+	port: EventTarget,
+	release: (gesture: Event) => void
+): () => void {
 	return removeAll(
 		onRoot(port, 'keydown', release),
 		onRoot(port, 'pointerdown', release),
@@ -198,7 +201,7 @@ function inBlockSurface(node: Node): boolean {
 }
 
 /** Announces focus coming into the root and leaving it, a leave also as a selection change; decided
- *  after the flush, since a structural commit refocuses its block a tick later. */
+ *  after the flush, since a structural commit refocuses its block a render later. */
 export function installEditorFocusAnnouncer(deps: {
 	root: HTMLElement;
 	announce: () => void;
@@ -215,7 +218,7 @@ export function installEditorFocusAnnouncer(deps: {
 		const to = event.relatedTarget;
 		if ((to instanceof Node && deps.root.contains(to)) || pending) return;
 		pending = true;
-		void tick().then(() => {
+		void rendered().then(() => {
 			pending = false;
 			const active = document.activeElement;
 			if (active instanceof Node && deps.root.contains(active)) return;

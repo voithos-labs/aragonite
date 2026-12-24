@@ -141,6 +141,8 @@
 		browserSpellcheck
 	} = wiring.policies;
 	const readOnly = $derived(reading.mode() === 'reading');
+	// Only live mode: the preview modes show the caret's block as its source.
+	const hidesName = $derived(!!titleRow?.oneName && reading.mode() === 'live');
 	const combobox = $derived(inlineMenuCombobox(myPath));
 
 	// A shared constant keeps an empty decoration list out of the render key.
@@ -284,6 +286,7 @@
 		pinChipSide: edgeStep.pinChipSide,
 		textMoves,
 		activationClick,
+		commandOf: (e) => wiring.resolveChord(e, node.kind),
 		get reading() {
 			return reading;
 		}
@@ -400,7 +403,6 @@
 		enterWidget: (widget, fromTrailingEdge) =>
 			widgetInteraction.enterWidget(widget, fromTrailingEdge),
 		isReading: () => readOnly,
-		pendingMarks: editableSurface.pendingMarks,
 		caretWriter
 	});
 
@@ -439,7 +441,8 @@
 		reportRenderError: (error) =>
 			editorEvents?.emit('error', { origin: 'render', error, context: { path: myPath } }),
 		caretWriter,
-		shownSource: () => shownSource.rangeIn(myPath, node)
+		shownSource: () => shownSource.rangeIn(myPath, node),
+		hidesName: () => hidesName
 	});
 
 	$effect(() => () => textRender.dispose());
@@ -886,7 +889,8 @@
 	bind:this={el}
 	class={['text-editable-block', blockClass, titleRow?.className]}
 	contenteditable={readOnly ? 'false' : 'true'}
-	data-source-at-caret={sourceAtCaret ? '' : undefined}
+	data-source-at-caret={sourceAtCaret && !hidesName ? '' : undefined}
+	data-name-hidden={hidesName ? '' : undefined}
 	spellcheck={browserSpellcheck() ? undefined : 'false'}
 	{...editableSurface.attributes(combobox)}
 	style:--md-prefix-indent={ambientPrefixText ? ambientIndent : null}

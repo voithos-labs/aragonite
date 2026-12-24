@@ -6,6 +6,7 @@ import { installPluginList } from '#lib/schema/plugin-unit.js';
 import type { ActionRow, Captured, Draft, Editor, SelectionAction } from '#lib/plugin.js';
 import { spellcheck, type SpellcheckOptions } from '#packages/spellcheck/src/index.js';
 import type { Dictionary } from '#packages/spellcheck/src/dictionary.js';
+import { englishDictionary } from '#packages/spellcheck/src/english/english-dictionary.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs
@@ -179,5 +180,55 @@ describe('the rows over a captured word', () => {
 		await rows.at(-1)!.run(draft);
 		expect(add).toHaveBeenCalledWith('teh');
 		expect(draft.writes).toEqual([]);
+	});
+});
+
+describe('the row over an added word', () => {
+	// `cat` sits at 34 to 37, spelled right; the test dictionaries call it added.
+	const cat = captured({ from: 34, to: 37 }, 'cat');
+	const keeping = (over: Partial<Dictionary> = {}) =>
+		spellingAction({
+			dictionary: dictionary({ added: (word) => word === 'cat', remove: () => {}, ...over })
+		});
+
+	it('takes the word, by a caret in it or a selection of it, and no word never added', () => {
+		const action = keeping();
+		expect(action.capture!(editor, { from: 35, to: 35 })).toEqual({ from: 34, to: 37 });
+		expect(action.capture!(editor, { from: 34, to: 37 })).toEqual({ from: 34, to: 37 });
+		expect(action.capture!(editor, { from: 21, to: 21 })).toBeNull();
+	});
+
+	it('takes nothing where the dictionary cannot take the word back, or in reading mode', async () => {
+		const unforgetting = spellingAction({ dictionary: dictionary({ added: () => true }) });
+		expect(unforgetting.capture!(editor, { from: 35, to: 35 })).toBeNull();
+		const reading = (await readingEditor(DOC, 'reading')).editor;
+		expect(keeping().capture!(reading, { from: 35, to: 35 })).toBeNull();
+	});
+
+	it('offers Remove from dictionary alone, at once', () => {
+		const action = keeping();
+		action.capture!(editor, { from: 35, to: 35 });
+		const rows = action.rows(cat) as readonly ActionRow[];
+		expect(rows.map((row) => row.label)).toEqual(['Remove from dictionary']);
+	});
+
+	it('removes the word, writing nothing and waiting on no slow host', () => {
+		const remove = vi.fn(() => new Promise<void>(() => {}));
+		const action = keeping({ remove });
+		action.capture!(editor, { from: 35, to: 35 });
+		const [row] = action.rows(cat) as readonly ActionRow[];
+		const draft = recordingDraft();
+		expect(row.run(draft)).toBeUndefined();
+		expect(remove).toHaveBeenCalledWith('cat');
+		expect(draft.writes).toEqual([]);
+	});
+
+	it("comes with the plugin's own English dictionary only when the host forgets words", async () => {
+		await englishDictionary().check('hello');
+		const host = { words: ['cat'], onAddWord: () => {} };
+		const without = spellingAction({ dictionary: undefined, ...host });
+		expect(without.capture!(editor, { from: 35, to: 35 })).toBeNull();
+		const forgetting = spellingAction({ dictionary: undefined, ...host, onRemoveWord: () => {} });
+		expect(forgetting.capture!(editor, { from: 35, to: 35 })).toEqual({ from: 34, to: 37 });
 	});
 });

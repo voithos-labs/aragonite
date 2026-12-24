@@ -6,7 +6,7 @@
  * Reading mode has no caret, so leaving it puts one where its focus last sat (`reading-focus`).
  */
 
-import { tick } from 'svelte';
+import { rendered } from '../../rendered';
 import { isTextEntrySurface } from '../../active-editor';
 import type { CaretMemory } from '../../caret/caret-memory';
 import type { LayoutState } from '../../windowing/layout-state.svelte';
@@ -92,7 +92,7 @@ export function createModeFlip(deps: ModeFlipDeps): ModeFlip {
 	// The restore path clamps the offset to one the new mode allows; a focused text field is
 	// left alone, so the restore cannot steal a host field mid-typing.
 	async function restoreAfterFlush(caret: FlipCaret, to: PresentationMode): Promise<void> {
-		await tick();
+		await rendered();
 		if (deps.mode !== to || isTextEntrySurface(document.activeElement)) return;
 		await deps.restoreCaret(caret.path, caret.offset);
 	}

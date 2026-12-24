@@ -61,7 +61,7 @@ export type BlockWriteContext = CommitContext & {
 
 export type RemovalContext = BlockWriteContext & Pick<CrossBlockDispatchContext, 'getDoc'>;
 
-export type CoreCommit = Pick<SourceSplice, 'op' | 'snapshot' | 'history' | 'removal'> & {
+export type CoreCommit = Pick<SourceSplice, 'op' | 'snapshot' | 'history' | 'removal' | 'exact'> & {
 	caret: SpliceCaret;
 };
 

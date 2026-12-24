@@ -74,7 +74,8 @@
 			void cellsState.innerBlockIds[0];
 			return rowEl?.querySelector<HTMLElement>(':scope > .table-cell') ?? null;
 		},
-		getRaw: () => node.raw
+		getRaw: () => node.raw,
+		getHolderEl: () => rowEl ?? null
 	});
 
 	// ── BlockComponent interface ────────────────────────────────────────

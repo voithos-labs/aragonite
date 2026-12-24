@@ -12,7 +12,6 @@ import { metadataOf } from '../core/nodes';
 import type { LineEnding } from '../core/lines';
 import { extendDocPath, docPathFrom } from '../core/coordinate-spaces';
 import type { Reading } from '../schema/reading';
-import type { MultiScopeTarget } from '../action-contracts';
 import type { UndoController } from './deps';
 import {
 	replacePreservingFirst,
@@ -53,26 +52,26 @@ export function createListContext(deps: ListContextDeps): ListContext {
 		offset
 	});
 
-	// A neighbour item can sit outside a long list's window while the caret's own item stays pinned.
 	const itemMoves: ItemMoveCommits = {
 		commitMultiScope: (args) => deps.controller.commitMultiScope(args),
 		resolveState: getStateForNode,
 		getDocScope: () => deps.controller.getDocScope()
 	};
-	const ownScope = (): MultiScopeTarget => ({
-		node: deps.scope.node,
-		state: deps.state,
-		path: deps.scope.path
-	});
 
 	return {
 		indentItem(itemIndex: number): Promise<boolean> {
 			// The moved item's last leaf, at its start, wherever the move put it.
-			return nestListItem(itemMoves, deps.reading.grammar, ownScope(), itemIndex, (movedTo) => {
-				const doc = deps.controller.getDocScope().node as unknown as DocumentView;
-				const leaf = lastCaretLeaf(doc, movedTo);
-				return leaf && { path: docPathFrom(leaf), offset: CURSOR_START };
-			});
+			return nestListItem(
+				itemMoves,
+				deps.reading.grammar,
+				deps.scope.path,
+				itemIndex,
+				(movedTo) => {
+					const doc = deps.controller.getDocScope().node as unknown as DocumentView;
+					const leaf = lastCaretLeaf(doc, movedTo);
+					return leaf && { path: docPathFrom(leaf), offset: CURSOR_START };
+				}
+			);
 		},
 
 		async unindentItem(itemIndex: number): Promise<boolean> {
@@ -218,7 +217,7 @@ export function createListContext(deps: ListContextDeps): ListContext {
 			return liftNestedItem(
 				itemMoves,
 				deps.reading.grammar,
-				ownScope(),
+				deps.scope.path,
 				parentItemIdx,
 				nestedListNode,
 				nestedItemIdx,

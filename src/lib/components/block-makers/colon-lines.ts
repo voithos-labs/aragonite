@@ -33,7 +33,11 @@ export function colonLines(spec: ColonSpec): ColonLines {
 		[READS_LINES]: {
 			names,
 			row: DIRECTIVE_OPENER_LINE,
-			title: { label: spec.title?.label ?? 'Title', className: spec.title?.className },
+			title: {
+				label: spec.title?.label ?? 'Title',
+				className: spec.title?.className,
+				oneName: names.length === 1
+			},
 			companion: directives,
 			renamed: withDirectiveName,
 			claims(lines) {

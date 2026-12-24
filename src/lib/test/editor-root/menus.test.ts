@@ -20,6 +20,7 @@ import { fencedBlock, lineBlock } from '#lib/plugin.js';
 import { container } from '#lib/components/block-makers/container.js';
 import type { Icon } from '#lib/menu-icons.js';
 import type { BlockType } from '#lib/schema/plugin-unit.js';
+import { freshBytes } from '#lib/test/harness/copied-text.js';
 
 // Miss-analysis: which menu a right-click opens was tested only through Playwright.
 
@@ -53,14 +54,15 @@ function harness(
 	const header = document.createElement('div');
 	const headerField = document.createElement('p');
 	header.append(headerField);
-	const doc = parse('```\ncode\n```\n\nprose here\n');
+	const doc = parse('```\ncode\n```\n\nprose here\n\n> quoted\n');
 	const fence = hostAt([0]);
 	const prose = hostAt([1]);
-	const nested = hostAt([1, 0]);
-	prose.append(nested);
+	const quote = hostAt([2]);
+	const nested = hostAt([2, 0]);
+	quote.append(nested);
 	const menuRow = document.createElement('div');
 	menuRow.className = 'md-menu';
-	root.append(header, fence, prose, menuRow);
+	root.append(header, fence, prose, quote, menuRow);
 	document.body.append(root);
 
 	let menu: BlockMenuModel | null = null;
@@ -99,6 +101,7 @@ function harness(
 		insertBelow,
 		clipboard: { take: () => null, pasteTarget: aimInsertAtFocus, copyOf: () => null },
 		openDraft: (spec, path) => idleDraftRegistry().open(spec, path),
+		bytes: freshBytes(() => doc),
 		inserts: () => insertRows(noPlugins),
 		activation: noPlugins,
 		reading: fixtureReading(),
@@ -313,7 +316,7 @@ describe('editor-root menus: the right-click', () => {
 			h.rightClick(h.nested.firstElementChild!);
 			expect(h.ids()).toContain('block.moveUp');
 			h.menu()!.pick('block.moveUp');
-			expect(h.move.run).toHaveBeenCalledWith([1, 0], -1);
+			expect(h.move.run).toHaveBeenCalledWith([2, 0], -1);
 		});
 
 		it('grey out the way nothing would move, and a pick there runs nothing', () => {
@@ -326,7 +329,7 @@ describe('editor-root menus: the right-click', () => {
 			expect(h.move.run).not.toHaveBeenCalled();
 		});
 
-		it('stay off a menu over a selection, which acts on the selection', () => {
+		it('stay off a menu over a selected range, which acts on the range', () => {
 			const h = harness();
 			selectInside(h.prose.firstElementChild!);
 			h.rightClick(h.prose.firstElementChild!);

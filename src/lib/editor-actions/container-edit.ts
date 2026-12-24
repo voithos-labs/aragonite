@@ -5,6 +5,7 @@
  * removal whole through the range-edit core, and where a key that joins nothing lands beside one.
  */
 
+import { writeOverWaiting } from './commit/remote-write';
 import type { ContainerEditActions } from '../action-contracts';
 import { CURSOR_END, CURSOR_START } from '../block-component';
 import { docPathFrom } from '../core/coordinate-spaces';
@@ -52,6 +53,9 @@ export function createContainerEditActions(
 				commit
 			),
 		beside: (path, dir) => landingBeside(deps, path, dir),
-		reportCommitError: (error, op, path) => emitCommitError(deps.events, { error, op, path })
+		reportCommitError: (error, op, path) => emitCommitError(deps.events, { error, op, path }),
+		overWaiting: (write, op) =>
+			writeOverWaiting({ holds: deps.holds, bytes: deps.bytes, controller }, write, op),
+		peersWaiting: () => deps.holds.waiting().length > 0
 	};
 }

@@ -5,7 +5,8 @@
 // Every scroll write, driven through the route that makes it, under each owner of the position.
 // The expected values are what each route did before it went through the owner.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { flushSync, tick } from 'svelte';
+import { flushSync } from 'svelte';
+import { rendered } from '#lib/rendered.js';
 import { installHeaderSlotCompensation } from '../../components/editor-root/geometry';
 import { parse } from '../../core/parser';
 import { createCaretMemory } from '../../caret/caret-memory';
@@ -26,7 +27,7 @@ import {
 } from '../harness/list-windowing.svelte';
 import { stubScrollOwner, stubScrollport } from '../harness/stub-scrollport';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
-import { caretRectAt } from '../../browser/visual-lines';
+import { caretBoxOf } from '../../browser/visual-lines';
 import { readNativeSelection } from '../../browser/selection-read';
 import { unmountedRangeInput } from '#lib/test/harness/held-range-input.js';
 
@@ -58,7 +59,12 @@ interface Fixture extends MountedListWindowing {
 
 function fixture(
 	column: Column,
-	opts: { scrollTop?: number; focused?: number[]; domTop?: (index: number) => number } = {}
+	opts: {
+		scrollTop?: number;
+		focused?: string[];
+		domTop?: (index: number) => number;
+		maxScrollTop?: number;
+	} = {}
 ): Fixture {
 	const live = liveChildren(
 		[0, 1, 2, 3, 4, 5].map((i) => makePara(`p${i}\n`)),
@@ -80,7 +86,8 @@ function fixture(
 		children: live.children,
 		ids: live.ids,
 		listHeight: 210,
-		getFocusPath: () => opts.focused ?? null,
+		maxScrollTop: opts.maxScrollTop,
+		getFocusIds: () => opts.focused ?? null,
 		// A header above the list pushes the list down as it grows.
 		chromeAbove: () => box.header,
 		ownerDeps: {
@@ -163,8 +170,8 @@ function scrollToB4(f: Fixture): Promise<boolean> {
 		scroll: f.owner,
 		ownsRange: () => false,
 		holdsWidget: () => false,
-		isHostChrome: () => false,
-		caretRectAt,
+		caretInDocument: () => true,
+		caretBoxOf,
 		readSelection: readNativeSelection
 	});
 	return rects.scrollTo([4]);
@@ -192,6 +199,7 @@ async function landOnB4(f: Fixture): Promise<void> {
 		},
 		getBlockBoxByPath: (path) => f.blockEl(path),
 		getEditorRoot: () => null,
+		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: f.owner,
 		isReading: () => false
@@ -204,7 +212,7 @@ async function landOnB4(f: Fixture): Promise<void> {
  *  viewport's top: a placement still aimed at b5, with no landing recorded, sends it to b5's top. */
 async function stillHoldsB5(f: Fixture): Promise<void> {
 	measureTopBlockTaller(f);
-	await tick();
+	await rendered();
 	expect(f.port.scrollTop()).toBe(HELD_TOP + GROWTH);
 }
 
@@ -213,7 +221,7 @@ async function stillHoldsB5(f: Fixture): Promise<void> {
 async function holdsNothing(f: Fixture): Promise<void> {
 	const before = f.port.scrollTop();
 	measureB2Taller(f);
-	await tick();
+	await rendered();
 	expect(f.port.scrollTop()).toBe(before + GROWTH);
 }
 
@@ -231,9 +239,9 @@ interface Row {
 	name: string;
 	/** Where the scroll starts, when not at b3's top. */
 	scrollTop?: number;
-	focused?: number[];
+	focused?: string[];
 	run(f: Fixture): Promise<unknown> | void;
-	/** Read after the tick that closes the round the run opened. */
+	/** Read after the render that closes the round the run opened. */
 	expect: Record<Column, (f: Fixture) => Promise<void> | void>;
 }
 
@@ -250,6 +258,8 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 				free: scrollTopIs(START + GROWTH)
 			}
 		},
+		// Miss-analysis: this row pinned the hold by index as the contract, so no row asked a write
+		// above a held placement to keep the same block, and a host's write jumped the view a block.
 		{
 			name: 'a root list rebuild adding a block above the viewport',
 			run: (f) => {
@@ -259,20 +269,34 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			},
 			expect: {
 				'host anchoring holds': scrollTopIs(START),
-				// A placement holds a path, so [5] now names b4, pushed down to 110.
-				'a held placement is live': scrollTopIs(
-					HEIGHTS.b0 + HEIGHTS.b1 + ESTIMATE + HEIGHTS.b2 + HEIGHTS.b3
-				),
+				// The placement follows b5 by id, pushed down by the new block; [5] now names b4.
+				'a held placement is live': scrollTopIs(HELD_TOP + ESTIMATE),
+				free: scrollTopIs(START + ESTIMATE)
+			}
+		},
+		{
+			name: 'a root list rebuild adding a block above the viewport and removing the placed one',
+			run: (f) => {
+				f.live.children.splice(HELD, 1);
+				f.live.ids.splice(HELD, 1);
+				f.live.children.splice(2, 0, makePara('new\n'));
+				f.live.ids.splice(2, 0, 'bx');
+				flushSync();
+			},
+			expect: {
+				'host anchoring holds': scrollTopIs(START),
+				// With its block gone the placement lets go, and the block at the top holds.
+				'a held placement is live': scrollTopIs(START + ESTIMATE),
 				free: scrollTopIs(START + ESTIMATE)
 			}
 		}
 	],
-	measureSoon: [
+	measureMounts: [
 		{
 			name: 'the batched measure of a block above the viewport, mounted',
 			run: async (f) => {
 				f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
-				await tick();
+				await rendered();
 			},
 			expect: {
 				'host anchoring holds': scrollTopIs(START),
@@ -308,7 +332,7 @@ const ROWS: Record<keyof ScrollWrites, Row[]> = {
 			// The header sits above every list, so a list's focused block doesn't decide its hold.
 			name: 'the header slot growing at the page’s top, a block focused',
 			scrollTop: 0,
-			focused: [4],
+			focused: ['b4'],
 			run: growHeader,
 			expect: {
 				'host anchoring holds': scrollTopIs(0),
@@ -439,8 +463,13 @@ const NON_WRITES = [
 	'shows',
 	'visibleBand',
 	'release',
+	'scrolled',
 	'watchSize',
 	'roundOpen',
+	'onRoundClosed',
+	'afterMeasures',
+	// Overlays read through it; a list's heights come through `measureMounts`.
+	'measureSoon',
 	'pathAt',
 	// Scrolls a box inside the document sideways; the editor's own position stays.
 	'showSideways'
@@ -465,7 +494,7 @@ describe('scroll owner: every write has a row under every owner of the position'
 						focused: row.focused
 					});
 					await row.run(f);
-					await tick();
+					await rendered();
 					await row.expect[column](f);
 					f.cleanup();
 				});
@@ -481,7 +510,7 @@ describe('scroll owner: the edges', () => {
 		const f = fixture('host anchoring holds');
 		f.owner.place([HELD], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
-		await tick();
+		await rendered();
 		expect(f.port.scrollTop()).toBe(START);
 		f.cleanup();
 	});
@@ -493,7 +522,7 @@ describe('scroll owner: the edges', () => {
 		// b4's top is 100, so the scroll leaves it 60px below the viewport's top.
 		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
 		measureTaller(f, 5);
-		await tick();
+		await rendered();
 		expect(f.port.scrollTop()).toBe(40);
 		f.cleanup();
 	});
@@ -504,7 +533,7 @@ describe('scroll owner: the edges', () => {
 		const writes = [vi.spyOn(f.port, 'scrollBy'), vi.spyOn(f.port, 'setScrollTop')];
 		measureTaller(f, 5);
 		expect(f.owner.roundOpen(), 'the growth below the top opened a round').toBe(true);
-		await tick();
+		await rendered();
 		expect(f.owner.roundOpen()).toBe(false);
 		expect(writes.map((w) => w.mock.calls.length)).toEqual([0, 0]);
 		f.cleanup();
@@ -514,7 +543,7 @@ describe('scroll owner: the edges', () => {
 		const f = fixture('free');
 		f.owner.place([9], { block: 'nearest', hold: true, show: 'block' });
 		measureB2Taller(f);
-		await tick();
+		await rendered();
 		expect(f.port.scrollTop()).toBe(START + GROWTH);
 		f.cleanup();
 	});
@@ -526,6 +555,7 @@ describe('scroll owner: the edges', () => {
 		const root = owner.resolveTargetsWith({
 			resolve: () => ({ top: 300, height: 20 }),
 			holdForRound: () => null,
+			follow: (path) => () => [...path],
 			mountTop: () => null,
 			pathAt: () => null,
 			syncScrollTop
@@ -535,7 +565,7 @@ describe('scroll owner: the edges', () => {
 			() => {},
 			() => 0
 		);
-		await tick();
+		await rendered();
 		expect(port.scrollTop()).toBe(300 - (500 - 20) / 2);
 		expect(syncScrollTop).toHaveBeenCalledOnce();
 	});
@@ -600,13 +630,14 @@ describe('scroll owner: the edges', () => {
 			getBlockElByPath: () => el,
 			getBlockBoxByPath: () => el,
 			getEditorRoot: () => null,
+			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: f.owner,
 			isReading: () => false
 		});
 		measureB2Taller(f);
 		landing.followArrival([5]);
-		await tick();
+		await rendered();
 		// The correction's 30 first, then the least scroll that shows 600-610 in 500px.
 		expect(f.port.scrollTop()).toBe(110);
 		el.remove();
@@ -621,7 +652,7 @@ describe('scroll owner: the edges', () => {
 		f.cleanup();
 	});
 
-	// Miss-analysis: every round closed at its tick with every table built, so none saw a close
+	// Miss-analysis: every round closed at its render with every table built, so none saw a close
 	// whose own read rebuilt a table open a second round that counted the rebuild again.
 	it('a change the round’s close is first to read counts once', async () => {
 		const f = fixture('free');
@@ -630,7 +661,7 @@ describe('scroll owner: the edges', () => {
 		f.live.ids.splice(2, 0, 'bx');
 		// Before the flush, so the close's own read builds the new table.
 		f.owner.scrollToMount([4]);
-		await tick();
+		await rendered();
 		// [4] names b3 in the new table, below bx's estimate; nothing is added after.
 		expect(f.port.scrollTop()).toBe(OFFSETS[3] + ESTIMATE);
 		f.cleanup();
@@ -642,8 +673,8 @@ describe('scroll owner: the edges', () => {
 		// The browser scrolls on its own, as typing into the find field does.
 		f.port.setScrollTop(START + 7);
 		f.windowing.registerChild('b1', { index: 1, readHeight: () => HEIGHTS.b1 });
-		await tick();
-		await tick();
+		await rendered();
+		await rendered();
 		expect(f.port.scrollTop()).toBe(HELD_TOP);
 		f.cleanup();
 	});
@@ -655,7 +686,7 @@ describe('scroll owner: the edges', () => {
 		const f = fixture('free', { domTop: (index) => OFFSETS[index] + (index > 2 ? GROWTH : 0) });
 		f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
 		await f.owner.place([4], { block: 'nearest', hold: true, show: 'block' }).scroll();
-		await tick();
+		await rendered();
 		// b4 stays where it landed: at the viewport's top, where the measured table puts it.
 		expect(f.port.scrollTop()).toBe(OFFSETS[4] + GROWTH);
 		f.cleanup();
@@ -666,8 +697,51 @@ describe('scroll owner: the edges', () => {
 		measureB2Taller(f);
 		// A script, a host or the user's wheel scrolls while the round is open.
 		f.port.setScrollTop(START + 200);
-		await tick();
+		await rendered();
 		expect(f.port.scrollTop()).toBe(START + 200 + GROWTH);
+		f.cleanup();
+	});
+
+	it('a closing round tells its listeners though it wrote no scroll, and a stopped one nothing', async () => {
+		const owner = stubScrollOwner(stubScrollport({ viewportHeight: 500 }));
+		const heard: string[] = [];
+		const stop = owner.onRoundClosed(() => heard.push('a'));
+		owner.onRoundClosed(() => heard.push('b'));
+		owner.beginRound();
+		expect(heard).toEqual([]);
+		await rendered();
+		expect(heard).toEqual(['a', 'b']);
+		stop();
+		owner.beginRound();
+		await rendered();
+		expect(heard).toEqual(['a', 'b', 'b']);
+	});
+
+	// Miss-analysis: every correcting row measured before its round opened, so none saw a mount
+	// batch queued behind the round's write, which then met the clamp at the document's end.
+	it('what the page end refused of a correction lands with the mounted blocks’ measure', async () => {
+		const f = fixture('free', { maxScrollTop: START + 5 });
+		const writes = vi.spyOn(f.port, 'scrollBy');
+		f.live.children.splice(0, 0, makePara('px\n'));
+		f.live.ids.splice(0, 0, 'bx');
+		flushSync();
+		// b1 mounts in the same flush, 15px shorter than the table has it.
+		f.windowing.registerChild('b1', { index: 2, readHeight: () => HEIGHTS.b1 - 15 });
+		await rendered();
+		await rendered();
+		expect(writes.mock.calls).toEqual([[ESTIMATE], [ESTIMATE - 15 - 5]]);
+		expect(f.port.scrollTop()).toBe(START + ESTIMATE - 15);
+		f.cleanup();
+	});
+
+	it('what waits on the measures meets the scroll their round wrote', async () => {
+		const f = fixture('free');
+		let seen: number | null = null;
+		f.windowing.registerChild('b2', { index: 2, readHeight: () => HEIGHTS.b2 + GROWTH });
+		f.owner.afterMeasures(() => (seen = f.port.scrollTop()));
+		await rendered();
+		await rendered();
+		expect(seen).toBe(START + GROWTH);
 		f.cleanup();
 	});
 
@@ -679,7 +753,7 @@ describe('scroll owner: the edges', () => {
 		expect(owner.port()).toBeNull();
 		await expect(owner.keep()()).resolves.toBeUndefined();
 		owner.beginRound();
-		await tick();
+		await rendered();
 		host = document.createElement('div');
 		expect(owner.port()).not.toBeNull();
 		expect(owner.port()).toBe(owner.port());

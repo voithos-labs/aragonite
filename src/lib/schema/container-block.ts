@@ -22,7 +22,8 @@ import {
 	type BlockCommon,
 	type DrawDepends
 } from './block-shapes';
-import type { Block } from './doc-view';
+import type { Block, Doc } from './doc-view';
+import type { HeightMetrics } from './height-estimates';
 import type { Chord } from './plugin-command';
 import type { ContainerDrawContext, Drawn } from './drawing';
 import type { Editor } from './plugin-unit';
@@ -39,7 +40,22 @@ export type ContainerSpec<D extends object> = BlockCommon<D, Chord> & {
 	/** Its body folds away under its title row, as the data says; fenced lines with a title and
 	 *  colon lines have one. */
 	closable?: Closable<NoInfer<D>>;
+	/** Alt+Arrow and a drag move a child among its siblings, and the box itself past the first and
+	 *  last; a title row never moves. Default true for marked and indented lines, false otherwise. */
+	reorders?: boolean;
+	/** True lands a paste in the box as children by the caret's child, first from the title row;
+	 *  declaring it takes a dropped picture at the slot under the pointer, whatever it answers. */
+	takesChildren?(pasted: Doc): boolean;
 } & (
+		| { layout?: 'stack' }
+		| {
+				/** `'strip'` lays the children side by side, every one mounted; default `'stack'`. A strip
+				 *  isn't as tall as its children summed, so it says its own `height`. */
+				layout: 'strip';
+				height(block: Block<NoInfer<D>>, metrics: HeightMetrics): number;
+		  }
+	) &
+	(
 		| {
 				lines: ContainerLines<D>;
 				/** A pasted container of this type joins one it lands in, where `key` names a data field
@@ -99,7 +115,10 @@ export function containerRegistration(
 		container: {
 			lines,
 			...(spec.merges && { merges: spec.merges }),
-			...(reading ? { bodyWrite: reading.bodyWrite } : colon ? {} : { reorderChildren: {} }),
+			...(spec.layout === 'strip' && { layout: 'strip' as const }),
+			...(spec.takesChildren && { takesChildren: (pasted: Doc) => spec.takesChildren!(pasted) }),
+			...(reading && { bodyWrite: reading.bodyWrite }),
+			...((spec.reorders ?? (!reading && !colon)) && { reorderChildren: {} }),
 			// A title row is always kept, so its container names no first-child strategy.
 			...(titled
 				? { reservedChrome: titleRowOf(spec.closable, rowKind) }

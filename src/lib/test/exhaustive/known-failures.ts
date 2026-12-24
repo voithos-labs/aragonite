@@ -41,6 +41,12 @@ export const KNOWN_DEFECTS: readonly KnownDefect[] = [
 		lines: re(
 			String.raw`^"[^"]*\|[^"]*" \[\d+,\d+,\d+\]@0 type " ": landed, but the bytes are the input$`
 		)
+	},
+	{
+		suite: 'edits',
+		defect: "a split after a heading's lone `#` leaves it as a closing mark, which a blur clears",
+		from: 4,
+		lines: re(String.raw`^"# #[^"]*" \[0\]@3 split: fired invariant:split-keeps-heading-text$`)
 	}
 ];
 

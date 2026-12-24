@@ -50,6 +50,7 @@ function setUp() {
 	owner.resolveTargetsWith({
 		resolve: () => ({ top: 1000, height: 20 }),
 		holdForRound: () => null,
+		follow: (path) => () => [...path],
 		mountTop: () => 2000,
 		pathAt: () => null,
 		syncScrollTop: () => {}
@@ -103,8 +104,9 @@ describe('scroll owner: a kept position', () => {
 			resolve: () => null,
 			holdForRound: () => {
 				const from = growth;
-				return () => growth - from;
+				return { moved: () => growth - from, caret: false };
 			},
+			follow: (path) => () => [...path],
 			mountTop: () => null,
 			pathAt: () => null,
 			syncScrollTop: () => {}

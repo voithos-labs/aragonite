@@ -13,9 +13,10 @@ import {
 	importSpecifiers,
 	isAliasSpelling,
 	publishedEntrySources,
+	readSource,
 	resolveSpecifier
 } from './scan-source';
-import { SOURCE_DIR } from './source-paths';
+import { SOURCE, SOURCE_DIR } from './source-paths';
 
 const PLUGIN_TEST_ROOT = SOURCE_DIR.pluginTests;
 
@@ -291,6 +292,10 @@ const ALLOWLIST: Record<string, Exemption> = {
 		specifiers: ['#lib/schema/plugin-unit.js'],
 		reason: "only an editor's install pass reads a plugin value's options and contribution"
 	},
+	'src/lib/test/plugins/spellcheck/hover-delay.test.ts': {
+		specifiers: ['#lib/schema/plugin-unit.js'],
+		reason: "only an editor's install pass reads a plugin value's options and contribution"
+	},
 	'src/lib/test/plugins/slash-commands/open-command.test.ts': {
 		specifiers: ['#lib/schema/plugin-command.js'],
 		reason:
@@ -386,6 +391,35 @@ describe('G4.63 bundled-plugin test boundary', () => {
 			expect(exemption.specifiers.length, relPath).toBeGreaterThan(0);
 			expect(exemption.reason.length, relPath).toBeGreaterThan(20);
 		}
+	});
+});
+
+// ── The collaboration page's plugin ──────────────────────────────────────────
+
+/** The specifiers of `code` past the published entries by their own names and its stylesheet. */
+const pastTheEntries = (code: string): string[] =>
+	importSpecifiers(code)
+		.map(({ specifier }) => specifier)
+		.filter(
+			(specifier) =>
+				!/^@voithos-labs\/aragonite(?:\/plugin)?$/.test(specifier) &&
+				!/^\.\/.*\.css$/.test(specifier)
+		);
+
+describe('G4.63 the presence plugin is one an outside author could write', () => {
+	it('imports the published entries and its own stylesheet, nothing else', () => {
+		const { code } = readSource(SOURCE.presencePlugin);
+		expect(importSpecifiers(code).length).toBeGreaterThan(1);
+		expect(pastTheEntries(code)).toEqual([]);
+	});
+
+	it('would name a reach past them', () => {
+		const reaches = [
+			'#lib/editor-view.js',
+			'../../../lib/index',
+			'@voithos-labs/aragonite/testing'
+		];
+		expect(pastTheEntries(reaches.map((from) => `import '${from}';`).join('\n'))).toEqual(reaches);
 	});
 });
 

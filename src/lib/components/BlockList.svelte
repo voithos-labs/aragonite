@@ -20,7 +20,7 @@
 	import GapCaret from './GapCaret.svelte';
 
 	// `slots` comes from the owner, since a `bind:` array falls out of step when two effects
-	// write it. `reorderable` means these children are what a drag reorders.
+	// write it. `reordersFrom` is the first child a drag reorders, null where none moves.
 	let {
 		children,
 		blockIds,
@@ -29,7 +29,7 @@
 		ambientPrefixForFirst = '',
 		titleRowForFirst = undefined,
 		window: win = undefined,
-		reorderable = false
+		reordersFrom = null
 	}: {
 		children: readonly NodeView[];
 		blockIds: readonly string[];
@@ -38,7 +38,7 @@
 		ambientPrefixForFirst?: AmbientPrefix;
 		titleRowForFirst?: TitleRowLook;
 		window?: WindowResult;
-		reorderable?: boolean;
+		reordersFrom?: number | null;
 	} = $props();
 
 	let active = $derived(win?.active ?? false);
@@ -50,7 +50,8 @@
 	let listEl: HTMLElement | undefined = $state();
 	useWindowFloor(
 		() => listEl,
-		() => win
+		() => win,
+		getContext<EditorServices | undefined>(EDITOR_SERVICES_KEY)?.scrollOwner.afterMeasures
 	);
 
 	// Optional, like BlockHost's reads: a list mounted alone in a test has no editor context.
@@ -78,7 +79,7 @@
 <!-- A nested reorderable list marks itself, so a drag inside it can show its bounds. -->
 <div
 	class="block-list"
-	data-reorder-scope={reorderable && parentPath.length > 0 ? '' : undefined}
+	data-reorder-scope={reordersFrom !== null && parentPath.length > 0 ? '' : undefined}
 	bind:this={listEl}
 >
 	{#if active}
@@ -96,7 +97,7 @@
 			ambientPrefix={entry.index === 0 ? ambientFor(entry.node) : ''}
 			titleRow={entry.index === 0 ? titleRowForFirst : undefined}
 			{slots}
-			{reorderable}
+			reorderable={reordersFrom !== null && entry.index >= reordersFrom}
 		/>
 	{/each}
 	<!-- A gap caret at the end of the rendered range, which may be before an unmounted block. -->

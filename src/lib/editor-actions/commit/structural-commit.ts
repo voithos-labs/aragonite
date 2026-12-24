@@ -122,11 +122,13 @@ function writtenTopLevel(
  *  entry point. */
 export interface CommitArgs extends FrameWrite {
 	entry: 'commitStructural' | 'commitMultiScope' | 'commitSource';
-	history: UndoGrouping;
+	history: UndoGrouping | 'remote';
 	landing?: CommitLanding;
 	reveal?: RevealPolicy;
 	/** The landing is a removal's (`LandOptions.removal`). */
 	removal?: true;
+	/** The landing keeps a selection its person left (`LandOptions.away`), asked as it lands. */
+	away?(): boolean;
 	announce?: CommitAnnouncement;
 }
 
@@ -145,6 +147,7 @@ export function createStructuralCommit(
 			entry: 'commitStructural',
 			scopes: [getDocScope()],
 			snapshot: args.snapshot,
+			exact: args.exact,
 			mutate: ([doc]) => [args.mutate(doc.children, doc)],
 			op: args.op,
 			landing: args.landing,
@@ -161,6 +164,7 @@ export function createStructuralCommit(
 		return commitMultiScope({
 			scopes: [{ node: containerNode, state, path }],
 			snapshot,
+			exact: args.exact,
 			mutate: ([scope]) => [mutate(scope)],
 			op,
 			landing: args.landing,
@@ -440,6 +444,7 @@ export function createStructuralCommit(
 		return __commit({
 			entry: args.entry,
 			snapshot,
+			exact: args.exact,
 			// A container scope names its top-level block; the document's can reach any.
 			reach: () => {
 				if (scopes.some(isDocScope)) return null;
@@ -596,13 +601,11 @@ export function createStructuralCommit(
 				return [run];
 			},
 			written: () => {
-				const nodes: CstNode[] = [];
-				// A set: a doc scope's caller can name a block the scope's change already placed.
+				// Sets: a doc scope's caller can name a block the scope's change already placed, and
+				// several owned paths can reach one node.
+				const nodes = new Set<CstNode>();
 				const tops = new Set<CstNode>();
-				// Appended one by one, never spread: a giant table's row list outnumbers an argument
-				// list (G4.60).
-				const add = (into: CstNode[], from: readonly CstNode[]) =>
-					from.forEach((node) => into.push(node));
+				const add = (from: readonly CstNode[]) => from.forEach((node) => nodes.add(node));
 				prepared.forEach((p, i) => {
 					if (p.isDoc) {
 						const placed = writtenTopLevel(
@@ -611,30 +614,29 @@ export function createStructuralCommit(
 							settled[i],
 							deps.sharing
 						);
-						add(nodes, placed);
+						add(placed);
 						placed.forEach((node) => tops.add(node));
 						return;
 					}
 					// A detached scope is outside the tree, and checking it would fire stale-raw on a node
 					// the document does not contain.
 					const attached = attachedChainPrefix(deps.doc, p.chain);
-					if (attached.length === p.chain.length) add(nodes, withDirectChildren([p.owned]));
+					if (attached.length === p.chain.length) add(withDirectChildren([p.owned]));
 					if (attached.length > 0) tops.add(p.chain[0]);
-					add(nodes, withDirectChildren(p.carried));
+					add(withDirectChildren(p.carried));
 					for (const j of p.carriedTops) tops.add(deps.doc.children[j]);
 				});
 				// Re-read by path through the tree, whose proxies are the nodes from here on.
 				for (const p of prepared) {
 					const root: { children?: CstNode[] } = p.isDoc ? deps.doc : p.owned;
-					for (const { path } of p.writer.owned)
-						add(nodes, withDirectChildren(nodesOn(root, path)));
+					for (const { path } of p.writer.owned) add(withDirectChildren(nodesOn(root, path)));
 				}
-				add(nodes, withDirectChildren(reclassified.map((r) => r.replacement)));
+				add(withDirectChildren(reclassified.map((r) => r.replacement)));
 				// A chain's top whose kind the rebuild changed sits in the document as its replacement.
 				for (const r of reclassified) {
 					if (prepared.some((p) => p.chain[0] === r.previous)) tops.add(r.replacement);
 				}
-				return { nodes, tops: [...tops] };
+				return { nodes: [...nodes], tops: [...tops] };
 			},
 			rollback: () => {
 				// Collapses unwind first: each restores a whole parent array, which the kind
