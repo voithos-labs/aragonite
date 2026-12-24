@@ -51,6 +51,7 @@ export function makeRenderHarness(
 	let policy: ImageLoadPolicy = overrides.imageLoadPolicy ?? 'auto';
 	const deps: TextRenderDeps = {
 		shownSource: () => null,
+		hidesName: () => false,
 		caretWriter: testCaretWriter,
 		get el() {
 			return el;

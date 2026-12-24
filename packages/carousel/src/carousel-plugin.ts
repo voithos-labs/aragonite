@@ -28,7 +28,6 @@ export const carousel = definePlugin({
 				lines: colonLines({ names: ['carousel'], title: { label: 'Carousel title' } }),
 				joins: false,
 				layout: 'strip',
-				reorders: true,
 				// Pictures pasted in a carousel land as slides of their own; text goes in the line.
 				takesChildren: (pasted) => pasted.blocks.length > 0 && pasted.blocks.every(isPicture),
 				height: (block, metrics) =>

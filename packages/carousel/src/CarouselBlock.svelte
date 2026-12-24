@@ -413,24 +413,6 @@
 		container-type: size;
 		border-radius: var(--md-image-radius);
 	}
-	/* The strip clips the editor's left margin, so a slide's grip stands in the frame's top-left
-	   corner, on the page colour so it reads over a picture. */
-	.carousel[data-layout='strip']
-		:global(.block-list > .block-host:not(:first-child) > .block-drag-handle) {
-		left: 6px;
-		top: 6px;
-		bottom: auto;
-		height: 1.5rem;
-		width: 1.5rem;
-		z-index: 1;
-		border-radius: var(--radius-ui, 3px);
-		background: var(--color-bg);
-	}
-	.carousel[data-layout='strip']
-		:global(.block-list > .block-host:not(:first-child) > .block-drag-handle .grip) {
-		top: 50% !important;
-		justify-content: center;
-	}
 	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. */
 	.carousel[data-layout='strip'] :global(.block-list > .block-host > [data-picture-line]) {
 		text-align: center;
@@ -754,9 +736,17 @@
 		border-radius: 2px;
 		background: var(--color-accent);
 	}
+	/* The hint stands until a title is typed, out of the line so the caret keeps its place; where the
+	   caret shows the line's `:::carousel`, it makes way. */
 	.carousel:not([data-layout='source'])
-		:global(.block-list > .block-host:first-child [data-content-empty]:not(:focus-within))::before {
+		:global(
+			.block-list
+				> .block-host:first-child
+				[data-content-empty]:is([data-name-hidden], :not(:focus-within))::before
+		) {
 		content: 'Title';
+		float: left;
+		height: 0;
 		color: var(--color-ui-dulled);
 		pointer-events: none;
 	}

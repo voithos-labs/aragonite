@@ -34,13 +34,6 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - On a phone (touch, no hover): no arrows; a tapped dot still steps
 - On a phone column the empty hint (the long one, with an image import) wraps to two lines under the title and the box grows to hold it
 
-## Reordering slides
-
-- Alt+ArrowDown in the first slide trades it with the second; Alt+ArrowUp in the second trades it back. One undo puts each back
-- Alt+ArrowUp in the first slide, or Alt+ArrowDown in the last, moves the whole carousel past its neighbour; so does Alt+ArrowDown on the title line
-- The moved slide stays shown, with the caret in it
-- The pointer over a slide: its grip stands in the frame's top-left corner, where a pointer can take it (the strip clips the editor's left margin)
-
 ## Each mode
 
 - Source mode: the box as an unclaimed `:::` box draws it, every picture stacked under the opening line, a rule down the left, no dots, arrows or caption
@@ -53,6 +46,5 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The print rule was outweighed by the strip's own, so paper got one picture; the row reading every slide's box under print media caught it
 - With no image import the empty hint still said "Drop or paste some.", though a dropped or pasted file does nothing then; the row pinned the copy without asking whether it was true
 - The empty hint was laid over the blank slide from the box's foot, so on a phone its second line ran up over the title; every empty row ran at the 900 px column
-- A slide's grip stood in the editor's left margin, which the strip clips, so no pointer could reach it; no row hovered a slide
 - A second press of the next arrow during a step stepped from the slide the strip was leaving, since the step's own scroll was read back as a swipe; every step row pressed once and waited
 - Finn's picture UI is drawn over the editor, outside the strip, and heard no scroll inside the editor, so a step left it 1,151px off its picture; the overlay rows moved pictures only by the page, an edit or a load
