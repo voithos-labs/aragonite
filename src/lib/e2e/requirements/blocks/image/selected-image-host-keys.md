@@ -12,3 +12,5 @@ An image selected whole keeps every key the browser could apply to the DOM under
 
 - A letter at a selected image still replaces it (`Before\n\nx\n\nAfter\n`), with its keydown prevented
 - Backspace at a selected image still removes it (`Before\n\n\nAfter\n`), with its keydown prevented
+- Alt+ArrowUp at a selected image in a list moves its item, and a letter typed next lands past the image, never before it
+- Alt+ArrowUp at a selected image with no block above it: nothing moves and the image stays selected
