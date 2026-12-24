@@ -2,6 +2,7 @@
 // to its new one takes its neighbour's text, and the lines between them stay where they stand.
 
 import { command, type Block, type Doc } from '@voithos-labs/aragonite/plugin';
+import { isBlankText } from '@voithos-labs/aragonite/plugin/grammar';
 import type { CarouselData } from './carousel-plugin';
 
 /** What a drawn carousel does for its menu rows, on the picture the menu is about; `by` is a step. */
@@ -38,30 +39,32 @@ export function slideMove(
 	to: number,
 	{ text: source, eol }: Pick<Doc, 'text' | 'eol'>
 ): SlideMove {
-	const [first, last] = from < to ? [from, to] : [to, from];
-	const room = (slide: Block) => unended(source.slice(slide.from, slide.to)).length;
-	// Slides with no blank line between them get one, or a new neighbour could read into the other.
-	const touches = (i: number) =>
-		i >= 0 &&
-		i < slides.length - 1 &&
-		!source.slice(slides[i].to, slides[i + 1].from).includes('\n');
+	const order = [...slides];
+	order.splice(to, 0, ...order.splice(from, 1));
+	// Read off the document, so a slide's later lines keep the marks of a quote or a list around it.
+	const linesOf = (slide: Block) => source.slice(slide.from, slide.to).replace(/\r?\n$/, '');
+	/** The blank line two slides put side by side with none between them need after index `i`, or one
+	 *  could read into the other. */
+	const parting = (i: number) => {
+		const [above, below] = [slides[i], slides[i + 1]];
+		if (!above || !below || isBlankText(order[i].text) || isBlankText(order[i + 1].text)) return '';
+		if (source.slice(above.to, below.from).includes('\n')) return '';
+		return eol + source.slice(source.lastIndexOf('\n', below.from - 1) + 1, below.from);
+	};
 	const move: SlideMove = { writes: [], at: 0 };
+	const first = Math.min(from, to);
 	let grown = 0;
-	for (let i = first; i <= last; i++) {
-		const slide = slides[i];
-		const taken = slides[i === to ? from : from < to ? i + 1 : i - 1];
-		const before = i === first && touches(i - 1) ? eol : '';
-		const after = touches(i) ? eol : '';
-		if (i === to) move.at = slide.from + grown + before.length;
-		const text = before + unended(taken.text) + after;
-		move.writes.push({ from: slide.from, to: slide.from + room(slide), text });
-		grown += before.length + room(taken) + after.length - room(slide);
+	for (let i = first; i <= Math.max(from, to); i++) {
+		const start = slides[i].from;
+		const old = linesOf(slides[i]);
+		const before = i === first ? parting(i - 1) : '';
+		const text = before + linesOf(order[i]) + parting(i);
+		if (i === to) move.at = start + grown + before.length;
+		move.writes.push({ from: start, to: start + old.length, text });
+		grown += text.length - old.length;
 	}
 	return move;
 }
 
 /** The index a slide at `from` lands at when it's dropped at `slot`, the gap before slide `slot`. */
 export const landsAt = (from: number, slot: number) => (slot > from ? slot - 1 : slot);
-
-/** `text` without the line ending it closes with. */
-const unended = (text: string) => text.replace(/\r?\n$/, '');
