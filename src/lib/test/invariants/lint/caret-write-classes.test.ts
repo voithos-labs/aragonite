@@ -75,10 +75,8 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}code/CodeBlock.svelte :: <module>`]:
 		'exact: an edit’s caret, and the landing `parkCaret` resolved',
 	[`${BLOCKS}code/CodeBlock.svelte :: onBeforeInput`]: 'exact: an edit’s caret',
-	[`${BLOCKS}text/TextEditableBlock.svelte :: <module>`]:
-		'exact: an edit’s caret, and the landing `parkCaret` resolved',
-	[`${BLOCKS}text/TextEditableBlock.svelte :: landRestoredCaret`]:
-		'exact: a stored selection’s caret',
+	[`${BLOCKS}text/TextEditableBlock.svelte :: landCaret`]:
+		'exact: an edit’s caret, a stored one, and the landing `parkCaret` resolved',
 	[`${BLOCKS}text/text-render.ts :: restoreCaret`]: 'exact: the caret a render carried',
 	[`${BLOCKS}text/typed-input.ts :: <module>`]: 'exact: a typed edit’s caret',
 	[`${BLOCKS}text/widget-interaction.ts :: restoreCaret`]: 'exact: the offset its caller resolved',
