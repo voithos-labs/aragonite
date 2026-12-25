@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { imeOwnsInput } from '../../../browser/composition';
+	import type { CaretClamp } from '../../../browser/caret-writer';
 	import { getContext, onDestroy, untrack } from 'svelte';
 	import {
 		type AmbientPrefix,
@@ -17,7 +18,7 @@
 	import { trimTrailingLineEnding } from '../../../core/lines';
 	import { FALLBACK_CONTENT_WIDTH } from '../../../windowing/typography-estimates';
 	import { inlineMarkForCommand } from '../../../schema/inline-construct-policy';
-	import { demoteEmptyAtxHeading, hardBreakAt, insertLiteralTab } from './text-keydown';
+	import { demoteEmptyAtxHeading, hardBreakAt, insertLiteralTab, isLeftOf } from './text-keydown';
 	import {
 		demoteToParagraph,
 		headingLevelOf,
@@ -192,6 +193,8 @@
 	});
 	// Set on the block's first focus: until then a render has no shown marker to re-apply.
 	let caretHasEntered = false;
+	// The block as the caret last stood in it: a write can put another here and land the caret elsewhere.
+	let caretStoodIn: NodeView | null = null;
 
 	const compositionSeat = createCompositionSeat({
 		getNode: () => node,
@@ -204,7 +207,7 @@
 		getEl: () => el ?? null,
 		showsSource: () => widgetInteraction.isRevealing(),
 		backend: cursor,
-		landCaret: (offset, clamp) => widgetInteraction.restoreCaret(offset, clamp),
+		landCaret,
 		getNode: () => node,
 		getLabel: () => titleRow?.label,
 		getMyPath: () => myPath,
@@ -659,8 +662,13 @@
 		afterSelectionRemoved
 	};
 
+	function landCaret(offset: number, clamp: CaretClamp): void {
+		caretStoodIn = node;
+		widgetInteraction.restoreCaret(offset, clamp);
+	}
+
 	export function landRestoredCaret(offset: number): void {
-		widgetInteraction.restoreCaret(offset, 'reachable');
+		landCaret(offset, 'reachable');
 	}
 	void ({ landRestoredCaret } satisfies LandsRestoredCaret);
 
@@ -708,7 +716,7 @@
 			// Restored only while this block has focus: a commit on blur also sets a pending offset,
 			// and restoring it would pull the selection back. Cleared either way.
 			const applied = consumePendingRestore(el ?? null, pendingCursorOffset, (offset) =>
-				widgetInteraction.restoreCaret(offset, 'exact')
+				landCaret(offset, 'exact')
 			);
 			tracePendingCursorConsume(pendingCursorOffset, applied);
 			pendingCursorOffset = null;
@@ -851,11 +859,13 @@
 
 	function onFocus(): void {
 		caretHasEntered = true;
+		caretStoodIn = node;
 		syncCaretChrome();
 	}
 
 	function demoteEmptyHeadingOnBlur(): void {
 		if (readOnly || node.kind !== 'heading' || editableSurface.isDetached()) return;
+		if (!caretStoodIn || !isLeftOf(caretStoodIn, node)) return;
 		const demoted = demoteEmptyAtxHeading(node.raw, getContentRange(node));
 		if (!demoted) return;
 		void writeText({
