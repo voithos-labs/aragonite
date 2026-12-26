@@ -24,7 +24,7 @@ no focus.
   not at the end of the block.
 - Click below a document ending in a list: the caret lands at the end of the last item.
 - "Below" starts under the trailing row: the strip directly beneath the last block belongs
-  to the "add a line below" row, whose click appends a paragraph instead (its own contract,
+  to the "add a line below" row, whose click has its own rule (`block-menu.md`,
   not this file's), and the dead-space rule holds for everything under it.
 - Click in the block list's own padding under a host layout that pads it
   (`?paddedList=on`): the caret lands at the end of that line, same as the root's padding.
