@@ -1,21 +1,23 @@
 /**
  * Enter completion: a lone typed line that means a block once complete (a header row, a lone
  * `$$`) becomes the canonical lines of that block. The block types an editor's plugins contribute
- * answer first, then the table's own completer.
+ * answer first, then the built-in ones: the table's on Enter, the divider's as it is typed.
  */
 
 import type { GrammarView } from './block-openers';
 import { tryCompleteTableRow } from '../core/parsers/table-completion';
+import { tryCompleteThematicBreak } from '../core/parsers/thematic-break-completion';
 
 /**
  * The replacement, as lines with no line endings: the Enter handler attaches the block's own, else
- * the document's. `caret.path` is the child indices inside the new block, empty for the block itself,
+ * the document's. `caret.block` is which of the new blocks holds the caret, the first when left out;
+ * `caret.path` is the child indices inside that block, empty for the block itself,
  * and `line`/`column` are a position inside that node. Line-relative rather than a byte offset
  * because the Enter handler picks the line ending afterwards, so only it can count bytes.
  */
 export interface CompletionResult {
 	lines: string[];
-	caret: { path: number[]; line: number; column: number };
+	caret: { block?: number; path: number[]; line: number; column: number };
 }
 
 export interface BlockCompleter {
@@ -47,5 +49,5 @@ export function completeLineOnType(line: string, grammar: GrammarView): Completi
 		const claim = completer.tryComplete(line);
 		if (claim) return claim;
 	}
-	return null;
+	return tryCompleteThematicBreak(line);
 }
