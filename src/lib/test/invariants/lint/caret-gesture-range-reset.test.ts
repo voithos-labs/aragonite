@@ -76,7 +76,7 @@ const NON_CARET_PRESS_FILES: Record<string, string> = {
 	'src/lib/components/overlays/SelectionHandles.svelte':
 		'starts a selection handle drag, which moves a range end; places no caret',
 	'src/lib/components/TailInsert.svelte':
-		'swallows the press so no caret seats under it; the paragraph it mints focuses itself',
+		'swallows the press so no caret seats under it; the click lands the caret, in the text above or in the paragraph it mints',
 	'src/lib/components/menu/BlockMenu.svelte':
 		'swallows the press on its rows so the caret it inserts at keeps focus',
 	'src/lib/components/menu/InlineMenuHost.svelte':

@@ -25,6 +25,7 @@ import {
 	waitingAboveClosedBy,
 	type GrammarView
 } from '../schema/block-openers';
+import { followsTaskMarker } from '../tree-operations/list/task-paragraph';
 import { refusedWrite, withStoredCaret } from './stored-caret';
 import {
 	completeLineOnType,
@@ -34,6 +35,7 @@ import {
 
 export interface EnterCompletion {
 	replacement: CstNode[];
+	replacementIndex: number;
 	caret: { path: number[]; offset: number };
 }
 
@@ -44,7 +46,8 @@ export function withEnterCompletion(
 	childAt: (index: number) => NodeView | undefined,
 	grammar: GrammarView,
 	getLineEnding: () => LineEnding,
-	peersWaiting: () => boolean
+	peersWaiting: () => boolean,
+	getOwner?: () => NodeView | undefined
 ): BlockEditActions {
 	/** `snapshotOffset` is where undo puts the caret back: the line's end on Enter, where the
 	 *  keystroke began on type. */
@@ -52,7 +55,7 @@ export function withEnterCompletion(
 		blockEdit.replaceBlock(
 			index,
 			completion.replacement,
-			{ replacementIndex: 0, ...completion.caret },
+			{ replacementIndex: completion.replacementIndex, ...completion.caret },
 			{ snapshotOffset }
 		);
 	return {
@@ -72,6 +75,8 @@ export function withEnterCompletion(
 			const typed = node && { ...node, raw: text };
 			const completion = planTypedCompletion(typed, caret, grammar, getLineEnding());
 			if (!completion) return refusedWrite();
+			const opensDivider = completion.replacement[0].kind === 'thematicBreak';
+			if (opensDivider && followsTaskMarker(getOwner?.(), index)) return refusedWrite();
 			// A line that closes an opener waiting above finishes that block and opens none.
 			const lines = displayLines(text).map((line) => line.text);
 			const above = (i: number) => childAt(i)!;
@@ -129,7 +134,9 @@ function planCompletion(
 	// A completion of only blank lines would replace the typed line with a delete; the check is per
 	// node because blank lines parse back as empty paragraphs.
 	if (replacement.every((node) => isBlankText(node.raw))) return null;
-	return { replacement, caret: resolveCaret(replacement[0], claim.caret) };
+	const replacementIndex = claim.caret.block ?? 0;
+	const caret = resolveCaret(replacement[replacementIndex], claim.caret);
+	return { replacement, replacementIndex, caret };
 }
 
 /** The completer's line and column as a byte offset inside the node its path addresses. Resolved

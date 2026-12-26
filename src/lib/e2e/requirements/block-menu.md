@@ -1,8 +1,9 @@
 # Feature: the trailing insert row and the block menu
 
-Below the last block sits a full-width, invisible row: a click on it appends an empty paragraph
-and lands the caret there, so there is always somewhere to write after a table, a fence or an
-equation. It shows no control of its own, since the row itself is the control, and a drag
+Below the last block sits a full-width, invisible row. Under text (a paragraph, a heading, or a
+list or quote ending in one) a click on it lands the caret at the end of that text and adds nothing.
+Under anything else it appends an empty paragraph and lands the caret there, so there is always
+somewhere to write after a picture, a table, a fence or an equation. It shows no control of its own, since the row itself is the control, and a drag
 that starts on it is the editor's own drag-select, like one from any other margin. A right-click
 on a paragraph opens the clipboard rows with an "Insert block" flyout (`context-menu-insert.md`);
 a right-click on a non-prose block opens that block's actions (its kind's registered rows, then
@@ -14,6 +15,10 @@ step aside.
 
 - clicking the tail row on a document ending in a code block appends a paragraph, and the next
   keys type into it
+- clicking the tail row again, with that paragraph still empty, lands in it and adds no other
+- clicking the tail row under a paragraph, a heading, a list or a quote changes no byte, and the next
+  keys type at the end of its text
+- with every block selected, a click on the tail row ends the selection, so the next key replaces nothing
 - a drag that starts on the tail row selects into the block above it and appends nothing: the
   row's click is for a click that stayed put
   - Miss-analysis: the tail row's tests all clicked it, and the drag tests all started in a

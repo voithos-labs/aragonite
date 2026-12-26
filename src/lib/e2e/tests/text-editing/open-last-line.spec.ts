@@ -46,13 +46,13 @@ test.describe('text editing, a last line with no line break', () => {
 				expect(await editor.parseConverged()).toBe(true);
 			});
 
-			await test.step('a click on the row below the last line adds a paragraph', async () => {
+			await test.step('a click on the row below the last line writes at its end', async () => {
 				await nextRow(editor, 'one');
 				await page.locator('.editor-tail-row').click();
 				await page.keyboard.type('x');
 
-				await expect.poll(async () => trimEnding(await editor.bridge.getSource())).toBe('one\n\nx');
-				expect(await editor.bridge.getBlockCount()).toBe(2);
+				await expect.poll(async () => trimEnding(await editor.bridge.getSource())).toBe('onex');
+				expect(await editor.bridge.getBlockCount()).toBe(1);
 				expect(await editor.parseConverged()).toBe(true);
 			});
 

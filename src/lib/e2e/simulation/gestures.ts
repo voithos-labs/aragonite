@@ -186,6 +186,14 @@ export class Gestures {
 		}
 	}
 
+	async typeDivider(): Promise<void> {
+		const { editor, tracker } = this.ctx;
+		await this.typeText('--');
+		await editor.typeSlowly('-');
+		await editor.bridge.waitForSourceMatches(/\n---\n\n\n$/);
+		tracker.resync(await editor.bridge.getSource());
+	}
+
 	/** The first character resyncs, because the marker appears with it, and the rest is predicted.
 	 *  Nests deeper than `typeText` can. */
 	typeFreshItem(text: string): Promise<void> {

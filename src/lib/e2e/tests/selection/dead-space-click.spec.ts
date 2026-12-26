@@ -2,7 +2,11 @@ import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { waitForFirstImageLoaded } from '../blocks/image/helpers';
 import { pointAtRaw, pointInGap } from '../../text-runs';
-import { expectBarBesideWidget } from '../../carets-showing';
+import {
+	browserCaret,
+	expectBarBesideWidget,
+	oneCaretOnTheBrowsersLine
+} from '../../carets-showing';
 
 // Clicks in the root's own padding and below the last block
 // (`requirements/selection/dead-space-click.md`). Both must place a caret: focusing the root
@@ -90,6 +94,51 @@ test.describe('dead-space clicks place a caret', () => {
 
 		expect((await editor.bridge.getSource()).trim().endsWith('!')).toBe(false);
 	});
+
+	for (const { name, source, block } of [
+		{ name: 'a paragraph', source: `${'alpha '.repeat(60).trim()}\n`, block: 0 },
+		{
+			name: 'a paragraph under another',
+			source: `Above\n\n${'alpha '.repeat(60).trim()}\n`,
+			block: 1
+		},
+		{ name: 'a quote', source: `> ${'alpha '.repeat(60).trim()}\n`, block: 0 },
+		{ name: 'a list item', source: `- ${'alpha '.repeat(60).trim()}\n`, block: 0 }
+	]) {
+		for (const line of [0, 1]) {
+			test(`a click beside wrapped line ${line + 1} of ${name} draws the caret on that line`, async () => {
+				await editor.loadContent(source);
+				const text = await editor
+					.getBlock(block)
+					.locator('.text-editable-block')
+					.or(editor.getBlock(block))
+					.last()
+					.evaluate((el) => {
+						const range = document.createRange();
+						range.selectNodeContents(el);
+						const tops = [
+							...new Set(
+								[...range.getClientRects()]
+									.filter((r) => r.width > 40)
+									.map((r) => Math.round(r.top))
+							)
+						];
+						const rect = [...range.getClientRects()].find((r) => r.width > 40)!;
+						return { tops, height: rect.height };
+					});
+				expect(text.tops.length).toBeGreaterThan(2);
+				const y = text.tops[line] + text.height / 2;
+				const margin = await rightMargin(editor, block, y);
+
+				await editor.page.mouse.click(margin.x, margin.y);
+				await oneCaretOnTheBrowsersLine(editor.page);
+				const caret = await browserCaret(editor.page);
+
+				expect(caret.top).toBeLessThan(y);
+				expect(caret.bottom).toBeGreaterThan(y);
+			});
+		}
+	}
 
 	test('a click below a list lands the caret at the end of its last item', async () => {
 		await editor.loadContent('lead\n\n- one\n- two\n');

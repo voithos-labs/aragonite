@@ -12,7 +12,7 @@
 	import { setContext, onMount, onDestroy, untrack } from 'svelte';
 	import { rendered } from '../rendered';
 	import '../styles/editor.css';
-	import type { BlockComponent } from '../block-component';
+	import { CURSOR_END, type BlockComponent } from '../block-component';
 	import type { AnyBlockKind, Document } from '../core/nodes';
 	import type { EditorProps } from './editor-component-props';
 	import type { EditorInstance, EditorDiagnostics, InsertMarkdownOptions } from '../editor-props';
@@ -40,6 +40,7 @@
 	import { createCompositionTracker } from '../browser/composition';
 	import { caretBoxOf, caretRectAtRaw } from '../browser/visual-lines';
 	import { docPathFrom } from '../core/coordinate-spaces';
+	import { endsInProse } from '../schema/page-role';
 	import { changesBetween } from '../tree-operations/byte-changes';
 	import { createAutoPairRecord } from './blocks/text/auto-pair-record';
 	import { createScrollOwner } from '../windowing/scroll-owner';
@@ -1806,6 +1807,13 @@
 	}
 
 	// The caret search a click on empty space runs, minus the event checks a host has done.
+	function landInText(): boolean {
+		const index = doc.children.length - 1;
+		if (index < 0 || !endsInProse(doc.children[index], reading)) return false;
+		void caretLanding.land({ path: docPathFrom([index]), offset: CURSOR_END });
+		return true;
+	}
+
 	function placeCaretAtPoint(x: number, y: number): boolean {
 		return editorEl ? rootGestures.placeCaretAtPoint(editorEl, x, y) : false;
 	}
@@ -2351,7 +2359,12 @@
 		<SelectionHandles finger={() => fingerPress} {getBlockComponent} />
 	{/if}
 	<!-- A sibling of the block list, like the header. -->
-	<TailInsert {blockEdit} childCount={doc.children.length} readOnly={effectiveMode === 'reading'} />
+	<TailInsert
+		{blockEdit}
+		childCount={doc.children.length}
+		readOnly={effectiveMode === 'reading'}
+		{landInText}
+	/>
 	{#if blockMenu}
 		<BlockMenu
 			x={blockMenu.x}

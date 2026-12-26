@@ -67,8 +67,7 @@ export const BIOLOGY_NOTE: NoteFixture = {
 
 		await g.typeText('Summary follows the divider.');
 		await g.pressEnter();
-		await g.typeText('---');
-		await g.pressEnter();
+		await g.typeDivider();
 
 		await g.insertImage('chloroplast diagram', '/test-fixtures/sample.png');
 		await g.resizeImage('right', 2);

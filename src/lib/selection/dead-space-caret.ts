@@ -21,7 +21,8 @@ import {
 import { placeGapCaret } from './place-caret';
 import { rangeHolder } from './held-selection';
 import { canGapStop, type GapStopScope } from './gap-caret';
-import { caretOffsetAtPoint, elementAtPoint } from '../browser/point';
+import { caretOffsetAtPoint, caretPositionInElement, elementAtPoint } from '../browser/point';
+import { softWrapAt } from '../browser/visual-lines';
 import type { CaretPosition, SelectionEndpoint } from './primitives';
 import type { LandingOutcome } from './caret-landing';
 import { docPathFrom } from '../core/coordinate-spaces';
@@ -120,7 +121,8 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 		// A caret target inside a grid needs `focusByPath`; declining a block that lacks it keeps
 		// the selection intact.
 		if (landing.path.length > 0 && !component.focusByPath) return null;
-		return { path: hit.path, landing, component, probeX, probeY };
+		const wrappedLine = landing.path.length === 0 ? lineWrappingAt(hit, probeX, probeY) : null;
+		return { path: hit.path, landing, component, probeX, probeY, wrappedLine };
 	}
 
 	// Every read happens before the returned call places anything: placing a caret can close a
@@ -156,16 +158,27 @@ export function createDeadSpaceCaret(deps: DeadSpaceCaretDeps): DeadSpaceCaret {
 				});
 			};
 		}
-		const { landing, component } = target;
+		const { landing, component, wrappedLine } = target;
 		return () => {
 			// The reset waits for a known caret target, so a declined point ends no range here; a
 			// click's press ends one wherever a block is near (`editor-root/gestures.ts`).
 			deps.resetSelectionForClick();
 			// Both calls end a live range (`selection/place-caret.ts`); `focusByPath` reaches the
 			// leaf's own `focus`.
-			if (landing.path.length === 0) component.focus(landing.offset);
-			else component.focusByPath!(landing.path, landing.offset);
+			if (landing.path.length === 0) {
+				component.focus(landing.offset);
+				if (wrappedLine) showAtLineEnd(component, wrappedLine, landing.offset);
+			} else component.focusByPath!(landing.path, landing.offset);
 		};
+	}
+
+	function showAtLineEnd(component: BlockComponent, surface: HTMLElement, offset: number): void {
+		const writer = deps.gapScope.caretWriter;
+		writer.placeCaretAtRaw(surface, offset - 1, { clamp: 'reachable' });
+		writer.moveCaretToLineEdge('end');
+		if (component.getCursorOffset() !== offset) {
+			writer.placeCaretAtRaw(surface, offset, { clamp: 'reachable' });
+		}
 	}
 
 	function dropAt(root: HTMLElement, x: number, y: number): DropPoint | null {
@@ -247,6 +260,7 @@ type PointTarget =
 			component: BlockComponent;
 			probeX: number;
 			probeY: number;
+			wrappedLine: HTMLElement | null;
 	  };
 
 /** The root-level gap a `y` outside every block's box names. Below the last block is excluded:
@@ -281,6 +295,14 @@ function pressedOnBlockContent(root: HTMLElement, x: number, y: number): boolean
 	if (!(direct instanceof Element) || isDeadSpace(root, direct)) return false;
 	const host = direct.closest('[data-block-path]');
 	return host !== null && host !== direct;
+}
+
+function lineWrappingAt(hit: BlockHit, x: number, y: number): HTMLElement | null {
+	const surface = hit.charSurface;
+	const at = surface && caretPositionInElement(surface, x, y);
+	if (!surface || !at) return null;
+	const wrap = softWrapAt({ startContainer: at.node, startOffset: at.offset }, surface);
+	return wrap && y < (wrap.before.bottom + wrap.after.top) / 2 ? surface : null;
 }
 
 /** Where the caret goes for a hit: an inner child path (empty for a text block) and the offset
