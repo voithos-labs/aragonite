@@ -1,5 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
+import { engineSupports } from '../../browser-engine';
+import { edgeKey } from '../../platform-keys';
 import { waitForFirstImageLoaded } from '../blocks/image/helpers';
 import { pointAtRaw, pointInGap } from '../../text-runs';
 import {
@@ -131,11 +133,21 @@ test.describe('dead-space clicks place a caret', () => {
 				const margin = await rightMargin(editor, block, y);
 
 				await editor.page.mouse.click(margin.x, margin.y);
-				await oneCaretOnTheBrowsersLine(editor.page);
-				const caret = await browserCaret(editor.page);
+				if (engineSupports(editor.page, 'caretScreenshot')) {
+					await oneCaretOnTheBrowsersLine(editor.page);
+					const caret = await browserCaret(editor.page);
+					expect(caret.top).toBeLessThan(y);
+					expect(caret.bottom).toBeGreaterThan(y);
+				}
 
-				expect(caret.top).toBeLessThan(y);
-				expect(caret.bottom).toBeGreaterThan(y);
+				const focus = async () => {
+					await editor.waitForRenderFlush();
+					return (await editor.bridge.getSelectionPaths())!.focus;
+				};
+				const clicked = await focus();
+				await editor.page.keyboard.press(edgeKey('lineStart'));
+				await expect.poll(async () => (await focus()).offset).toBeLessThan(clicked.offset);
+				if (line === 0) expect((await focus()).offset).toBe(0);
 			});
 		}
 	}
