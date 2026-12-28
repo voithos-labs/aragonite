@@ -37,6 +37,36 @@ test.describe('decoration mark overlay', () => {
 		]);
 	});
 
+	for (const mode of ['source', 'live'] as const) {
+		test(`a mark over formatted words paints one rect across the line, ${mode} mode`, async ({
+			page
+		}) => {
+			const source = 'plain **bold** *it* `code` ~~del~~ [link](http://a.b) end';
+			await editor.setPresentationMode(mode);
+			await editor.loadContent(`${source}\n`);
+			await page.evaluate((end) => {
+				(window as any).__test.docPaint.add({
+					name: 'e2e-formatted',
+					provide: () => [{ type: 'mark', path: [0], start: 0, end, class: 'e2e-mark' }]
+				});
+			}, source.length);
+			const overlay = page.locator('.decoration-overlay.e2e-mark');
+			await expect(overlay).toHaveCount(1);
+			const boxes = await page.evaluate(
+				(end) => (window as any).__test.rects.rangeRects([0], 0, end).length,
+				source.length
+			);
+			expect(boxes).toBe(1);
+			const box = (await overlay.boundingBox())!;
+			const first = await textRunRect(page, 'plain', { path: [0] });
+			const last = await textRunRect(page, 'end', { path: [0] });
+			expect([box.x, box.x + box.width]).toEqual([
+				expect.closeTo(first.left, 0),
+				expect.closeTo(last.right, 0)
+			]);
+		});
+	}
+
 	test('a mark over several lines of the text paints each of them', async ({ page }) => {
 		await editor.loadContent('one two\nthree\n\n```\nab\ncd\nef\n```\n');
 		await page.evaluate(() => {
