@@ -155,6 +155,8 @@ The answer is the word processor's: the byte takes the format of the visible cha
 
 If no candidate passes, it declines and the browser's own placement stands. That's the honest fallback, since it's where the byte was going anyway.
 
+One case skips all of this. When a typed marker finishes on a space that was already there, the caret moves past it, but the next byte still goes right after the marker (`structural-edits.md` § Marker completion).
+
 ## 7. Leaving the block
 
 `src/lib/caret/sticky-column.ts` :: `classifyStickyKey`. The caret leaves the block with an Up or Down arrow. Within one block the browser remembers your column across vertical moves; across blocks it doesn't (each block is its own contenteditable), so the editor does. The rule is decided from the key alone:
