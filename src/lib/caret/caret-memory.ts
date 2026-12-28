@@ -12,10 +12,12 @@ import { classifyCaretKey, type EdgeAffinity } from './edge-affinity';
 import { createPendingMarks, type BlockPendingMarks } from './pending-marks';
 import { createPendingBreak, type BlockPendingBreak } from './pending-break.svelte';
 import { createHeldSpace, type HeldSpaceView } from './held-space';
+import { createTypedRun, type TypedRunRecord } from './typed-run';
 import {
 	createInsertionRecords,
 	type HeldInsertion,
 	type InsertionPlacement,
+	type InsertionRecord,
 	type PreviewInsertion
 } from './next-insertion';
 import type { AnyCommandId } from '../schema/command-id';
@@ -50,6 +52,8 @@ export interface CaretMemory {
 	/** The space typed at a hidden closer while the caret still means inside; anything that names
 	 *  a side ends it, a format toggle included, which leaves the construct. */
 	readonly heldSpace: { forBlock(block: object): HeldSpaceView };
+	/** What was typed so far, while a marker it finished holds the caret past it. */
+	readonly typedRun: Omit<TypedRunRecord, keyof InsertionRecord>;
 	/** Takes what the next insertion in `block` spends, with the caret's side and what the block does
 	 *  to an insertion (`placement`), so a route that forgets the memory can spend them. */
 	holdInsertion(block: object, placement?: InsertionPlacement): HeldInsertion;
@@ -97,9 +101,10 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 	const pendingMarks = createPendingMarks();
 	const pendingBreak = createPendingBreak();
 	const heldSpace = createHeldSpace();
+	const typedRun = createTypedRun();
 	// Everything the next insertion spends, in the order each applies: the marks wrap the inserted
 	// text before the open line's break goes in ahead of it. A new kind of record is one more entry.
-	const records = createInsertionRecords([pendingMarks, pendingBreak, heldSpace]);
+	const records = createInsertionRecords([pendingMarks, pendingBreak, heldSpace, typedRun]);
 
 	function dropColumn(): void {
 		// Runs on nearly every keystroke, so the enabled check short-circuits first.
@@ -118,11 +123,12 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 		deps.onChange?.();
 	}
 
-	// Promised marks and a held space belong to one side of the caret.
+	// Promised marks and a held space belong to one side of the caret, a typed run to its spot.
 	function settleSide(next: EdgeAffinity | null): void {
 		const moved = !sameSide(side, next);
 		side = next;
-		const ended = [records.end(pendingMarks), records.end(heldSpace)].includes(true);
+		const own = [pendingMarks, heldSpace, typedRun];
+		const ended = own.map((record) => records.end(record)).includes(true);
 		if (ended || moved) changed();
 	}
 
@@ -138,6 +144,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 					// mark past it, as at any caret.
 					const ownChord = heldSpace.holdsInside(kind);
 					records.end(heldSpace);
+					records.end(typedRun);
 					if (!ownChord) pendingMarks.toggle(block, kind, records.holds(pendingMarks));
 					changed();
 				},
@@ -175,6 +182,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 				};
 			}
 		},
+		typedRun,
 		holdInsertion: (block, placement) => records.hold(block, side, placement),
 		previewInsertion: (block, placement) => records.preview(block, side, placement),
 		changeCount: () => changes + records.holdChanges(),

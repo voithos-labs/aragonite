@@ -7,7 +7,8 @@ import type {
 	ContainerEditActions,
 	ContentWrite,
 	FocusActions,
-	ListContext
+	ListContext,
+	TypedRunWrites
 } from '#lib/action-contracts.js';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { CstNode, Document } from '#lib/core/nodes.js';
@@ -138,6 +139,9 @@ export function makeTableStateAt(getDoc: () => Document, index: number): BlockLi
 	});
 }
 
+/** No typed run: every keystroke makes its own write. */
+const NO_RUN: TypedRunWrites = { goOn: () => null, start: (_key, write) => write() };
+
 // ── CommitScope stub ─────────────────────────────────────────────────────────
 
 /** Runs the real mutate against a live children array, recording commits and landing each one's
@@ -185,7 +189,7 @@ export function makeCommitScopeStub(
 			if (landing && 'path' in landing) await scope.land(landing);
 			return true;
 		},
-		typeIn: (_i, _offset, _history, work) => work(),
+		typeIn: (_i, _offset, _history, work) => work(NO_RUN),
 		typeLeaf: () => ({ wrote: false }),
 		peersWaiting: () => false,
 		overWaiting: () => null,
@@ -305,7 +309,7 @@ export function makeStubContainerEdit(): ContainerEditActions {
 		commitContainer: vi.fn(),
 		lineEnding: () => '\n',
 		partedBelow: () => true,
-		typingKeystroke: vi.fn((_path, _offset, _key, _history, work) => work()),
+		typingKeystroke: vi.fn((_path, _offset, _key, _history, work) => work(NO_RUN)),
 		typeLeaf: vi.fn(() => ({ wrote: false as const })),
 		land: vi.fn(async () => 'placed' as const),
 		removeWhole: vi.fn(async () => false),
@@ -321,8 +325,13 @@ export function makeStubController(): UndoController & PasteCommitCoordinator {
 		sharing: createSharingState(),
 		// Runs the work: the undo entry is the stubbed half, the bytes are not.
 		typingKeystroke: vi.fn(
-			(_path: unknown, _offset: number, _key: string, _history: unknown, work: () => unknown) =>
-				work()
+			(
+				_path: unknown,
+				_offset: number,
+				_key: string,
+				_history: unknown,
+				work: (run: TypedRunWrites) => unknown
+			) => work(NO_RUN)
 		),
 		flushDebouncedCheckpoint: vi.fn(),
 		undoStep: vi.fn(async (_seed: unknown, run: () => Promise<unknown>) => void (await run())),
