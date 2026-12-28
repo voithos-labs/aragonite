@@ -16,6 +16,13 @@ import {
 
 const [A, B, C] = PICTURES;
 
+const peerWrites = (page: Page, from: number, to: number, insert: string) =>
+	page.evaluate(([from, to, insert]) => (window as any).__test.peerWrite(from, to, insert), [
+		from,
+		to,
+		insert
+	] as const);
+
 const hostSelects = (page: Page, at: number) =>
 	page.evaluate((at) => (window as any).__test.view.select(at) as Promise<boolean>, at);
 
@@ -46,6 +53,17 @@ test.describe('a caret landing on a slide’s picture selects it', () => {
 			await hostSelects(page, source.indexOf(B) + of);
 			await expectSelected(page, 2);
 		});
+
+	test('a picture already selected, through a peer’s write in the carousel', async ({ page }) => {
+		const editor = await openCarousel(page);
+		await editor.focusBlockAtPath([1, 2], 0);
+		await expectSelected(page, 2);
+		const title = carouselDoc().indexOf('Hike');
+		await peerWrites(page, title, title, 'Q');
+		await editor.bridge.waitForSourceContains('QHike');
+		await editor.waitForRenderFlush();
+		await expectSelected(page, 2);
+	});
 
 	test('an undo that lands on it', async ({ page }) => {
 		const editor = await openCarousel(page);
@@ -88,6 +106,32 @@ test.describe('a caret that stays one', () => {
 		await caretBeside(editor, 2);
 		await page.keyboard.type('z');
 		await editor.bridge.waitForSourceContains(`${B}z`);
+	});
+
+	test('after Escape, through a peer’s write in the carousel', async ({ page }) => {
+		const editor = await openCarousel(page);
+		await caretBeside(editor, 2);
+		const title = carouselDoc().indexOf('Hike');
+		await peerWrites(page, title, title, 'Q');
+		await editor.bridge.waitForSourceContains('QHike');
+		await editor.waitForRenderFlush();
+		await expect(pictureUi(page)).toHaveCount(0);
+		await page.keyboard.type('z');
+		await editor.bridge.waitForSourceContains(`${B}z`);
+	});
+
+	test('where a peer took the selected slide, so the next letter replaces no other', async ({
+		page
+	}) => {
+		const editor = await openCarousel(page);
+		await editor.focusBlockAtPath([1, 2], 0);
+		await expect(pictureUi(page)).toBeVisible();
+		const at = carouselDoc().indexOf(B);
+		await peerWrites(page, at, at + B.length + 2, '');
+		await editor.bridge.waitForSourceEquals(carouselDoc([A, C]));
+		await editor.waitForRenderFlush();
+		await page.keyboard.type('z');
+		await editor.bridge.waitForSourceContains(`z${C}`);
 	});
 
 	test('a host selecting a picture outside a carousel, or a slide in source mode', async ({

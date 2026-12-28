@@ -11,7 +11,7 @@ import type { CstNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { BlockComponent } from '../../block-component';
 import type { SourceSplice, SpliceCaret } from '../../action-contracts';
-import type { ScopedOpDescriptor } from '../../schema/operations';
+import type { OpDescriptor, ScopedOpDescriptor } from '../../schema/operations';
 import { docPathFrom } from '../../core/coordinate-spaces';
 import {
 	runsOf,
@@ -55,7 +55,7 @@ export function createByteSplice(
 ): (splice: SourceSplice) => Promise<boolean> {
 	// The caret the newest written splice puts down after its render, numbered by splice: a later
 	// one's bytes would leave an earlier one's byte stale, so the later one maps it and puts it down.
-	let pending: { at: SpliceLanding; seq: number; away: boolean } | null = null;
+	let pending: { at: SpliceLanding; seq: number; away: boolean; beside: boolean } | null = null;
 	let spliced = 0;
 	let newest = 0;
 	return (splice) => {
@@ -73,6 +73,7 @@ export function createByteSplice(
 		// Read before the write: with the person's focus elsewhere, what they left selected is kept
 		// without it, and no caret of the browser's is touched.
 		let away = false;
+		let beside = false;
 		// Until the read finds the first window, the event names the block the snapshot sits in.
 		const op: ScopedOpDescriptor = {
 			eventPath: docPathFrom([splice.snapshot.path[0] ?? 0]),
@@ -90,7 +91,7 @@ export function createByteSplice(
 			op,
 			history: splice.history ?? 'entry',
 			origin: splice.origin,
-			removal: splice.removal,
+			removal: splice.removal && true,
 			exact: splice.exact,
 			reach: () => reachOf(windows),
 			discardIfNoop: true,
@@ -115,7 +116,10 @@ export function createByteSplice(
 				// inside a write stays in front.
 				const gone = (at: number) => closed.dropped.filter((byte) => byte < at).length;
 				const past = (at: number) => offsetPastClosers(at - gone(at), closers);
-				if (splice.caret === 'keep') away = pending?.away ?? deps.caretLanding.away();
+				if (splice.caret === 'keep') {
+					away = pending?.away ?? deps.caretLanding.away();
+					beside = pending?.beside ?? !keepsWidget(deps, splice.changes);
+				} else beside = splice.removal === 'cut' || isDrop(splice.op);
 				const named =
 					splice.caret !== 'keep'
 						? splice.caret
@@ -129,7 +133,7 @@ export function createByteSplice(
 				if (!reading) return false;
 				heldBefore = { pending, newest };
 				if (caret) {
-					pending = { at: caret, seq, away };
+					pending = { at: caret, seq, away, beside };
 					newest = seq;
 				}
 				saved = { children: deps.doc.children, ids: deps.blockIds, refs: [...deps.blockRefs] };
@@ -173,6 +177,7 @@ export function createByteSplice(
 				return 'holds' in caret ? landingAt(laid, caret) : selectionAtBytes(laid, caret);
 			},
 			away: () => away,
+			beside: () => beside,
 			reveal: splice.reveal
 		});
 
@@ -274,6 +279,22 @@ function keptSelection(
 		return null;
 	return selectionBytes(deps.bytes.measured(), live);
 }
+
+/** Whether a widget is selected whole and `changes` leave it as it stands. */
+function keepsWidget(deps: EditorActionsDeps, changes: readonly Change[]): boolean {
+	const held = deps.selectionState.widgetRange();
+	if (!held) return false;
+	const end = (offset: number) => ({ path: held.path, offset });
+	const span = selectionBytes(deps.bytes.measured(), {
+		anchor: end(held.start),
+		focus: end(held.end)
+	});
+	if (!span || !('focus' in span)) return false;
+	return changes.every(({ from, to }) => to <= span.anchor || from >= span.focus);
+}
+
+/** Whether `op` is text dragged from elsewhere in the document. */
+const isDrop = ({ kind, detail }: OpDescriptor) => kind === 'paste' && !!detail?.drop;
 
 /** `at` past `changes`, then `past`. */
 function moved(

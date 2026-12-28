@@ -54,12 +54,12 @@ export interface LandOptions {
 	/** The tree generation the caller aimed at; read at the call when absent. */
 	stamp?: number;
 	/** The caret goes where a removal left it, which caret memory records past its forget. */
-	removal?: true | 'cut';
+	removal?: true;
 	/** The person was away when a write they didn't make landed: no caret is put down, and a range
 	 *  goes back into the selection state alone, with nothing of the browser's touched. */
 	away?: boolean;
-	/** A caret beside a slide's picture stays one: a cut's, where its paste goes back, and a dragged
-	 *  text's drop. */
+	/** A caret beside a slide's picture stays one: a cut's, where its paste goes back, a dragged
+	 *  text's drop, and one that stood there as someone else wrote. */
 	beside?: boolean;
 }
 
@@ -391,20 +391,16 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		const mounted = await descendTo(deps.root, mountPath, { current: at(stamp) });
 		if (generation !== stamp) return 'unplaced';
 		forgetFor(opts);
+		const caret = route === 'collapsed' ? caretAt(focus) : null;
+		const target = caret && componentAt(deps.root, caret.path);
 		// Reading mode has no caret, so a stored one lands as focus on its block, as a jump does.
-		const readingCaret = isReading() && route === 'collapsed' ? caretAt(focus) : null;
-		const readingTarget = readingCaret && componentAt(deps.root, readingCaret.path);
-		if (readingCaret && readingTarget) {
-			placeWithoutScrolling(() =>
-				focusWithoutCaret(readingTarget, readingCaret.path, readingCaret.offset)
-			);
+		if (caret && target && isReading()) {
+			placeWithoutScrolling(() => focusWithoutCaret(target, caret.path, caret.offset));
 			bringIntoView(mountPath, reveal);
 			return mounted ? 'applied' : 'unplaced';
 		}
-		const caret = route === 'collapsed' ? caretAt(focus) : null;
-		const slide = caret && componentAt(deps.root, caret.path);
-		const picked = () => !!caret && pickSlidePicture(slide, caret.path, caret.offset, opts);
-		if (placeWithoutScrolling(picked)) {
+		const picks = () => !!caret && pickSlidePicture(target, caret.path, caret.offset, opts);
+		if (placeWithoutScrolling(picks)) {
 			bringIntoView(mountPath, reveal);
 			return 'applied';
 		}

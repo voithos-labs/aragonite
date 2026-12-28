@@ -380,9 +380,8 @@ export function createUndoController(
 		stamp: number
 	): HeldLanding {
 		const { reveal, removal } = args;
-		const dropped = args.op?.kind === 'paste' && !!args.op.detail?.drop;
-		const beside = dropped || removal === 'cut';
-		const opts: LandOptions = { stamp, reveal, removal, away: args.away?.(), beside };
+		const [away, beside] = [args.away?.(), args.beside?.()];
+		const opts: LandOptions = { stamp, reveal, removal, away, beside };
 		return {
 			async place() {
 				try {
