@@ -541,6 +541,39 @@
 		}
 	}
 
+	/* A picture with nothing to show (missing, refused or not loaded yet) draws no box inside the
+	   frame, whatever a host's style gives it. */
+	.carousel[data-layout='strip']
+		:global(
+			.block-list
+				> .block-host:not(:first-child)
+				:is(.md-image-broken, .md-image-blocked, .md-image-placeholder)
+		) {
+		border: none;
+		background: none;
+	}
+	/* Alone in its slide it is the whole frame, its message in the middle. The `br` ends a line
+	   that ends with a picture, so a slide with text under one keeps room for the text. */
+	@supports (width: 1cqw) {
+		.carousel[data-layout='strip']
+			:global(
+				.block-list
+					> .block-host:not(:first-child)
+					> [data-picture-line]
+					> :is(.md-image-broken, .md-image-blocked, .md-image-placeholder):only-of-type:has(+ br)
+			) {
+			display: inline-grid;
+			place-content: center;
+			box-sizing: border-box;
+			min-width: 100cqw;
+			max-width: 100cqw;
+			min-height: 100cqh;
+			max-height: 100cqh;
+			margin: 0;
+			padding: 0;
+		}
+	}
+
 	.carousel-dots {
 		position: absolute;
 		top: 0;
