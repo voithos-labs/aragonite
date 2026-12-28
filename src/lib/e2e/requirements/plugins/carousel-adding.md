@@ -74,11 +74,17 @@ lands, the frame then showing it.
 
 - At a slide's end: the ring after that slide's dot, then a new slide after it
 - At a slide's start: the ring before that slide's dot, then a new slide before it
-- Over a selected picture: the ring before its dot, then the picture in its place
+- With a picture selected: the ring after its dot, then a new slide after it; nothing is replaced
 - On an empty carousel's blank slide: the wait in its line, then a blank line off both colon lines
 - At the title's end: the ring first, then the first slide
 
-Each time the caret lands after the picture, as for any paste, and the picture isn't selected.
+Each time the picture that landed is selected.
+
+- With a picture selected, two pictures pasted at once, one picture's Markdown, two pictures' Markdown,
+  the menu's Paste, and the picture itself copied and pasted: each lands after it, a slide a
+  picture, the last one selected and shown; one undo takes them away, the first picture selected again
+- Text pasted with a picture selected takes the picture's place
+- A picture selected outside a carousel (on its own, in a note, in a details block) is replaced
 
 - Three pictures pasted one after another: three slides, in that order
 - A picture smaller than the frame, and one larger: it waits at the size and place it lands at
@@ -87,7 +93,7 @@ Each time the caret lands after the picture, as for any paste, and the picture i
 - A failed paste: "Couldn't add n.png." with Retry and Dismiss, and no byte changes. Retry lands
   it at its slot, through the carousel's own add, so no caret is put after it. Dismiss takes the
   note away
-- A failed paste over a selected picture, retried: it lands beside that picture, which stays
+- A failed paste with a picture selected: that picture stays, selected; Retry lands the new one after it
 - A picture pasted in `Before`: the carousel draws no wait, and it lands in `Before`
 
 ## Miss-analysis
@@ -105,7 +111,8 @@ Each time the caret lands after the picture, as for any paste, and the picture i
   the wait rows checked the picture's source and the caption, never what the frame looked like
 - The frame's box stood 4px above the picture, taking the drop line up into the title line; the
   cue rows checked which edge held the line, not where it ran
-- No row pasted twice, so selecting what a paste brought would have lost the first picture unseen
+- The row for a paste over a selected picture held "in its place" as right, so adding pictures one
+  at a time lost the one each paste landed on, and no row pasted twice
 - A pasted picture showed no wait and no failure: the editor held a paste's import and told the
   box nothing, so the carousel drew only the waits it started itself, and the paste rows read
   only the bytes after

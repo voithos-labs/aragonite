@@ -102,15 +102,15 @@ const ROUTES: [string, string, (editor: PluginsPage) => Promise<unknown>, string
 		box('T', N, A, B)
 	],
 	[
-		'Ctrl+V over a selected picture',
+		'Ctrl+V with a picture selected',
 		DOC,
 		async (editor) => {
 			await editor.focusBlockAtPath([1, 1], A.length);
 			await editor.page.keyboard.press('Backspace');
 			await pastePicture(editor.page);
 		},
-		'0:n.png',
-		box('T', N, B)
+		'1:n.png',
+		box('T', A, N, B)
 	],
 	[
 		'Ctrl+V over a range from the first child into the second',

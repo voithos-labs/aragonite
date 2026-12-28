@@ -29,7 +29,10 @@ and no to plain text. The harness holds the first import until the spec releases
   with no child at all): it stands a blank line off both of the box's lines. Miss-analysis: every
   row pasted into a box that already had children, so no row saw the landing written flush.
 - Plain text pasted at A's end stays in A's line
-- A selected picture is replaced, not joined to
+- With A selected, a picture pasted is a new slide after it, and text pasted replaces it. In a box
+  that stacks its children a selected picture is replaced either way, as anywhere
+  (`test/plugins/takes-children.svelte.test.ts`). Miss-analysis: the row held the replaced picture
+  as right, so nothing asked what a person adding pictures one at a time loses
 
 ## User interactions
 

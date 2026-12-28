@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
-import { overlayDrift } from '../blocks/image/helpers';
 import {
 	caretBeside,
 	caretPath,
 	carouselDoc,
+	expectSelected,
 	expectShown,
 	openCarousel,
 	PICTURES,
@@ -15,14 +15,6 @@ import {
 // A caret landing on a carousel's picture (`requirements/plugins/carousel-caret.md`).
 
 const [A, B, C] = PICTURES;
-
-/** Slide `slide` holds the selected picture, its tools standing on it. */
-async function expectSelected(page: Page, slide: number) {
-	await expectShown(page, slide - 1);
-	await expect
-		.poll(() => overlayDrift(page, `[data-block-path='[1,${slide}]'] [data-image-widget]`))
-		.toBeLessThan(1);
-}
 
 const hostSelects = (page: Page, at: number) =>
 	page.evaluate((at) => (window as any).__test.view.select(at) as Promise<boolean>, at);

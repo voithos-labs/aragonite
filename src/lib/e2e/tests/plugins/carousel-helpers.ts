@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { edgeKey } from '../../platform-keys';
+import { overlayDrift } from '../blocks/image/helpers';
 import { PluginsPage } from './helpers';
 
 // Shared reads for the carousel specs, on `/test/plugins?seed=carousel`: the carousel is block 1,
@@ -83,6 +84,14 @@ export const arrowShows = (page: Page, which: 'previous' | 'next') =>
 
 /** Whether a picture is selected whole, its tools up. */
 export const pictureUi = (page: Page) => page.locator('[data-image-overlay]');
+
+/** Slide `slide` is shown and holds the selected picture, its tools standing on it. */
+export async function expectSelected(page: Page, slide: number): Promise<void> {
+	await expectShown(page, slide - 1);
+	await expect
+		.poll(() => overlayDrift(page, `[data-block-path='[1,${slide}]'] [data-image-widget]`))
+		.toBeLessThan(1);
+}
 
 /** A caret beside the picture that is slide `slide`, before or after it: Escape leaves the selected
  *  picture for one, and nothing else puts one there. */

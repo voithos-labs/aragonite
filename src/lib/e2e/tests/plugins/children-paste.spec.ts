@@ -139,13 +139,18 @@ test.describe('a paste at a caret in a box that takes children', () => {
 		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', A, N, B));
 	});
 
-	test('a selected picture is replaced, not joined', async ({ page }) => {
-		const editor = await open(page);
-		await editor.focusBlockAtPath([1, 1], A.length);
-		await page.keyboard.press('Backspace');
-		await pastePictures(page, [N]);
-		await expect.poll(() => editor.bridge.getSource()).toBe(box('T', N, B));
-	});
+	for (const [what, paste, after] of [
+		['a picture', (page: Page) => pastePictures(page, [N]), box('T', A, N, B)],
+		['text', (page: Page) => pasteText(page, 'hello'), box('T', 'hello', B)]
+	] as const)
+		test(`${what} pasted with A selected`, async ({ page }) => {
+			const editor = await open(page);
+			await editor.focusBlockAtPath([1, 1], A.length);
+			await page.keyboard.press('Backspace');
+			await expect(page.locator('[data-image-overlay]')).toBeVisible();
+			await paste(page);
+			await expect.poll(() => editor.bridge.getSource()).toBe(after);
+		});
 
 	test('the alt field keeps the browser’s own paste', async ({ page }) => {
 		const editor = await open(page);

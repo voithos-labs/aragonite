@@ -45,7 +45,7 @@ import {
 } from '../../selection/range-bytes';
 import { pathsEqual } from '../../selection/path-math';
 import { titleRowOwner } from '../../selection/range-coverage';
-import type { EditorSelection } from '../../selection/primitives';
+import type { EditorSelection, SelectionPoint } from '../../selection/primitives';
 import type { SelectionState } from '../../selection/selection-state.svelte';
 import { isWholeBlockInputProxy } from '../../selection/whole-block-input';
 import type { GapCaretPosition } from '../../selection/gap-caret';
@@ -53,6 +53,7 @@ import { mapPos } from '../../tree-operations/byte-changes';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import { blockFacts, holdsLiteralBody } from '../../schema/block-facts';
 import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
+import { holdsSlidePicture } from '../../schema/slide-picture';
 import { getContentRange } from '../../core/inline';
 import { createImagePasteArm, type ImageAnswer } from '../paste-image-arm';
 import type { ImportOutcome, ImportTicket } from '../../schema/plugin-unit';
@@ -277,7 +278,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 				const ends = read();
 				return !!ends && (await deps.pasteOverRange(clip, ends));
 			});
-			return ready && Object.assign(ready, { at: () => boxPlaceOf(held!.now()) });
+			return ready && Object.assign(ready, { at: () => linePlaceOf(held!.now()) });
 		}
 		// A gap caret, the boundary under a block focused whole, one a caller named: places that take
 		// blocks.
@@ -393,6 +394,8 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 	/** The block asked where at once, the bytes its answer names held; the block keeps the caret
 	 *  memory's records until the paste lets them go. */
 	function askedNow({ path, block }: BlockHolder, live: Live): ReadyPaste | null {
+		// Read before the block answers, which ends a selected picture.
+		const slide = !!deps.selection.widget && onSlidePicture(path);
 		const answer = block.preparePaste?.() ?? null;
 		// A block that refuses the paste still answers it, so an imported picture is reported.
 		if (!answer) return async () => false;
@@ -404,12 +407,12 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		}
 		const span = { path, start: answer.start, end: answer.end };
 		const held = heldSpan(ctx, span, answer.caretBefore ?? answer.start);
-		const ready = heldLanding(
-			held,
-			live,
-			(read, clip) => intoBlock(path, answer, clip, read),
-			finish
-		);
+		const land = (read: () => HeldEnds | null, clip: RewrittenClip) =>
+			intoBlock(path, answer, clip, read);
+		const ready = heldLanding(held, live, land, () => {
+			finish();
+			if (slide) reselect(path);
+		});
 		// An empty line, or a box that takes them as children, takes blocks of its own, read where the
 		// place stands as the paste lands.
 		const blocks = (apart: string) => {
@@ -417,6 +420,14 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 			return blankParagraphAt(ends?.anchor.path ?? path) || !!(ends && childOfPaste(ends, apart));
 		};
 		return ready && Object.assign(ready, { blocks, at: () => boxPlaceOf(held!.now()) });
+	}
+
+	/** Selects the slide's picture a paste was made on again, where the caret still stands beside it:
+	 *  a paste that landed took the caret along. */
+	function reselect(path: number[]): void {
+		const live = !deps.selection.widget && !focusedElsewhere() && deps.liveSelection();
+		if (live && pathsEqual(live.focus.path, path) && onSlidePicture(path))
+			deps.getBlockComponent(path)?.enterEdgeWidget?.('end');
 	}
 
 	/** The block's caret held now, the block asked once the clipboard has text, or by `ask` before
@@ -452,18 +463,24 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return { start, end };
 	}
 
-	/** The boundary a caret at `ends` lands `text` at as a child of the box its block sits in, where
+	/** The boundary a paste at `ends` lands `text` at as a child of the box its block sits in, where
 	 *  that box takes it; null where the paste lands in the line. */
 	function childOfPaste(ends: HeldEnds, text: string): GapCaretPosition | null {
-		const { anchor } = ends;
-		return inLine(ends) ? null : childGap(anchor.path, anchor.offset, text);
+		const caret = caretBesideChildren(ends);
+		return caret && childGap(caret.path, caret.offset, text);
 	}
 
-	/** Whether a paste at `ends` lands in its line: over a selection, or in a literal body, which
-	 *  takes text. */
-	function inLine({ anchor, focus }: HeldEnds): boolean {
-		const caret = pathsEqual(anchor.path, focus.path) && anchor.offset === focus.offset;
-		return !caret || literalAt(anchor.path);
+	/** The caret a box reads its children's place from: the one at `ends`, or a selected slide's end.
+	 *  Null where the paste lands in its line: over any other selection, or in a literal body. */
+	function caretBesideChildren({ anchor, focus }: HeldEnds): SelectionPoint | null {
+		if (!pathsEqual(anchor.path, focus.path) || literalAt(anchor.path)) return null;
+		return anchor.offset === focus.offset || onSlidePicture(focus.path) ? focus : null;
+	}
+
+	/** Whether the block at `path` is a slide that is only its picture. */
+	function onSlidePicture(path: readonly number[]): boolean {
+		const nodeAt = (at: readonly number[]) => blockNodeAt(ctx.getDoc(), at);
+		return holdsSlidePicture(nodeAt(path.slice(0, -1)), nodeAt(path), ctx.reading);
 	}
 
 	/** Where `text` lands as a child of the nearest box around `path` that takes it, or null. */
@@ -496,14 +513,16 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		return null;
 	}
 
-	/** Where a paste at `ends` lands among a box's children, from the boxes alone: beside a caret's
-	 *  child, or, landing in a line, at the child its start sits in; none in a title row's line. */
+	/** Where a paste into the block at `ends` lands among a box's children, from the boxes alone. */
 	function boxPlaceOf(ends: HeldEnds | null): GapCaretPosition | null {
-		if (!ends) return null;
-		const lined = inLine(ends);
-		const at = lined ? ends.start : ends.anchor;
-		if (lined && titleRowOwner(ctx.getDoc(), at.path)) return null;
-		return boxAround(at.path, lined ? 0 : at.offset)?.gap ?? null;
+		const caret = ends && caretBesideChildren(ends);
+		return caret ? (boxAround(caret.path, caret.offset)?.gap ?? null) : linePlaceOf(ends);
+	}
+
+	/** The same for a paste that lands in a line: the child its start sits in, none in a title row's. */
+	function linePlaceOf(ends: HeldEnds | null): GapCaretPosition | null {
+		if (!ends || titleRowOwner(ctx.getDoc(), ends.start.path)) return null;
+		return boxAround(ends.start.path, 0)?.gap ?? null;
 	}
 
 	/** A paste at the boundary `gap`, under the block before it where the paste was made on that

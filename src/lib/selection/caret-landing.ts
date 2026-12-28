@@ -58,8 +58,8 @@ export interface LandOptions {
 	/** The person was away when a write they didn't make landed: no caret is put down, and a range
 	 *  goes back into the selection state alone, with nothing of the browser's touched. */
 	away?: boolean;
-	/** A caret beside a slide's picture stays one, for the next paste to land beside that picture and
-	 *  not over it: a paste's landing, and a cut's. */
+	/** A caret beside a slide's picture stays one: a cut's, where its paste goes back, and a dragged
+	 *  text's drop. */
 	beside?: boolean;
 }
 

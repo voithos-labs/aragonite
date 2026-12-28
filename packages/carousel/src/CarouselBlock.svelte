@@ -259,10 +259,13 @@
 		const before = landed.filter((f) => files.indexOf(f) < files.indexOf(failed[0]));
 		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
 		if (!landed.length) return;
-		fresh = { from: wait.slot, to: wait.slot + landed.length };
-		// A landed slide is scrolled to once it's drawn, unless the carousel itself went by then.
+		const to = wait.slot + landed.length;
+		fresh = { from: wait.slot, to };
+		// The first landed slide is scrolled to once it's drawn, unless the carousel itself went by
+		// then, or a paste selected one of them, which the strip followed.
 		await rendered();
-		if (!gone) show(wait.slot);
+		const pasted = caretSlide !== null && caretSlide >= wait.slot && caretSlide < to;
+		if (!gone && !pasted) show(wait.slot);
 	}
 
 	function picked() {
