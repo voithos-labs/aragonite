@@ -44,7 +44,7 @@ export const KNOWN_DEFECTS: readonly KnownDefect[] = [
 	},
 	{
 		suite: 'edits',
-		defect: "a split after a heading's lone `#` leaves it as a closing mark, which a blur clears",
+		defect: "a split after a heading's lone `#` leaves it as a closing mark",
 		from: 4,
 		lines: re(String.raw`^"# #[^"]*" \[0\]@3 split: fired invariant:split-keeps-heading-text$`)
 	}
