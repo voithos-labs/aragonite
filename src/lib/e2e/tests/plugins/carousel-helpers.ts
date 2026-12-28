@@ -103,6 +103,8 @@ export async function caretBeside(
 	await expect
 		.poll(async () => (await editor.bridge.getSelection())?.focus)
 		.toEqual({ path: [1, slide], offset });
+	// The browser tells of a key's caret in a later task, and a move heard mid-paste ends the wait's look.
+	await editor.waitForRenderFlush();
 }
 
 export const caretPath = async (editor: PluginsPage) =>

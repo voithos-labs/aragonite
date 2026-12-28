@@ -92,7 +92,7 @@ export interface CommitScope {
 	removeWhole(
 		i: number,
 		gesture: RemovalGesture,
-		args: Pick<ScopeCommitArgs, 'snapshot' | 'op'>
+		args: Pick<ScopeCommitArgs, 'snapshot' | 'op' | 'history'>
 	): Promise<boolean>;
 	/** An empty replaceBlock emits `delete` (container) or `replaceBlock{count:0}` (top-level). */
 	collapseEmptyReplaceToDelete: boolean;
@@ -145,10 +145,11 @@ export function createTopLevelScope(
 		children: () => deps.doc.children,
 		target: () => deps.doc,
 		idAt: (i) => deps.blockIds[i],
-		removeWhole: (i, gesture, { snapshot, op }) =>
+		removeWhole: (i, gesture, { snapshot, op, history }) =>
 			removeWholeBlock({ bytes: deps.bytes, reading: deps.reading, controller }, [i], gesture, {
 				snapshot: { path: asDocPath([snapshot.index]), offset: snapshot.offset },
-				op: { ...op, eventPath: asDocPath([i]) }
+				op: { ...op, eventPath: asDocPath([i]) },
+				history
 			}),
 		collapseEmptyReplaceToDelete: false,
 		partedBelow: () => true,
@@ -262,10 +263,11 @@ function containerScope(parts: ContainerParts): CommitScope {
 			lineEnding: parts.containerEdit.lineEnding()
 		}),
 		idAt: (i) => parts.state.innerBlockIds[i],
-		removeWhole: (i, gesture, { snapshot, op }) =>
+		removeWhole: (i, gesture, { snapshot, op, history }) =>
 			parts.containerEdit.removeWhole(extendDocPath(parts.path(), i), gesture, {
 				snapshot: { path: extendDocPath(parts.path(), snapshot.index), offset: snapshot.offset },
-				op: { ...op, eventPath: extendDocPath(parts.path(), i) }
+				op: { ...op, eventPath: extendDocPath(parts.path(), i) },
+				history
 			}),
 		collapseEmptyReplaceToDelete: true,
 		partedBelow: () => parts.containerEdit.partedBelow(parts.path()),

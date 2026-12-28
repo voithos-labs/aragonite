@@ -54,12 +54,12 @@ export interface LandOptions {
 	/** The tree generation the caller aimed at; read at the call when absent. */
 	stamp?: number;
 	/** The caret goes where a removal left it, which caret memory records past its forget. */
-	removal?: true;
+	removal?: true | 'cut';
 	/** The person was away when a write they didn't make landed: no caret is put down, and a range
 	 *  goes back into the selection state alone, with nothing of the browser's touched. */
 	away?: boolean;
-	/** A caret beside a slide's picture stays one: a paste's, so the next paste lands after that
-	 *  picture instead of over it. */
+	/** A caret beside a slide's picture stays one, for the next paste to land beside that picture and
+	 *  not over it: a paste's landing, and a cut's. */
 	beside?: boolean;
 }
 

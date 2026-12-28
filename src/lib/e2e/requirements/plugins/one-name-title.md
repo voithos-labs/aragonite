@@ -20,7 +20,7 @@ Each leaves the box a carousel, its body as it stood, and undo puts the document
 - Backspace at the title's start: nothing is written
 - The title deleted a letter at a time, then `x`: `:::carousel x`
 - The title selected by Shift+End, or by Mod+A, and typed over
-- Delete along the title and past its end: the title goes, the name and the body stay
+- Delete along the title and once past its end: the title goes, the name and the body stay (that last press selects the first picture)
 - A letter or a dash in an untitled line: it starts the title (`:::carousel x`)
 - Backspace twice in an untitled line, then `x`: the name stays and `x` starts the title
 - A composition in an untitled line: the committed text starts the title

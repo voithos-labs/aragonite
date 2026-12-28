@@ -223,7 +223,7 @@ export async function commitRemoval(
 		caret: landed,
 		op: REMOVED,
 		snapshot: deleteSnapshot(start.path, start.offset),
-		removal: true
+		removal: gesture === 'cut' ? 'cut' : true
 	});
 	if (!wrote) return { wrote, caret: null, landed };
 	if (gesture === 'cut') rememberCut(ctx, answer);
@@ -306,7 +306,7 @@ export async function removeWholeBlock(
 	const wrote = await commitBytes(ctx, answer.source, {
 		...commit,
 		caret: answer.caret,
-		removal: true
+		removal: gesture === 'cut' ? 'cut' : true
 	});
 	if (wrote && gesture === 'cut') rememberCut(ctx, answer);
 	return wrote;

@@ -67,8 +67,8 @@ export interface LegalWrite {
 	readonly unchanged: boolean;
 	/** Where an offset into the text as the writer wrote it lands in the stored `text`. */
 	storedOffset(offset: number): number;
-	/** The selection the write replaced, in the block's bytes before it, where it replaced one. */
-	readonly selection?: { start: number; end: number };
+	/** The selection the write replaced or cut, in the block's bytes before it, where it had one. */
+	readonly selection?: { start: number; end: number; cut?: true };
 	/** How many open lines after a final hard break the write dropped with a caret at `offset` on
 	 *  them, which stay open as the pending break; 0 where the caret is elsewhere. */
 	openLinesAt(offset: number): number;

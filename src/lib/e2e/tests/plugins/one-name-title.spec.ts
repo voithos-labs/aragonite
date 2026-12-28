@@ -98,7 +98,7 @@ test.describe('typing in a one-name title', () => {
 			':::carousel Q'
 		],
 		['the whole title selected and typed over', TITLED, ['ControlOrMeta+a', 'Q'], ':::carousel Q'],
-		['Delete along the title and past it', TITLED, Array(6).fill('Delete'), ':::carousel '],
+		['Delete along the title and past it', TITLED, Array(5).fill('Delete'), ':::carousel '],
 		['a letter in an untitled box', BARE, ['x'], ':::carousel x'],
 		['a dash in an untitled box', BARE, ['-'], ':::carousel -'],
 		[

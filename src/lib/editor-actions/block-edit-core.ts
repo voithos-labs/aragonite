@@ -63,6 +63,7 @@ import {
 import { createPathScope, type CommitScope, type ScopeCommitArgs } from './block-edit-scope';
 import type { EditorRoot } from './deps';
 import { docPathFrom } from '../core/coordinate-spaces';
+import { emptiesSlide } from '../schema/slide-picture';
 import { previewContentReparse, unlessFocusMoved } from './replacement-focus';
 import type { CaretPosition, Landing } from '../selection/primitives';
 import type { RevealPolicy } from '../selection/caret-landing';
@@ -157,7 +158,7 @@ export function contentUpdate(
 		let keepsCaret = false;
 		const done = scope.typeIn(index, preEditOffset, history, async () => {
 			const trial = previewContentReparse(scope.target(), index, write, scope.reading.grammar);
-			if (trial.op !== 'noop') {
+			if (trial.op !== 'noop' || takesSlide(scope, index, write)) {
 				const landed = await commitLeafText(scope, index, write, {
 					snapshotOffset: preEditOffset,
 					caret,
@@ -202,6 +203,7 @@ export async function commitLeafText(
 	}
 ): Promise<LeafWriteResult> {
 	if (write.unchanged) return { wrote: false };
+	if (takesSlide(scope, index, write)) return removeSlide(scope, index, write, opts);
 	let readSettled = (): FixedUpWrite | null => null;
 	let landed: LeafWriteLanded | null = null;
 	// Read after the commit: the list's fix-up can move the written block.
@@ -242,6 +244,33 @@ export async function commitLeafText(
 	// this one without calling it.
 	if (!wrote) return { wrote: false };
 	return landed ?? readLanded();
+}
+
+/** Whether `write` takes the picture that is all a carousel's slide holds. */
+function takesSlide(scope: CommitScope, index: number, write: LegalWrite): boolean {
+	const target = scope.target();
+	const holder = 'owner' in target ? target.owner : undefined;
+	return emptiesSlide(holder, scope.children()[index], write.text, scope.reading);
+}
+
+/** The slide goes with its picture, so no blank frame is left: the next one takes the caret, else
+ *  the one before, else the title. */
+async function removeSlide(
+	scope: CommitScope,
+	index: number,
+	write: LegalWrite,
+	opts: { snapshotOffset: number; history?: UndoGrouping }
+): Promise<LeafWriteResult> {
+	const last = index === scope.children().length - 1;
+	const gesture = write.selection?.cut ? 'cut' : last ? 'Backspace' : 'Delete';
+	const wrote = await scope.removeWhole(index, gesture, {
+		snapshot: { index, offset: opts.snapshotOffset },
+		op: { kind: 'delete' },
+		history: opts.history
+	});
+	if (!wrote) return { wrote };
+	const window = { list: scope.path, at: index, count: 0 };
+	return { wrote, caret: scope.at(index, [], 0), window, replaced: true };
 }
 
 /**
