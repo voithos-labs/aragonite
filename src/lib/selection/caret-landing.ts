@@ -6,7 +6,7 @@
 
 import { rendered } from '../rendered';
 import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks';
-import { CURSOR_START, type BlockComponent } from '../block-component';
+import { CURSOR_START, entryEdge, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
 import type { CaretMemory } from '../caret/caret-memory';
 import { docPathFrom, type DocPath } from '../core/coordinate-spaces';
@@ -39,6 +39,8 @@ import {
 import { takenWhole } from './range-coverage';
 import { isGapSelection, type GapCaretSelection } from './gap-caret';
 import { blockNodeAt } from '../tree-operations/node-primitives';
+import type { Reading } from '../schema/reading';
+import { isSlidePicture } from '../schema/slide-picture';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { SelectionState } from './selection-state.svelte';
 
@@ -56,6 +58,9 @@ export interface LandOptions {
 	/** The person was away when a write they didn't make landed: no caret is put down, and a range
 	 *  goes back into the selection state alone, with nothing of the browser's touched. */
 	away?: boolean;
+	/** A caret beside a slide's picture stays one: a paste's, so the next paste lands after that
+	 *  picture instead of over it. */
+	beside?: boolean;
 }
 
 /** `'stale'`: an undo, redo or document swap happened while the landing waited, so it placed
@@ -124,8 +129,8 @@ export interface CaretLandingDeps {
 	heldRangeInput: HeldRangeInput;
 	/** Null where nothing renders (a headless harness), so a landing only mounts. */
 	scroll: Pick<ScrollOwner, 'shows' | 'showRect' | 'showSideways' | 'port'> | null;
-	/** True in reading mode, where a landing moves focus and puts down no caret. */
-	isReading(): boolean;
+	/** Read for the slides' pictures, and for reading mode, where a landing puts down no caret. */
+	reading: Reading;
 }
 
 /** The caret's line in `el`, when the selection's focus sits in `el` and measures; null for a
@@ -148,6 +153,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 	let generation = 0;
 	// Above zero while a landing the person moved on from runs (`still`).
 	let stilled = 0;
+	const isReading = () => deps.reading.mode() === 'reading';
 	/** True while the tree generation `stamp` names is still the one in place. */
 	const at = (stamp: number) => () => generation === stamp;
 
@@ -263,7 +269,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		const leafEl = (leaf && deps.getBlockElByPath(leaf)) ?? el;
 		deps.scroll?.showRect(() => {
 			if (cellEl) return cellEl.getBoundingClientRect();
-			return deps.isReading() ? firstLineBox(leafEl) : caretBox(leafEl);
+			return isReading() ? firstLineBox(leafEl) : caretBox(leafEl);
 		});
 	}
 
@@ -282,6 +288,21 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		});
 	}
 
+	/** Selects the picture a slide is, where a caret beside it would hardly show. */
+	function pickSlidePicture(
+		component: BlockComponent | null,
+		path: readonly number[],
+		offset: number,
+		{ beside }: LandOptions
+	): boolean {
+		const nodeAt = (at: readonly number[]) => blockNodeAt(deps.getDoc(), at);
+		if (beside || !isSlidePicture(nodeAt(path.slice(0, -1)), nodeAt(path), deps.reading))
+			return false;
+		return (
+			component?.enterEdgeWidget?.(entryEdge(offset).child === 'first' ? 'start' : 'end') ?? false
+		);
+	}
+
 	async function landAt(
 		pos: CaretPosition,
 		stamp: number,
@@ -296,11 +317,12 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		if (generation !== stamp) return 'stale';
 		if (!component) return 'unresolvable';
 		forgetFor(opts);
-		const reading = deps.isReading();
+		const reading = isReading();
 		placeWithoutScrolling(() =>
 			reading
 				? focusWithoutCaret(component, target.leafPath, target.offset)
-				: component.focus(target.offset)
+				: pickSlidePicture(component, target.leafPath, target.offset, opts) ||
+					component.focus(target.offset)
 		);
 		// A split's second half starts plain, whatever format the text after the cut carries.
 		if (pos.fresh) deps.caretMemory.noteOutside();
@@ -370,7 +392,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		if (generation !== stamp) return 'unplaced';
 		forgetFor(opts);
 		// Reading mode has no caret, so a stored one lands as focus on its block, as a jump does.
-		const readingCaret = deps.isReading() && route === 'collapsed' ? caretAt(focus) : null;
+		const readingCaret = isReading() && route === 'collapsed' ? caretAt(focus) : null;
 		const readingTarget = readingCaret && componentAt(deps.root, readingCaret.path);
 		if (readingCaret && readingTarget) {
 			placeWithoutScrolling(() =>
@@ -378,6 +400,13 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 			);
 			bringIntoView(mountPath, reveal);
 			return mounted ? 'applied' : 'unplaced';
+		}
+		const caret = route === 'collapsed' ? caretAt(focus) : null;
+		const slide = caret && componentAt(deps.root, caret.path);
+		const picked = () => !!caret && pickSlidePicture(slide, caret.path, caret.offset, opts);
+		if (placeWithoutScrolling(picked)) {
+			bringIntoView(mountPath, reveal);
+			return 'applied';
 		}
 		const placed = placeWithoutScrolling(() =>
 			applySelectionToDom(

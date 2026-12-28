@@ -2,6 +2,7 @@
 // asks, and each mounted path is recorded. `mounted: false` answers no element, so a placement
 // finds nothing to put the caret in.
 
+import { fixtureReading } from './fixture-grammar';
 import type { BlockComponent } from '#lib/block-component.js';
 import type { Document } from '#lib/core/nodes.js';
 import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js';
@@ -71,7 +72,7 @@ export function restoreLandingOver(
 		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: null,
-		isReading: () => false
+		reading: fixtureReading()
 	});
 	return { landing, revealed, caretMemory };
 }

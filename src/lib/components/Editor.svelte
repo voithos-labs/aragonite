@@ -860,7 +860,7 @@
 		},
 		heldRangeInput,
 		scroll: scrollOwner,
-		isReading: () => reading.mode() === 'reading'
+		reading
 	});
 
 	const editorActionsDeps: EditorActionsDeps = {

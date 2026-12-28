@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The caret landing on its own: resolve, mount, the tree-swap check, the placement, and the one
 // scroll it may write. Headless blocks, with the scroll as a recording fake.
+import { fixtureReading } from '../harness/fixture-grammar';
 import { describe, it, expect } from 'vitest';
 import { parse } from '../../core/parser';
 import type { Document } from '../../core/nodes';
@@ -99,7 +100,7 @@ function landingOver(source: string, over: Partial<CaretLandingDeps> = {}) {
 		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: null,
-		isReading: () => false,
+		reading: fixtureReading(),
 		...over
 	};
 	return {
@@ -150,7 +151,7 @@ describe('landing a caret', () => {
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
-			isReading: () => false
+			reading: fixtureReading()
 		});
 		expect(await box.landing.land(at([1], 0))).toBe('stale');
 		expect(placements).toEqual([]);
@@ -226,7 +227,7 @@ describe('bringing a landing into view', () => {
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: { ...scroll, port: () => port },
-			isReading: () => false
+			reading: fixtureReading()
 		});
 		await landing.land(at([0], 0));
 		expect(takeDevWarns().map((w) => w.tag)).toEqual(['invariant:landing-focus-scrolls-nothing']);
@@ -282,7 +283,7 @@ describe('the other entry points', () => {
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
-			isReading: () => false
+			reading: fixtureReading()
 		});
 
 		expect(await box.landing.restore({ gapCaret: { parentPath: [], index: 1 } })).toBe('unplaced');
@@ -378,7 +379,7 @@ describe('a landing in reading mode', () => {
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
-			isReading: () => true
+			reading: fixtureReading({}, 'reading')
 		});
 		return { landing, el, sup: el.querySelector('sup')! };
 	}

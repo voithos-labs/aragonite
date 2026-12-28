@@ -4,6 +4,7 @@
 //
 // Every scroll write, driven through the route that makes it, under each owner of the position.
 // The expected values are what each route did before it went through the owner.
+import { fixtureReading } from '../harness/fixture-grammar';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
 import { rendered } from '#lib/rendered.js';
@@ -202,7 +203,7 @@ async function landOnB4(f: Fixture): Promise<void> {
 		focusInText: () => true,
 		heldRangeInput: unmountedRangeInput,
 		scroll: f.owner,
-		isReading: () => false
+		reading: fixtureReading()
 	});
 	const pos = { path: docPathFrom([4]), offset: 0 };
 	await landing.land(pos);
@@ -633,7 +634,7 @@ describe('scroll owner: the edges', () => {
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: f.owner,
-			isReading: () => false
+			reading: fixtureReading()
 		});
 		measureB2Taller(f);
 		landing.followArrival([5]);

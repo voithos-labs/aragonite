@@ -273,8 +273,9 @@ export async function writeAsBlock(
 	const point = { path: docPathFrom([...leaf.path]), offset: write.caret };
 	const { openLines } = write;
 	// On a dropped break's open lines the caret lands through the block, which opens them again.
-	if (write.keepsCaret && openLines) await ctx.caretLanding.land({ ...point, openLines });
-	else if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point });
+	const opts = { beside: op.kind === 'paste' };
+	if (write.keepsCaret && openLines) await ctx.caretLanding.land({ ...point, openLines }, opts);
+	else if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point }, opts);
 	return write.caret;
 }
 

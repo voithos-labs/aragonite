@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { edgeKey } from '../../platform-keys';
 import { PluginsPage } from './helpers';
 
 // Shared reads for the carousel specs, on `/test/plugins?seed=carousel`: the carousel is block 1,
@@ -79,6 +80,30 @@ export const arrowShows = (page: Page, which: 'previous' | 'next') =>
 		const style = getComputedStyle(arrow);
 		return style.display !== 'none' && style.opacity === '1' && style.pointerEvents !== 'none';
 	}, which);
+
+/** Whether a picture is selected whole, its tools up. */
+export const pictureUi = (page: Page) => page.locator('[data-image-overlay]');
+
+/** A caret beside the picture that is slide `slide`, before or after it: Escape leaves the selected
+ *  picture for one, and nothing else puts one there. */
+export async function caretBeside(
+	editor: PluginsPage,
+	slide: number,
+	side: 'before' | 'after' = 'after'
+): Promise<void> {
+	const { page } = editor;
+	await editor.focusBlockAtPath([1, slide], 0);
+	await expect(pictureUi(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pictureUi(page)).toHaveCount(0);
+	await page.keyboard.press(edgeKey(side === 'before' ? 'lineStart' : 'lineEnd'));
+	const picture = page.locator(`[data-block-path='[1,${slide}]'] [data-image-widget]`);
+	const offset =
+		side === 'before' ? 0 : Number(await picture.first().getAttribute('data-source-end'));
+	await expect
+		.poll(async () => (await editor.bridge.getSelection())?.focus)
+		.toEqual({ path: [1, slide], offset });
+}
 
 export const caretPath = async (editor: PluginsPage) =>
 	(await editor.bridge.getSelection())?.focus.path ?? null;

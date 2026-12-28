@@ -280,7 +280,7 @@ test.describe('the carousel follows the caret', () => {
 test.describe('the last slide taken away with the caret in it', () => {
 	// [how, the keys from the last picture, the slides left]
 	const ROWS: [string, string[], number][] = [
-		['its picture selected and deleted, then its blank line', Array(3).fill('Backspace'), 2],
+		['its picture selected and deleted, then its blank line', Array(2).fill('Backspace'), 2],
 		['a line opened after it, then taken back', ['Enter', 'Backspace'], 3],
 		['a line opened after it, then undone', ['Enter', 'ControlOrMeta+z'], 3]
 	];

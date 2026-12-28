@@ -78,8 +78,9 @@ lands, the frame then showing it.
 - On an empty carousel's blank slide: the wait in its line, then a blank line off both colon lines
 - At the title's end: the ring first, then the first slide
 
-Each time the caret lands after the picture, as for any paste.
+Each time the caret lands after the picture, as for any paste, and the picture isn't selected.
 
+- Three pictures pasted one after another: three slides, in that order
 - A picture smaller than the frame, and one larger: it waits at the size and place it lands at
 - Letters typed in `After` while it waits: they stay, the caret stays after them, and the picture
   lands at its slot
@@ -104,6 +105,7 @@ Each time the caret lands after the picture, as for any paste.
   the wait rows checked the picture's source and the caption, never what the frame looked like
 - The frame's box stood 4px above the picture, taking the drop line up into the title line; the
   cue rows checked which edge held the line, not where it ran
+- No row pasted twice, so selecting what a paste brought would have lost the first picture unseen
 - A pasted picture showed no wait and no failure: the editor held a paste's import and told the
   box nothing, so the carousel drew only the waits it started itself, and the paste rows read
   only the bytes after
