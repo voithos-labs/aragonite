@@ -13,6 +13,7 @@ on `/test/plugins?seed=carousel` in live mode, three pictures and then one, the 
 ## Edge cases
 
 - A picture with words beside it: the words stay, and so does the slide
+- A linked picture (`[![a](b)](c)`) cut, then pasted: its slide is back as it was
 - A space typed over a picture: the slide stays, holding the space, so the next letter doesn't replace the next picture
 - A picture deleted by Backspace after Escape and the End key: its slide goes too, on the press after the one that selects it
 - A composition started over a picture: the slide stays while composing, and the text lands in it; abandoned, the slide stays, blank, and one undo brings the picture back
@@ -20,4 +21,5 @@ on `/test/plugins?seed=carousel` in live mode, three pictures and then one, the 
 
 ## Miss-analysis
 
+- Every slide was a bare picture, so the carousel not taking a linked one as a picture went unseen: a pasted one joined the next slide's line
 - The rows that deleted a picture checked the caret's slide and counted the blank slide's dot as right, so the blank frame was the contract

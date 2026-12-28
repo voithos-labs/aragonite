@@ -1,7 +1,7 @@
 // Which slide a carousel's strip shows, where a step or a caret takes it, and what its slides hold:
 // plain reads, so the rules hold without mounting a carousel.
 
-import type { Block, Selection } from '@voithos-labs/aragonite/plugin';
+import type { Block, Piece, Selection } from '@voithos-labs/aragonite/plugin';
 import { isBlankText, trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 
 /** The slide a strip of `count` slides, each `width` wide, shows at horizontal scroll `left`. */
@@ -40,8 +40,13 @@ const clamp = (index: number, count: number) => Math.min(Math.max(index, 0), cou
 /** A carousel with nothing in it yet: no child holds any text. */
 export const isEmpty = (box: Block) => box.children.every((child) => isBlankText(child.text));
 
-/** A line holding pictures and nothing else but spaces: a slide its caption names by the alt. A
- *  write can take a slide away before the caret or the strip has moved off it, so none is no picture. */
-export const isPicture = (slide: Block | undefined) =>
-	!!slide?.pieces.some((piece) => piece.kind === 'image') &&
-	slide.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));
+/** A line of pictures, linked or not, and spaces: a slide its caption names by the alt. A write can
+ *  take a slide away before the caret or the strip has moved off it, so none is no picture. */
+export const isPicture = (slide: Block | undefined) => !!slide && holdsPictures(slide.pieces);
+
+const holdsPictures = (pieces: readonly Piece[]): boolean =>
+	pieces.some(isPicturePiece) &&
+	pieces.every((piece) => isPicturePiece(piece) || isBlankText(piece.text));
+
+const isPicturePiece = (piece: Piece): boolean =>
+	piece.kind === 'image' || (piece.kind === 'link' && holdsPictures(piece.children));

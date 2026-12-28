@@ -73,6 +73,17 @@ test.describe('a picture taken away takes its slide', () => {
 			await expectShown(page, slide - 1);
 		});
 
+	test('a linked picture cut, then pasted, is a slide again', async ({ page }) => {
+		const linked = carouselDoc([A, `[${A}](https://example.com)`, C]);
+		const editor = await openCarousel(page, linked);
+		await pick(page, 2);
+		await page.keyboard.press('ControlOrMeta+x');
+		await editor.bridge.waitForSourceEquals(without(2));
+		await editor.waitForRenderFlush();
+		await editor.paste();
+		await editor.bridge.waitForSourceEquals(linked);
+	});
+
 	for (const [way, remove] of [
 		...WAYS,
 		['Mod+X', (page: Page) => page.keyboard.press('ControlOrMeta+x')] as (typeof WAYS)[number]
