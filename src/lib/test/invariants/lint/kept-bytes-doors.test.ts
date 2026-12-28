@@ -21,6 +21,8 @@ const TEXT_READERS: Record<string, string> = {
 		'a paste, or a place a key’s claim asked for, lands only on the text it was answered on, its leaf write once the leaf’s block is vouched',
 	'src/lib/editor-actions/commit/byte-splice.ts':
 		'the byte splice vouches the blocks its reading took before it installs them',
+	'src/lib/editor-actions/commit/typed-run-write.ts':
+		'a typed run, whose byte comes from a `rangeRead` and whose next key lands through the byte splice',
 	'src/lib/editor-actions/commit/history.ts':
 		'an undo read again under another grammar, or through its trail, vouches its reading, and reads once more',
 	'src/lib/editor-actions/commit/trails.ts':

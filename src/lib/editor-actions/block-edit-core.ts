@@ -12,9 +12,11 @@ import {
 	displayLength,
 	documentLineEnding,
 	firstDisplayLine,
+	isBlankText,
 	ownTrailingLineEnding,
 	withLineEnding
 } from '../core/lines';
+import { sharedPrefixLength, sharedSuffixLength } from '../core/written-span';
 import type { BodyParent } from '../tree-operations/node-primitives';
 import type { OpDescriptor } from '../schema/operations';
 import { normalizeReplacementForBody } from '../tree-operations/paste/body-write';
@@ -51,6 +53,7 @@ import type {
 	LeafWriteResult,
 	ReplaceFocus,
 	ReplaceOptions,
+	TypedText,
 	UndoGrouping
 } from '../action-contracts';
 import {
@@ -137,7 +140,8 @@ export function contentUpdate(
 		if (!admitsWrite(scope, 'updateContent', kind)) return refusedWrite();
 		const legal = legalizeWrite(scope.target(), index, text, mode, scope.reading.grammar);
 		const write = selection ? { ...legal, selection } : legal;
-		const caret = write.storedOffset(postEditFocusOffset ?? preEditOffset);
+		const caretAt = postEditFocusOffset ?? preEditOffset;
+		const caret = write.storedOffset(caretAt);
 		const open = postEditFocusOffset === undefined ? 0 : write.openLinesAt(postEditFocusOffset);
 		// Before `typeIn` pushes an entry for it: the block holds these bytes already, so the key
 		// resolves as a write that landed and the block puts its caret back without a repaint.
@@ -155,29 +159,54 @@ export function contentUpdate(
 		}
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
-		const done = scope.typeIn(index, preEditOffset, history, async () => {
+		const key = () =>
+			history === 'join-typing' && !op
+				? typedText(scope.children()[index].raw, text, preEditOffset, caretAt)
+				: null;
+		const done = scope.typeIn(index, preEditOffset, history, async (run) => {
+			const goingOn = run.goOn(key);
+			if (goingOn) return goingOn;
 			const trial = previewContentReparse(scope.target(), index, write, scope.reading.grammar);
-			if (trial.op !== 'noop') {
-				const landed = await commitLeafText(scope, index, write, {
-					snapshotOffset: preEditOffset,
-					caret,
-					landing: unlessFocusMoved,
-					history: 'join-typing',
-					op
-				});
-				return landed.wrote;
+			// A container above can take typed text in place too: a to-do's box, a line's indent.
+			const taken = caret < caretAt || isBlankText(text.slice(0, caretAt));
+			// A marker takes no letter or digit after the caret, so one there leaves the caret put.
+			const movable = /[^\p{L}\p{N}\r\n]/u.test(text.charAt(caretAt));
+			return movable && (trial.op !== 'noop' || taken) ? run.start(key(), writes) : writes();
+
+			async function writes(): Promise<boolean> {
+				if (trial.op !== 'noop') {
+					const landed = await commitLeafText(scope, index, write, {
+						snapshotOffset: preEditOffset,
+						caret,
+						landing: unlessFocusMoved,
+						history: 'join-typing',
+						op
+					});
+					return landed.wrote;
+				}
+				const written = scope.typeLeaf(index, write, caret, op);
+				if (!written.wrote) return false;
+				keepsCaret = !written.relanding;
+				if (!written.relanding) return true;
+				await rendered();
+				const relanding = unlessFocusMoved(written.relanding);
+				if (relanding) await scope.land(relanding);
+				return true;
 			}
-			const written = scope.typeLeaf(index, write, caret, op);
-			if (!written.wrote) return false;
-			keepsCaret = !written.relanding;
-			if (!written.relanding) return true;
-			await rendered();
-			const relanding = unlessFocusMoved(written.relanding);
-			if (relanding) await scope.land(relanding);
-			return true;
 		});
 		return withStoredCaret(done, caret, write.storedOffset, keepsCaret, open);
 	};
+}
+
+/** What a key typed in front of `caret` to make `before` into `text`; null for a delete, and for
+ *  a line break, which takes a container's prefix. */
+function typedText(before: string, text: string, began: number, caret: number): TypedText | null {
+	const at = sharedPrefixLength(before, text, began);
+	const typed = text.slice(at, caret);
+	if (caret <= at || typed.includes('\n')) return null;
+	const rest = sharedSuffixLength(before, text, Math.min(before.length - at, text.length - caret));
+	const paired = text.slice(caret, text.length - rest);
+	return { at, typed, paired, over: before.length - rest - at };
 }
 
 // ── One leaf's new text through a commit ─────────────────────────────────────

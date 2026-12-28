@@ -26,6 +26,8 @@ export interface TextBatch {
 	armPause(): void;
 	/** End the batch now: cancel the pause timer, and make the next keystroke push a fresh snapshot. */
 	interrupt(): void;
+	/** Open the batch again after the commit its keystroke made, for keys under `batchKey` to join. */
+	reopen(batchKey: string): void;
 	/** Whether a batch is open: a keystroke has pushed its snapshot and nothing has ended it yet. */
 	isOpen(): boolean;
 }
@@ -72,6 +74,11 @@ export function createTextBatch(deps: TextBatchDeps): TextBatch {
 			needsCheckpoint = true;
 			openBatches.delete(batch);
 			deps.onEnd?.();
+		},
+		reopen(batchKey) {
+			lastBatchKey = batchKey;
+			needsCheckpoint = false;
+			if (devChecksOn) openBatches.add(batch);
 		},
 		isOpen: () => !needsCheckpoint
 	};

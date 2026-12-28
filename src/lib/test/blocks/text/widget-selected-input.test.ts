@@ -30,7 +30,7 @@ describe('input that reaches a block whose widget is selected whole', () => {
 		}
 	);
 
-	it.each(['insertLineBreak', 'insertParagraph', 'insertReplacementText', 'formatBold'])(
+	it.each(['insertReplacementText', 'formatBold'])(
 		'%s is refused and the widget stays selected',
 		(inputType) => {
 			const { interaction, commits, selection } = harness('a ![x](u) b\n', 2);
@@ -41,6 +41,25 @@ describe('input that reaches a block whose widget is selected whole', () => {
 			expect(selection.widget).not.toBeNull();
 		}
 	);
+
+	it.each([
+		['insertParagraph', 'Enter'],
+		['insertLineBreak', 'Shift+Enter']
+	])('%s puts the caret past the widget and runs %s there', (inputType, chord) => {
+		const ran: unknown[] = [];
+		const { interaction, commits, selection } = harness('a ![x](u) b\n', 2, undefined, {
+			cursor: {
+				setRaw: (at: number) => ran.push(at)
+			} as unknown as WidgetInteractionDeps['cursor'],
+			runChord: (ranChord) => void ran.push(ranChord)
+		});
+		const e = input(inputType);
+		expect(interaction.inputOverSelected(e)).toBe(true);
+		expect(e.defaultPrevented).toBe(true);
+		expect(ran).toEqual([9, chord]);
+		expect(commits).toEqual([]);
+		expect(selection.widget).toBeNull();
+	});
 
 	it.each([
 		['an IME’s run', input('insertCompositionText', { data: 'か' })],

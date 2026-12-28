@@ -106,6 +106,8 @@ export interface WidgetInteractionDeps {
 	activationClick: ActivationClick;
 	/** The command a key names at this block, which a selected widget lets move the block. */
 	commandOf: (e: KeyboardEvent) => AnyCommandId | null;
+	/** Runs what the block's keymap binds to a chord, for a line break that came with no key. */
+	runChord: (chord: 'Enter' | 'Shift+Enter') => void;
 	/** Where the block's bytes are stored, read when a selected widget is replaced. */
 	storedAs: () => StoredAs;
 	/** Told when a click starts the caret fresh (`click-side.ts`), and forgotten when a source
@@ -135,8 +137,8 @@ export interface WidgetInteraction {
 	/** Keydown while a widget is selected. Every key is consumed in that state, so a
 	 *  true return must not fall through to the shared pipeline. */
 	handleSelectedWidgetKeydown(e: KeyboardEvent): Promise<boolean>;
-	/** Input over a widget selected whole, as its keys: text replaces it, a delete removes it, the
-	 *  rest is refused. False for input `heldInputOf` leaves alone or aims past the widget. */
+	/** Input over a widget selected whole, as its keys: text replaces it, a delete removes it, a
+	 *  break runs past its end, the rest is refused. False for input it leaves to the block. */
 	inputOverSelected(e: InputEvent): boolean;
 	/** Enter a widget at a caret edge: show its source or select it, as the kind's policy
 	 *  says. The caret-edge dispatch decides which edge and calls this. */
@@ -608,6 +610,10 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		e.preventDefault();
 		if (input.kind === 'text' && input.text) spliceSelected(widget, selected, input.text);
 		else if (input.kind === 'delete') spliceSelected(widget, selected, '');
+		else if (input.kind === 'break' && !isReading()) {
+			leaveWidget(widget.end);
+			deps.runChord(input.paragraph ? 'Enter' : 'Shift+Enter');
+		}
 		return true;
 	}
 
@@ -681,6 +687,11 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
 			e.preventDefault();
 			return true;
+		}
+		// The keymap breaks the line at the caret this leaves, whichever edge the widget was entered by.
+		if (e.key === 'Enter' && !isReading()) {
+			leaveWidget(widget.end);
+			return passOn(e);
 		}
 		if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
 			e.preventDefault();

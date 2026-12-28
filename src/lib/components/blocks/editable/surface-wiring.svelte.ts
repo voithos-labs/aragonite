@@ -68,6 +68,8 @@ export interface SurfaceWiring {
 	services: EditorServices;
 	policies: EditorPolicies;
 	doc: EditorDoc;
+	/** Runs what the keymap binds to `chord` at `target`, for a key nobody pressed. */
+	runChord(chord: string, target: KindCommandTarget): boolean;
 	/** Resolve a chord at `target` through the editor's command context; consumes a handled event. */
 	dispatchChord(e: KeyboardEvent, target: KindCommandTarget): boolean;
 	/** The command a keypress names at `kind`, overrides included, without running it. */
@@ -145,9 +147,12 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		containerChords
 	};
 
+	const runChord = (chord: string, target: KindCommandTarget): boolean =>
+		dispatchKeyCommand(chord, target, commands);
+
 	const dispatchChord = (e: KeyboardEvent, target: KindCommandTarget): boolean => {
 		const chord = eventToChord(e);
-		if (!chord || !dispatchKeyCommand(chord, target, commands)) return false;
+		if (!chord || !runChord(chord, target)) return false;
 		e.preventDefault();
 		return true;
 	};
@@ -160,7 +165,7 @@ export function wireSurfaceContexts(): SurfaceWiring {
 		byteAt: (offset) => services.read.blockOf(node(), path()).byteAt(offset),
 		keys: (depends, report) => heardWatch(services.read.keys(depends, report), doc.piecesVersion)
 	});
-	return { deps, services, policies, doc, dispatchChord, resolveChord, ownWidgets };
+	return { deps, services, policies, doc, runChord, dispatchChord, resolveChord, ownWidgets };
 }
 
 const heard = new WeakMap<KeyWatch, KeyWatch>();

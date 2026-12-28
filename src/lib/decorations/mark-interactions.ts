@@ -78,23 +78,14 @@ export function passPointerThrough(event: MouseEvent, land: () => void): void {
 	}
 }
 
-/** The rect the point falls on, or null; a point between two consecutive lines of the mark
- *  counts on the rect above or below spanning it, so crossing lines never leaves the mark. */
+/** The rect the point falls on, or null, of `rects`, a mark's one per line from the top down; a
+ *  point between two lines counts on the one spanning it, so crossing lines never leaves the mark. */
 export function hitRect(rects: readonly LocalRect[], x: number, y: number): LocalRect | null {
 	const spansX = (r: LocalRect) => r.left <= x && x <= r.left + r.width;
 	const direct = rects.find((r) => spansX(r) && r.top <= y && y <= r.top + r.height);
 	if (direct) return direct;
-	const bands: { top: number; bottom: number; rects: LocalRect[] }[] = [];
-	for (const r of [...rects].sort((a, b) => a.top - b.top)) {
-		const last = bands.at(-1);
-		if (last && r.top < last.bottom) {
-			last.bottom = Math.max(last.bottom, r.top + r.height);
-			last.rects.push(r);
-		} else bands.push({ top: r.top, bottom: r.top + r.height, rects: [r] });
-	}
-	for (let i = 0; i + 1 < bands.length; i++) {
-		if (y <= bands[i].bottom || y >= bands[i + 1].top) continue;
-		return bands[i].rects.find(spansX) ?? bands[i + 1].rects.find(spansX) ?? null;
-	}
-	return null;
+	const next = rects.findIndex((r) => r.top > y);
+	const above = rects[next - 1];
+	if (!above || y <= above.top + above.height) return null;
+	return [above, rects[next]].find(spansX) ?? null;
 }
