@@ -252,6 +252,7 @@
 		setPendingCursor: parkCursor,
 		activationClick,
 		commandOf: (e) => wiring.resolveChord(e, node.kind),
+		runChord: (chord) => wiring.runChord(chord, keyTarget),
 		ownsRange: () => selection.ownsRange,
 		shownSource,
 		renderedWidgets: () => cellRender.renderedWidgets(),

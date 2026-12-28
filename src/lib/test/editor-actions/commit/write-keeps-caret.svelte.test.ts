@@ -106,6 +106,35 @@ describe("a peer write keeps the person's selection", () => {
 	});
 });
 
+// Miss-analysis: every peer row handed over the bytes that changed, and none the whole document, the
+// simplest way to call `applyChanges`.
+describe('the whole document handed over for one edit', () => {
+	it.each([
+		['a letter before the caret', 'one two\n', 'oXne two\n', { anchor: 5, head: 5 }, 6, 6],
+		['a letter after a selection', 'one two\n', 'one twoX\n', { anchor: 1, head: 3 }, 1, 3],
+		['a list item above', '- a\n- b\n', '- new\n- a\n- b\n', { anchor: 7, head: 7 }, 13, 13],
+		['CRLF', 'one\r\n\r\ntwo\r\n', 'oneX\r\n\r\ntwo\r\n', { anchor: 8, head: 8 }, 9, 9]
+	])('keeps the caret or the selection: %s', async (_, source, next, selection, anchor, head) => {
+		const { editor, handle } = await mounted(source);
+		await handle.select(selection);
+		await editor.settle();
+		handle.applyChanges([{ from: 0, to: source.length, insert: next }]);
+		await editor.settle();
+		expect(editor.source()).toBe(next);
+		expect(handle.selection).toMatchObject({ anchor, head });
+	});
+
+	it("takes back only the person's own typing afterwards", async () => {
+		const { editor, handle } = await mounted('one two\n');
+		await handle.edit().replace({ from: 0, to: 3 }, 'ONE').commit();
+		handle.applyChanges([{ from: 0, to: 8, insert: 'ONE two three\n' }]);
+		await editor.settle();
+		editor.instance.run('history.undo');
+		await editor.settle();
+		expect(editor.source()).toBe('one two three\n');
+	});
+});
+
 // Miss-analysis: "away" was asked of the page's own fields, and no row wrote beside a block whose
 // editing surface is a form field, so the caret in an open diagram's source went to its end.
 describe('a peer write into a box with a field of its own', () => {

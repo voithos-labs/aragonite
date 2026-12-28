@@ -99,6 +99,7 @@ export function harness(
 		},
 		storedAs: () => topLevelStore(node, reading),
 		commandOf: () => null,
+		runChord: trap,
 		...extra
 	} as unknown as WidgetInteractionDeps;
 

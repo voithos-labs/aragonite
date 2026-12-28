@@ -98,9 +98,14 @@ for (const mode of MODES) {
 					await expect
 						.poll(async () => [await editor.bridge.getSource(), await overlay(page).count()])
 						.toEqual(byKey);
-					// A delete takes the picture; a break is refused and the picture stays selected.
-					const refused = edit.startsWith('insert');
-					expect(byKey).toEqual(refused ? [HELD_PICTURE, 1] : ['lead  tail\n', 0]);
+					// A delete takes the picture; a break goes past its end.
+					const written: Record<KeylessEdit, string> = {
+						delete: 'lead  tail\n',
+						forwardDelete: 'lead  tail\n',
+						insertLineBreak: `lead ${IMAGE}\\\n tail\n`,
+						insertParagraph: `lead ${IMAGE}\n\n tail\n`
+					};
+					expect(byKey).toEqual([written[edit], 0]);
 				});
 			}
 		}

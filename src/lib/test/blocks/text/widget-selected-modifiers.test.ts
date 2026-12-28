@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { augmentInlineWidgetKind } from '#lib/core/inline/inline-widgets.js';
 import { imageWidgetOnSelectedKey } from '#lib/components/image/image-widget-editing.js';
+import type { WidgetInteractionDeps } from '#lib/components/blocks/text/widget-interaction.js';
 import { harness } from './widget-selected-fixture';
 
 beforeAll(() => {
@@ -22,17 +23,32 @@ const WIDGET_START = 6;
 describe('an unclaimed key is swallowed with its default cancelled', () => {
 	// Every key the branches above do not take. Each one's browser default edits the
 	// contenteditable or moves focus out of it while the widget stays selected.
-	it.each(['Enter', 'Tab', 'Insert'])(
-		'%s reports consumed and is preventDefault-ed',
-		async (name) => {
-			const b = harness(SOURCE, WIDGET_START);
-			const e = key(name);
+	it.each(['Tab', 'Insert'])('%s reports consumed and is preventDefault-ed', async (name) => {
+		const b = harness(SOURCE, WIDGET_START);
+		const e = key(name);
 
-			expect(await b.interaction.handleSelectedWidgetKeydown(e)).toBe(true);
-			expect(e.defaultPrevented).toBe(true);
-			expect(b.commits).toEqual([]);
-		}
-	);
+		expect(await b.interaction.handleSelectedWidgetKeydown(e)).toBe(true);
+		expect(e.defaultPrevented).toBe(true);
+		expect(b.commits).toEqual([]);
+	});
+});
+
+// Miss-analysis: Enter was pinned here as a key to swallow, so no row asked for the line it opens.
+describe('Enter goes to the keymap with the caret past the widget', () => {
+	it.each([{}, { shiftKey: true }])('with %o', async (modifiers) => {
+		const carets: number[] = [];
+		const b = harness(SOURCE, WIDGET_START, undefined, {
+			cursor: {
+				setRaw: (at: number) => carets.push(at)
+			} as unknown as WidgetInteractionDeps['cursor']
+		});
+		const e = key('Enter', modifiers);
+
+		expect(await b.interaction.handleSelectedWidgetKeydown(e)).toBe(false);
+		expect(e.defaultPrevented).toBe(false);
+		expect(carets).toEqual([SOURCE.indexOf(' world')]);
+		expect(b.selection.widget).toBeNull();
+	});
 });
 
 describe('a platform chord is not a widget gesture', () => {

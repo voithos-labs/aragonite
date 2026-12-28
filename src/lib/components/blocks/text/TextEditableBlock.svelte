@@ -290,6 +290,7 @@
 		textMoves,
 		activationClick,
 		commandOf: (e) => wiring.resolveChord(e, node.kind),
+		runChord: (chord) => wiring.runChord(chord, keyTarget),
 		get reading() {
 			return reading;
 		}
