@@ -140,6 +140,23 @@ describe('the undo steps of a run', () => {
 		expect(await undone(false)).toBe(' here\n');
 	});
 
+	// The key after the run opens an entry of its own, as it does after any marker.
+	it.each([
+		['- A', 1],
+		['- Ab', 2],
+		['1.5', 1],
+		['- [ ] A', 2]
+	])('take back %s in %i', async (text, steps) => {
+		const editor = await editorAt(' here\n', [0], 0);
+		await type(editor, text);
+		let taken = 0;
+		for (; taken < 5 && editor.source() !== ' here\n'; taken++) {
+			editor.instance.run('history.undo');
+			await editor.settle();
+		}
+		expect(taken).toBe(steps);
+	});
+
 	it('are split by a pause, as any typing is', async () => {
 		expect(await undone(true)).toBe('- here\n');
 	});
@@ -147,9 +164,11 @@ describe('the undo steps of a run', () => {
 
 describe('what a key pays for the run', () => {
 	it.each([
-		['a letter in a line', 'one two\n', [0], 3, 'x'],
+		['a letter in a line', 'one two\n', [0], 2, 'x'],
 		['a letter before a line', 'one\n', [0], 0, 'x'],
-		['a letter in a list item', '- one two\n', [0, 0, 0], 3, 'x']
+		['a letter in front of a space', 'one two\n', [0], 3, 'x'],
+		['a letter in a list item', '- one two\n', [0, 0, 0], 3, 'x'],
+		['a marker in front of a letter', 'here\n', [0], 0, '- ']
 	])('%s reads no document bytes and keeps nothing', async (_name, source, path, offset, key) => {
 		const editor = await editorAt(source as string, path as number[], offset as number);
 		await type(editor, key as string);
@@ -157,9 +176,9 @@ describe('what a key pays for the run', () => {
 	});
 
 	it('a marker that leaves the caret at the text’s end keeps nothing', async () => {
-		const editor = await editorAt('here\n', [0], 0);
+		const editor = await editorAt('*here*\n', [0], 0);
 		await type(editor, '- ');
-		expect(editor.source()).toBe('- here\n');
+		expect(editor.source()).toBe('- *here*\n');
 		expect(asked.bytes).toBeGreaterThan(0);
 		expect(asked.kept).toBe(0);
 	});

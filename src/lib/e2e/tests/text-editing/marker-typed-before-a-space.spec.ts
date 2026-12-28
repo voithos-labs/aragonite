@@ -1,6 +1,8 @@
 import { test, expect } from '../../fixtures';
 import { EditorPage } from '../../editor-page';
 import { insertText } from '../../insert-text';
+import { attachIme } from '../../simulation/ime';
+import { PluginsPage } from '../plugins/helpers';
 import { edgeKey } from '../../platform-keys';
 import { makeRng } from '../../simulation/rng';
 
@@ -8,7 +10,7 @@ import { makeRng } from '../../simulation/rng';
 // text typed next still goes on from the text typed before it.
 // Requirements: e2e/requirements/text-editing/marker-typed-before-a-space.md.
 
-const MODES = ['source', 'live', 'preview-inline'] as const;
+const MODES = ['source', 'live', 'preview-inline', 'preview-block'] as const;
 
 const TYPED = [
 	...['# ', '## A', '#tag', '- A', '-5', '* A', '*b*', '+ A', '+1', '1. A', '1.5', '1) A'],
@@ -53,6 +55,15 @@ function around(source: string, line: string) {
 	return { holding: (text: string) => source.slice(0, at) + text + source.slice(at) };
 }
 
+/** `text` typed at the start of the block at `leaf`, the ` here` of `source`, goes in as typed. */
+async function typedInFront(ep: EditorPage, source: string, leaf: number[], text: string) {
+	await ep.loadContent(source);
+	await ep.focusBlockAtPath(leaf, 0);
+	const { holding } = around(source, ' here');
+	await ep.typeSlowly(text);
+	await expect.poll(() => ep.bridge.getSource(), text).toBe(holding(text));
+}
+
 for (const mode of MODES) {
 	test.describe(`${mode} mode`, () => {
 		let ep: EditorPage;
@@ -74,6 +85,10 @@ for (const mode of MODES) {
 				});
 			}
 		}
+
+		test('each marker in front of an item’s second paragraph', async () => {
+			for (const text of TYPED) await typedInFront(ep, '- a\n\n   here\n', [0, 0, 1], text);
+		});
 
 		test('random text in front of a line keeps to the rule', async () => {
 			const rng = makeRng(953);
@@ -159,4 +174,28 @@ test('text from a soft keyboard goes on from the marker', async ({ page }) => {
 	const { holding } = await splitBefore(ep, HOSTS[0], ' here');
 	for (const text of ['-', 'soft']) await insertText(page, text);
 	await expect.poll(() => ep.bridge.getSource()).toBe(holding('-soft'));
+});
+
+test('text composed with an IME goes on from the marker', async ({ page }) => {
+	const ep = new EditorPage(page);
+	await ep.goto('?presentationMode=live');
+	const { holding } = await splitBefore(ep, HOSTS[0], ' here');
+	await ep.typeSlowly('-');
+	const ime = await attachIme(page);
+	await ime.compose('に');
+	await ime.commit('日本');
+	await expect.poll(() => ep.bridge.getSource()).toBe(holding('-日本'));
+	await ep.typeSlowly('x');
+	await expect.poll(() => ep.bridge.getSource()).toBe(holding('-日本x'));
+});
+
+test('each marker in front of a line in a callout', async ({ page }) => {
+	const ep = new PluginsPage(page);
+	await ep.gotoPlugins();
+	for (const mode of ['source', 'live'] as const) {
+		await ep.setPresentationMode(mode);
+		for (const text of TYPED) {
+			await typedInFront(ep, ':::note T\nabove\n\n here\n:::\n', [0, 2], text);
+		}
+	}
 });

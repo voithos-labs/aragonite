@@ -169,7 +169,9 @@ export function contentUpdate(
 			const trial = previewContentReparse(scope.target(), index, write, scope.reading.grammar);
 			// A container above can take typed text in place too: a to-do's box, a line's indent.
 			const taken = caret < caretAt || isBlankText(text.slice(0, caretAt));
-			return trial.op !== 'noop' || taken ? run.start(key(), writes) : writes();
+			// A marker takes no letter or digit after the caret, so one there leaves the caret put.
+			const movable = /[^\p{L}\p{N}\r\n]/u.test(text.charAt(caretAt));
+			return movable && (trial.op !== 'noop' || taken) ? run.start(key(), writes) : writes();
 
 			async function writes(): Promise<boolean> {
 				if (trial.op !== 'noop') {
