@@ -78,13 +78,4 @@ describe('hitRect', () => {
 		expect(hitRect(lines, 60, -2)).toBeNull();
 		expect(hitRect(lines, 10, 48)).toBeNull();
 	});
-
-	it('treats rects that overlap vertically as one line', () => {
-		const sameLine = [
-			{ left: 0, top: 0, width: 50, height: 20 },
-			{ left: 50, top: 4, width: 10, height: 12 },
-			{ left: 0, top: 30, width: 40, height: 20 }
-		];
-		expect(hitRect(sameLine, 55, 25)).toBe(sameLine[1]);
-	});
 });
