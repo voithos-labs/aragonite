@@ -375,7 +375,9 @@ const ONE_WRITE: FileRule = {
 		'src/lib/components/Editor.svelte':
 			"the test bridge's splice, which tests the splice commit itself",
 		'src/lib/editor-actions/commit/remote-write.ts':
-			"another editor's changes, in the bytes they name now, which no draft opened on"
+			"another editor's changes, in the bytes they name now, which no draft opened on",
+		'src/lib/editor-actions/commit/typed-run-write.ts':
+			'a key typed on from a marker it finished, in the bytes the key before it left, or no write'
 	},
 	reason:
 		'a plugin or a host writes bytes through a `Draft`, which maps its ranges past the writes since it opened and refuses with a reason; an editor route that knows its bytes joins this list with why',

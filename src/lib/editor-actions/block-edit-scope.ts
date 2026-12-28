@@ -12,6 +12,7 @@ import type {
 	ContainerScope,
 	InPlaceResult,
 	MultiScopeTarget,
+	TypedRunWrites,
 	UndoGrouping,
 	WaitedWrite
 } from '../action-contracts';
@@ -106,7 +107,7 @@ export interface CommitScope {
 		i: number,
 		preEditOffset: number,
 		history: UndoGrouping,
-		work: () => Promise<T>
+		work: (run: TypedRunWrites) => Promise<T>
 	): Promise<T>;
 	/** The keystroke's in-place write, for a write the trial reparse keeps in its block. */
 	typeLeaf(i: number, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;

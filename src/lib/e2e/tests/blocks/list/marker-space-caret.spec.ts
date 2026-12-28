@@ -7,6 +7,18 @@ import { EditorPage } from '../../../editor-page';
 
 const ROWS = [
 	{
+		name: 'an item of one line',
+		source: '- ab\n',
+		leaf: [0, 0, 0],
+		typed: '-  Xab\n'
+	},
+	{
+		name: 'a numbered item of one line in a quote',
+		source: '> 1. ab\n',
+		leaf: [0, 0, 0, 0],
+		typed: '> 1.  Xab\n'
+	},
+	{
 		name: 'a top-level item whose next paragraph leaves it',
 		source: '- ab\n\n  b\n',
 		leaf: [0, 0, 0],

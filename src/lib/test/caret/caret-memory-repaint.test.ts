@@ -90,6 +90,11 @@ const EXEMPT: Record<string, string> = {
 	'pendingBreak.forBlock().at': 'a read',
 	'heldSpace.forBlock().at': 'a read',
 	'heldSpace.forBlock().inside': 'a read',
+	'typedRun.kept': 'a read',
+	'typedRun.take': 'the records’ own, which the memory’s type leaves out',
+	'typedRun.end': 'the records’ own, which the memory’s type leaves out',
+	'typedRun.keep': 'where the next key writes, which the drawn caret never shows',
+	'typedRun.spend': 'inside a write, which asks for its own paint when it puts the caret back',
 	previewInsertion: 'a read: it spends nothing',
 	changeCount: 'a read',
 	holdInsertion:

@@ -134,9 +134,9 @@ export function createSurfaceWrite(deps: SurfaceWriteDeps): (write: TextWrite) =
 		if (!written.admitted) return written;
 		// Ends the auto-pair's record when the pair it wrote isn't standing in the new bytes.
 		deps.ownPairs?.consult(edit.text, edit.caretAfter);
-		// A new kind, a merge, a changed container or a completion lands the caret itself, so the
-		// block puts none back.
-		if (written.keepsCaret && !write.leavesCaret) {
+		// A write that lands its own caret can leave this block's bytes as they were (a marker took
+		// the typed space), and only a requested caret repaints over what the browser typed.
+		if ((written.keepsCaret || (typed && !completion?.admitted)) && !write.leavesCaret) {
 			deps.requestCaret(written.caret, { source: write.source });
 		}
 		if (typed) void deps.kindCue.afterTypedWrite(written, deps.getPath(), before);

@@ -24,12 +24,14 @@ import { createCommitFrame, reportWriteError, type FrameHistory } from './commit
 import { createLeafCommit } from './leaf-commit';
 import { createByteSplice } from './byte-splice';
 import { createTrails } from './trails';
+import { createTypedRuns } from './typed-run-write';
 import type { GapCaretSelection } from '../../selection/gap-caret';
 import type { EditorActionsDeps, UndoController } from '../deps';
 import type {
 	CommitLanding,
 	HeldLanding,
 	CommitSnapshotArg,
+	TypedRunWrites,
 	UndoGrouping
 } from '../../action-contracts';
 import type { DocPath } from '../../core/coordinate-spaces';
@@ -46,6 +48,8 @@ import {
 } from '../../perf/instruments';
 
 type EntrySelection = UndoEntry['selection'];
+
+const RUN_BATCH = 'typed-run';
 
 /** `announceEdit` speaks a commit's announcement in the editor's edit live region; only the
  *  controller holds it, so nothing but a commit that wrote can speak there. Silent by default. */
@@ -200,16 +204,18 @@ export function createUndoController(
 		preEditOffset: number,
 		batchKey: string,
 		history: UndoGrouping,
-		work: () => Promise<T>
+		work: (run: TypedRunWrites) => Promise<T>
 	): Promise<T> {
 		burstStacks = null;
+		// A run's keys share one batch, though a marker changing puts each in another block.
+		const batch = deps.caretMemory.typedRun.kept() ? RUN_BATCH : batchKey;
 		// An entry of its own ends the burst on both sides, so one Ctrl+Z takes it back alone.
 		if (history === 'entry') textBatch.interrupt();
-		if (admitsSnapshot(deps)) textBatch.keystroke(leafPath, preEditOffset, batchKey);
+		if (admitsSnapshot(deps)) textBatch.keystroke(leafPath, preEditOffset, batch);
 		if (history === 'entry') textBatch.interrupt();
 		// A batch whose pause timer never started never ends on a pause, so the timer starts even
 		// when the keystroke's work throws.
-		return work().finally(textBatch.armPause);
+		return work(runAt(leafPath, preEditOffset)).finally(textBatch.armPause);
 	}
 
 	// ── Entry pushes ─────────────────────────────────────────────────────────
@@ -412,6 +418,7 @@ export function createUndoController(
 	const { commitStructural, commitContainerStructural, commitMultiScope, getDocScope } =
 		createStructuralCommit(deps, __commit);
 	const commitSource = createByteSplice(deps, __commit);
+	const runAt = createTypedRuns(deps, { commitSource }, () => textBatch.reopen(RUN_BATCH));
 
 	// ── State capture / checkpoint control ──────────────────────────────────
 

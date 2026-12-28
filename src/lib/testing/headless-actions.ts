@@ -62,6 +62,7 @@ export function stubCaretMemory(): CaretMemory {
 		heldSpace: {
 			forBlock: () => ({ at: () => null, inside: () => null, passCloser: () => false })
 		},
+		typedRun: { kept: () => false, spend: () => null, keep: () => {} },
 		holdInsertion: (block, placement) => createInsertionRecords([]).hold(block, null, placement),
 		previewInsertion: (block, placement) =>
 			createInsertionRecords([]).preview(block, null, placement),

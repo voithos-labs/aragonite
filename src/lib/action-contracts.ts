@@ -344,13 +344,13 @@ export interface CommitContainerStructuralArgs {
  */
 export interface CommitController {
 	/** A keystroke's undo entry (the burst of the leaf whose id is `batchKey`, or its own), then
-	 *  `work`, whose commit before its first await joins that entry. */
+	 *  `work`, whose commit before its first await joins that entry. `work` gets the typed run. */
 	typingKeystroke<T>(
 		leafPath: DocPath,
 		preEditOffset: number,
 		batchKey: string,
 		history: UndoGrouping,
-		work: () => Promise<T>
+		work: (run: TypedRunWrites) => Promise<T>
 	): Promise<T>;
 	/** Each commit resolves to whether bytes landed: false when declined, rolled back or a no-op
 	 *  it discarded. */
@@ -396,6 +396,23 @@ export interface CommitController {
 	/** The write that keeps its leaf's kind, in place through the commit frame: a keystroke, or the
 	 *  edit `op` names. `relanding` is null when the browser's caret stays where it is. */
 	typeLeaf(leafPath: DocPath, write: LegalWrite, caret: number, op?: OpDescriptor): InPlaceResult;
+}
+
+/** What a key typed in a block: where it starts, the text in front of the caret, what it wrote
+ *  behind the caret (an auto-pair's closer), and how many bytes it wrote over. */
+export interface TypedText {
+	at: number;
+	typed: string;
+	paired: string;
+	over: number;
+}
+
+/** A keystroke's text where a marker it finishes moves the caret past it (`typed-run-write.ts`). */
+export interface TypedRunWrites {
+	/** Writes `key` at the end of the text typed so far; null when the caret stands there itself. */
+	goOn(key: () => TypedText | null): Promise<boolean> | null;
+	/** Makes `write`, which can land the caret off the end of `key`, the text it writes. */
+	start(key: TypedText | null, write: () => Promise<boolean>): Promise<boolean>;
 }
 
 /** A text block's write from `before` to `after` (its bytes), the caret in `after` and the caret the

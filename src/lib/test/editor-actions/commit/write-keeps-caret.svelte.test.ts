@@ -124,6 +124,15 @@ describe('the whole document handed over for one edit', () => {
 		expect(handle.selection).toMatchObject({ anchor, head });
 	});
 
+	it('takes a caret between two far edits to the end of what they replace', async () => {
+		const { editor, handle } = await mounted('one two three\n');
+		await handle.select({ anchor: 6, head: 6 });
+		await editor.settle();
+		handle.applyChanges([{ from: 0, to: 14, insert: 'one X two Y three\n' }]);
+		await editor.settle();
+		expect(handle.selection).toMatchObject({ anchor: 11, head: 11 });
+	});
+
 	it("takes back only the person's own typing afterwards", async () => {
 		const { editor, handle } = await mounted('one two\n');
 		await handle.edit().replace({ from: 0, to: 3 }, 'ONE').commit();

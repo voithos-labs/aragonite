@@ -168,7 +168,8 @@
 		getEl: () => el ?? null,
 		caretWriter,
 		getSnapTarget: () => drawnCaret.widgetEdgeFor(widgetEdgeOwner),
-		holdsWidget: () => selection.widgetIn(myPath) !== null
+		// A block removed with the focus asks as it blurs, too late to read its path.
+		holdsWidget: () => selection.widget !== null && selection.widgetIn(myPath) !== null
 	});
 
 	const edgeStep = createEdgeStep({
