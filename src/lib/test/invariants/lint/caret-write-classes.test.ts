@@ -52,6 +52,8 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}table/TableBlock.svelte :: closeMenuRestoringFocus`]:
 		'exact: the selection the cell menu opened over, back when Escape closes it',
 	[`${SEL}round-trip-restore.ts :: createRoundTripRestore`]: 'exact: a mode switch’s caret',
+	[`${SEL}dead-space-caret.ts :: showAtLineEnd`]:
+		'exact: the offset the block’s own landing just wrote, put back on the line the click was beside',
 	[`${SEL}widget-caret.ts :: writeWidgetCaret`]: 'exact: the hidden caret a selected widget keeps',
 	[`${SEL}cross-block/range-indent.ts :: restoreRange`]: 'exact: the range an indent kept',
 	[`${SEL}cross-block/range-paste.ts :: endRangeAt`]: 'exact: a paste’s caret',

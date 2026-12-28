@@ -16,6 +16,12 @@ export function blockPageRole(node: NodeView, reading: InlineReading): PageRole 
 	return tryGetBlockKindDescriptor(node.kind)?.pageRole ?? 'object';
 }
 
+export function endsInProse(node: NodeView, reading: InlineReading): boolean {
+	if (node.kind !== 'listItem' && blockPageRole(node, reading) !== 'prose') return false;
+	const last = node.children?.at(-1);
+	return !last || endsInProse(last, reading);
+}
+
 /**
  * Prose the caret writes in: a prose block holding no children. A right-click there acts on the
  * text; a prose container's own frame (a quote's bar) is aimed at the container instead.

@@ -37,6 +37,49 @@ test.describe('trailing insert row and the block menu', () => {
 		expect(await editor.bridge.getSource()).toBe('```\ncode\n```\n\nafter\n');
 	});
 
+	for (const [name, source, typed] of [
+		['a paragraph', 'one\n\ntwo\n', 'one\n\ntwo!\n'],
+		['a heading', '# two\n', '# two!\n'],
+		['a list', '- one\n- two\n', '- one\n- two!\n'],
+		['a quote', '> two\n', '> two!\n']
+	]) {
+		test(`clicking the tail row twice under ${name} adds nothing and types at its end`, async ({
+			page
+		}) => {
+			await editor.loadContent(source);
+			await page.getByRole('button', TAIL_ROW).click();
+			await page.getByRole('button', TAIL_ROW).click();
+			await page.keyboard.type('!');
+			await editor.bridge.waitForSourceEquals(typed);
+		});
+	}
+
+	for (const [name, source] of [
+		['a picture', '![cat|200x200](/test-fixtures/sample.png)\n'],
+		['a list ending in a picture', '- one\n- ![cat|200x200](/test-fixtures/sample.png)\n'],
+		['a table', '| a | b |\n| --- | --- |\n| c | d |\n'],
+		['a divider', 'one\n\n---\n'],
+		['a quote ending in a code block', '> ```\n> code\n> ```\n']
+	]) {
+		test(`clicking the tail row twice under ${name} adds one line to type on`, async ({ page }) => {
+			await editor.loadContent(source);
+			await page.getByRole('button', TAIL_ROW).click();
+			await page.getByRole('button', TAIL_ROW).click();
+			await page.keyboard.type('after');
+			await editor.bridge.waitForSourceEquals(`${source}\nafter\n`);
+		});
+	}
+
+	test('clicking the tail row with every block selected ends the selection', async ({ page }) => {
+		await editor.loadContent('one\n\ntwo\n');
+		await editor.focusBlockStart(0);
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.getByRole('button', TAIL_ROW).click();
+		await page.keyboard.type('!');
+		await editor.bridge.waitForSourceEquals('one\n\ntwo!\n');
+	});
+
 	test('a drag that starts on the tail row selects, and adds no paragraph', async ({ page }) => {
 		await editor.loadContent('first para\n\nsecond para\n');
 		const tail = await page.locator('.editor-tail').boundingBox();

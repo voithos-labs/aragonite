@@ -123,7 +123,8 @@ export function createStandardNestedActions(
 				childAt,
 				deps.reading.grammar,
 				getLineEnding,
-				containerEdit.peersWaiting
+				containerEdit.peersWaiting,
+				() => deps.node
 			)
 		};
 	}
@@ -135,7 +136,8 @@ export function createStandardNestedActions(
 			childAt,
 			deps.reading.grammar,
 			getLineEnding,
-			containerEdit.peersWaiting
+			containerEdit.peersWaiting,
+			() => deps.node
 		),
 		focus: { ...focus, ...(overrides.focus ?? {}) },
 		containerEdit: { ...containerEdit, ...(overrides.containerEdit ?? {}) }
