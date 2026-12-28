@@ -16,6 +16,8 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - Eleven slides: a counter "1 / 11" in place of the dots, level with the title; ten slides: ten dots
 - ArrowDown from `Before`: the title line, then each picture in turn with the strip following, then the note; ArrowUp walks back
 - End then ArrowRight, and Home then ArrowLeft, walk the pictures the same way
+- Enter on the title line: the first picture is selected, with its picture UI, and nothing is written; Enter again opens a line after it
+  - Miss-analysis: Enter from a title was only asked of a body that starts with text, where the caret shows; beside a picture it's a sliver at the picture's foot, and the next letter went into the slide
 - "Ungroup pictures" in its menu: `Hike, May` as a paragraph, then the pictures as they stood, no colon lines, the caret at the first picture's start; one undo puts the box back
 
 ## Edge cases

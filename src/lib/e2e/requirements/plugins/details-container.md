@@ -12,7 +12,7 @@ body child really does unmount. These checks read behavior: the tree read by pat
 - toggle collapses: clicking the disclosure toggle the `DetailsBlock` component draws (not the raw-markdown fallback) on an open details flips the opener bytes `<details open>` to `<details>`, sets `aria-expanded` to false, and unmounts every body child, leaving only the summary's block host
 - toggle expands: clicking again flips `<details>` back to `<details open>` and remounts the body
 - summary edits round-trip: typing into the summary updates the `<summary>…</summary>` bytes and the child keeps its kind
-- Enter descends: Enter at the end of an open details' summary moves focus into the first body child, the behavior every reserved title row inherits, and splits nothing
+- Enter descends: Enter at the end of an open details' summary moves focus into the first body child, the behavior every reserved title row inherits, and splits nothing; a body that starts with a picture gets that picture selected (`carousel.md`)
 
 ## Edge cases
 
