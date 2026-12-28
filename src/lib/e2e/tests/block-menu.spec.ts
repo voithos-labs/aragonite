@@ -3,8 +3,8 @@ import { EditorPage } from '../editor-page';
 import { freezeInPageClock } from '../page-probes';
 import { waitForAllImagesLoaded } from './blocks/image/helpers';
 
-// The trailing insert row and the block menu: a click on the row adds a paragraph at the end of
-// the document, and every menu the editor opens is driven by the keyboard without taking focus,
+// The trailing insert row and the block menu: a click on the row writes at the end of the text
+// above it, or adds a paragraph where there is none, and every menu the editor opens is driven by the keyboard without taking focus,
 // so the caret it acts on stays where it is. The menu rows here are the prose right-click
 // menu's, which is how the editor inserts a block.
 // Requirements: `e2e/requirements/block-menu.md`.

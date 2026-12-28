@@ -177,7 +177,7 @@ const math = fencedBlock({
 });
 ```
 
-An editor's plugin types answer first, then the table's own completion (`src/lib/schema/block-completions.ts`). A claim whose result would paint nothing is declined, so a completion can't fabricate an invisible block.
+An editor's plugin types answer first, then the built-in ones, the table's on Enter and the divider's as it's typed (`src/lib/schema/block-completions.ts`). A claim whose result would paint nothing is declined, so a completion can't fabricate an invisible block.
 
 What freezes is `Completion`'s shape (`BlockCommon.complete`). Its `lines` carry **no line endings**: the completion machinery attaches the block's own, which is what keeps a completion from downgrading a CRLF document. Its caret is `{ line, col }`, not a byte offset, because the line ending is picked after the claim, so an offset-shaped caret would drift a byte per line in a CRLF document. `line` is a pattern; one taking any line (`/^.*$/`) with a `complete` that answers null to decline reads the whole line as a function would.
 

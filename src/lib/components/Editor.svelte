@@ -1806,7 +1806,6 @@
 		return (await caretLanding.restore(selection)) === 'applied' && focusInView();
 	}
 
-	// The caret search a click on empty space runs, minus the event checks a host has done.
 	function landInText(): boolean {
 		const index = doc.children.length - 1;
 		if (index < 0 || !endsInProse(doc.children[index], reading)) return false;
@@ -1814,6 +1813,7 @@
 		return true;
 	}
 
+	// The caret search a click on empty space runs, minus the event checks a host has done.
 	function placeCaretAtPoint(x: number, y: number): boolean {
 		return editorEl ? rootGestures.placeCaretAtPoint(editorEl, x, y) : false;
 	}

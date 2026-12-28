@@ -1111,6 +1111,8 @@ Right-clicking any cell opens the table's action menu: "Edit link" first when yo
 
 **Typing a table into existence.** `Enter` in a paragraph holding just a header row of two or more cells (`| a | b |`) completes it into a table (delimiter, one empty body row, caret in the first body cell), and one undo gives you the row back. It needs the leading pipe, so `ls | grep foo` is left alone.
 
+**Typing a divider.** `---`, `***` or `___` on a line of its own becomes a divider as you type the third character, and the caret moves to an empty line below it, no `Enter` needed.
+
 **A merge that wouldn't read back as one block is refused.** `Backspace` / `Delete` at a boundary joins the two blocks only where the joined bytes re-parse as a single block; otherwise the press moves the caret across the boundary and the document is untouched.
 
 **The Editing rows assume a caret in ordinary block content.** Inside a table cell, `Enter`, `Tab`, and `Shift+Tab` mean what the Tables rows say instead (they're bound on the `tableCell` kind, which matters when you rebind them). `Alt+↑` / `Alt+↓` likewise move the caret's row rather than the block; the whole table moves among its siblings on `Mod+Alt+↑` / `Mod+Alt+↓`.

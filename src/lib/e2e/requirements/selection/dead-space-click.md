@@ -22,6 +22,10 @@ no focus.
   and the next typed character appends there.
 - Click in the right margin beside a line: the caret lands at the end of that line,
   not at the end of the block.
+- Click beside a line that wraps (a paragraph, a quote, a list item): the caret is drawn at the end
+  of the line clicked, not at the start of the one below it, and Home goes to that line's start.
+  - Miss-analysis: every margin click was asserted by its offset, and the end of a wrapped line and
+    the start of the next are one offset, so none saw which line drew the caret.
 - Click below a document ending in a list: the caret lands at the end of the last item.
 - "Below" starts under the trailing row: the strip directly beneath the last block belongs
   to the "add a line below" row, whose click has its own rule (`block-menu.md`,

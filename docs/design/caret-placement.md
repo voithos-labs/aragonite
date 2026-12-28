@@ -52,6 +52,8 @@ One line would move its own text under the press: a `:::` opener line shows its 
 
 ## 2. Which block, and where in it
 
+The invisible row right under the last block (`src/lib/components/TailInsert.svelte`) comes first, with a rule of its own. Where the document ends in text (`src/lib/schema/page-role.ts` :: `endsInProse`), a click there puts the caret at the end of it. Under anything else, a table or a picture say, it adds an empty paragraph and puts the caret there.
+
 A click inside a text block: the browser already knows (or the editor does, for a padding click), so skip to stage 4. A click anywhere else (the margin, the room a block's box keeps around its text, below the last block; "dead space" in the code) goes to `src/lib/selection/dead-space-caret.ts`, which decides in this order:
 
 1. A y between two top-level blocks, at a boundary that may hold a caret between them (stage 8's rule), is the gap.
@@ -61,6 +63,8 @@ A click inside a text block: the browser already knows (or the editor does, for 
 With a point inside a box, `src/lib/selection/block-hit-test.ts` :: `blockAtPoint` names the block. A container (a quote, a list, an alert) keeps its lines as child blocks, so a point on the container's own box, like a quote's bar, moves down to the child it's level with, however deep (`src/lib/selection/nearest-block.ts` :: `descendToLevelChild`). A drag into the margin takes the same step, with one difference: below a windowed-out tail it follows the last mounted block (`blockNearPoint`), so an autoscrolling drag keeps growing as blocks mount, where a press there names no block (`hitAtDocumentPoint`).
 
 Then the kind names the spot inside the block. A table names a cell through its `caretTargetAtPoint` hook; a block of text (prose, or code, whose box has room around its lines) answers through `src/lib/browser/point.ts` :: `caretOffsetAtPoint`, the nearest offset. Neither does arithmetic of its own: both read the one DOM-to-offset walk in `src/lib/browser/offsets.ts`, so an image or a hidden marker counts the same whether you clicked or arrowed there. The walk also reads a caret that WebKit or Firefox parks between a CRLF line's `\r` and `\n` as the line's end, before the pair, which is where Chromium puts it anyway.
+
+Where a line wraps, its end and the start of the next line are one offset. So a click beside a wrapped line writes that offset, then moves the caret to the end of the line you clicked (`dead-space-caret.ts` :: `showAtLineEnd`), or it would be drawn on the line below.
 
 Reading mode runs the same walk. There's no caret to write there, so the block it picks takes focus (and becomes the editor's tab stop), and the spot is kept for when you switch back out.
 

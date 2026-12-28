@@ -3,9 +3,9 @@
 Below the last block sits a full-width, invisible row. Under text (a paragraph, a heading, or a
 list or quote ending in one) a click on it lands the caret at the end of that text and adds nothing.
 Under anything else it appends an empty paragraph and lands the caret there, so there is always
-somewhere to write after a picture, a table, a fence or an equation. It shows no control of its own, since the row itself is the control, and a drag
-that starts on it is the editor's own drag-select, like one from any other margin. A right-click
-on a paragraph opens the clipboard rows with an "Insert block" flyout (`context-menu-insert.md`);
+somewhere to write after a picture, a table, a fence or an equation. It shows no control of its own,
+since the row itself is the control, and a drag that starts on it is the editor's own drag-select,
+like one from any other margin. A right-click on a paragraph opens the clipboard rows with an "Insert block" flyout (`context-menu-insert.md`);
 a right-click on a non-prose block opens that block's actions (its kind's registered rows, then
 copy, replace with clipboard, move up and down, remove). Every menu is driven by pointer or keyboard without taking
 focus, and announces itself on the `menuChange` channel so a host's own UI over the selection can
