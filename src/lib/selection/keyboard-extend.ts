@@ -30,6 +30,7 @@ import {
 	lastOpaqueLeafBefore,
 	lineEdgeStop,
 	lineStop,
+	pastTaken,
 	passesOver,
 	sidewaysStop,
 	type EndStopContext
@@ -160,7 +161,8 @@ export function extendRangeByArrow(
 			extendOutOfTable(ctx, el, ext.fromCellPath, ext.direction);
 			return;
 		}
-		const from = selection.cellLandingFor(focus);
+		const toward = key === 'ArrowRight' || key === 'ArrowDown' ? 'forward' : 'backward';
+		const from = pastTaken(ctx.getDoc(), selection.cellLandingFor(focus), selection.anchor, toward);
 		if (key === 'ArrowUp' || key === 'ArrowDown') {
 			const target = await lineOrEdge(ctx, from, key === 'ArrowUp' ? 'up' : 'down');
 			if (target) await moveFocusTo(ctx, target);

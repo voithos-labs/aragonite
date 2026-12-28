@@ -5,7 +5,7 @@ import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
 import { FALLBACK_CONTENT_WIDTH } from '../../windowing/typography-estimates';
-import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
+import { laysSideways } from '../../schema/block-kind-descriptor';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
 	buildImageEditBytes,
@@ -185,7 +185,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 	function slidesPast(widgetEl: HTMLElement, path: readonly number[]): boolean {
 		for (let depth = path.length - 1; depth > 0; depth--) {
 			const holder = blockNodeAt(getDoc(), path.slice(0, depth));
-			if (!holder || tryGetBlockKindDescriptor(holder.kind)?.layout !== 'strip') continue;
+			if (!holder || !laysSideways(holder)) continue;
 			const child = JSON.stringify(path.slice(0, depth + 1));
 			const slide = widgetEl.closest(`[data-block-path='${child}']`);
 			const frame = slide?.parentElement?.getBoundingClientRect();

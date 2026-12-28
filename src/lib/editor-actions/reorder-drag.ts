@@ -14,7 +14,11 @@ import { isImageOnlyParagraph } from '../core/inline/picture';
 import type { InlineReading } from '../core/inline/inline-cache';
 import type { NodeView } from '../core/node-views';
 import { blockNodeAt } from '../tree-operations/node-primitives';
-import { isGridDescriptor, tryGetBlockKindDescriptor } from '../schema/block-kind-descriptor';
+import {
+	isGridDescriptor,
+	laysSideways,
+	tryGetBlockKindDescriptor
+} from '../schema/block-kind-descriptor';
 import type { HeldRange } from '../selection/range-bytes';
 
 export interface ReorderDragOverlay {
@@ -94,7 +98,7 @@ function startSession(
 	const scopeEl = scopeBox(group);
 	// Declared, not read off boxes: one child alone can't show which way its siblings run.
 	const parent = blockNodeAt(ctx.getDoc(), fromPath.slice(0, -1));
-	const sideways = !!parent && tryGetBlockKindDescriptor(parent.kind)?.layout === 'strip';
+	const sideways = !!parent && laysSideways(parent);
 
 	// The index of the sibling the line shows the drop before.
 	let before: number | null = null;

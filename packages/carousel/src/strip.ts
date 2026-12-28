@@ -1,8 +1,8 @@
 // Which slide a carousel's strip shows, where a step or a caret takes it, and what its slides hold:
 // plain reads, so the rules hold without mounting a carousel.
 
-import type { Block } from '@voithos-labs/aragonite/plugin';
-import { isBlankText } from '@voithos-labs/aragonite/plugin/grammar';
+import type { Block, Selection } from '@voithos-labs/aragonite/plugin';
+import { isBlankText, trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 
 /** The slide a strip of `count` slides, each `width` wide, shows at horizontal scroll `left`. */
 export function slideAt(left: number, width: number, count: number): number {
@@ -24,6 +24,15 @@ export function slideHolding(
 	let index = slides.length - 1;
 	while (index >= 0 && slides[index].from > at) index--;
 	return index >= 0 && at < slides[index].to ? index : -1;
+}
+
+/** Whether a selection is one inside `box`: a caret or a range among its slides, not one that takes
+ *  them all, which holds the box from outside. */
+export function isWithin(box: Block, { from, to }: Selection): boolean {
+	const first = box.children[0];
+	const last = box.children.at(-1);
+	if (!first || !last || from < box.from || to > box.to) return false;
+	return from === to || from > first.from || to < last.from + trimWhitespace(last.text).length;
 }
 
 const clamp = (index: number, count: number) => Math.min(Math.max(index, 0), count - 1);

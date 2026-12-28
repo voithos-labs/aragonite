@@ -11,14 +11,18 @@ import type { DocumentRead } from './document-read';
 
 type Reads = Pick<DocumentRead, 'byteOf' | 'leafAt' | 'blockOf' | 'pathOf'> & {
 	nodeAt(path: readonly number[]): NodeView | null;
+	/** The container each end of `selection` takes whole, or null. */
+	wholeEnds(selection: EditorSelection): Record<'anchor' | 'focus', readonly number[] | null>;
 };
 
-/** `selection` as a plugin reads it; null for none, or for a point the document doesn't place.
- *  An end in a cell covers that cell: the lower end at its text's start, the upper at its end. */
+/** `selection` as a plugin reads it, or null. An end in a cell, or in a container taken whole,
+ *  covers it: the lower end at its start, the upper at its text's end. */
 export function selectionOf(reads: Reads, selection: EditorSelection | null): Selection | null {
 	if (!selection) return null;
-	const anchor = placed(reads, selection.anchor);
-	const head = placed(reads, selection.focus);
+	const whole = reads.wholeEnds(selection);
+	const end = (side: 'anchor' | 'focus') =>
+		whole[side] ? placedWhole(reads, whole[side]) : placed(reads, selection[side]);
+	const [anchor, head] = [end('anchor'), end('focus')];
 	if (!anchor || !head) return null;
 	const node = reads.nodeAt(head.path);
 	const sameTable = anchor.cell && head.cell && anchor.table === head.table;
@@ -52,8 +56,8 @@ export function selectionTarget(reads: Reads, input: SelectionInput): EditorSele
 	if (typeof input === 'number') return pair(point(input), point(input));
 	if ('block' in input) {
 		const { block } = input;
-		const end = block.text.length - (block.text.match(/\r?\n$/)?.[0].length ?? 0);
-		return reads.pathOf(block) ? pair(point(block.from), point(block.byteAt(end))) : null;
+		const end = block.byteAt(textLength(block.text));
+		return reads.pathOf(block) ? pair(point(block.from), point(end)) : null;
 	}
 	if ('cells' in input) {
 		const path = reads.pathOf(input.cells);
@@ -68,6 +72,17 @@ export function selectionTarget(reads: Reads, input: SelectionInput): EditorSele
 	}
 	return pair(point(input.anchor), point(input.head));
 }
+
+function placedWhole(reads: Reads, path: readonly number[]) {
+	const node = reads.nodeAt(path);
+	if (!node) return null;
+	const block = reads.blockOf(node, path);
+	const end = block.byteAt(textLength(block.text));
+	return { byte: block.from, end, path, cell: null, table: null };
+}
+
+/** The length of a block's text before its last line break. */
+const textLength = (text: string) => text.length - (text.match(/\r?\n$/)?.[0].length ?? 0);
 
 /** Where one end of the selection sits: its byte (a cell's text start, with `end` past its text),
  *  its block's path, and its cell for a cell end. */

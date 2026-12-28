@@ -9,7 +9,7 @@ import { assertInvariant, devChecksOn } from '@voithos-labs/aragonite/dev-checks
 import { CURSOR_START, type BlockComponent } from '../block-component';
 import type { DocumentView } from '../core/node-views';
 import type { CaretMemory } from '../caret/caret-memory';
-import { docPathFrom } from '../core/coordinate-spaces';
+import { docPathFrom, type DocPath } from '../core/coordinate-spaces';
 import type { ScrollOwner } from '../windowing/scroll-owner';
 import { drawnWithoutText, type BlockElLookup } from '../caret/block-el-lookup';
 import { checkLandingFocusScrollsNothing } from '../invariants/landing-focus-scroll';
@@ -36,6 +36,7 @@ import {
 	restoreGapCaret,
 	type SelectionRestoreOutcome
 } from './selection-restore';
+import { takenWhole } from './range-coverage';
 import { isGapSelection, type GapCaretSelection } from './gap-caret';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
@@ -189,6 +190,13 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		});
 	}
 
+	/** The container the live range takes whole by an end at `path`: that one shows, so a carousel
+	 *  stays on the slide it was on. */
+	function heldWhole(path: readonly number[]): DocPath | null {
+		const { anchor } = deps.selectionState;
+		return anchor && takenWhole(deps.getDoc(), path, anchor.path);
+	}
+
 	async function showGap(): Promise<void> {
 		await rendered();
 		// A live gap caret holds focus on its proxy, the box around the boundary.
@@ -218,7 +226,9 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		}
 		const end = deps.selectionState.cellLandingFor(focus);
 		await descendTo(deps.root, end.path, { current: at(generation) });
-		bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
+		const whole = heldWhole(end.path);
+		if (whole) bringIntoView(whole, 'into-view');
+		else bringIntoView(end.path, 'into-view', (el) => caretRectAtRaw(el, end.offset));
 		// The caret stays in the block the range began in, whose keys serve the range, until a far end
 		// windows that block out. Then an end with text takes it, so a composition has somewhere to go.
 		const node = blockNodeAt(deps.getDoc(), end.path);
@@ -406,7 +416,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 				return checkRestoredCaretFocus(deps.getBlockBoxByPath(mountPath));
 			});
 		}
-		bringIntoView(mountPath, reveal);
+		bringIntoView(heldWhole(mountPath) ?? mountPath, reveal);
 		return mounted && placed ? 'applied' : 'unplaced';
 	}
 

@@ -21,7 +21,7 @@
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
 	import { landsAt, pictureSteps, slideMove } from './reorder';
-	import { isEmpty, isPicture, slideAt, slideHolding, stepTarget } from './strip';
+	import { isEmpty, isPicture, isWithin, slideAt, slideHolding, stepTarget } from './strip';
 
 	let { block, ctx, Slot }: SvelteBlockProps<CarouselData, ContainerDrawContext> = $props();
 
@@ -143,8 +143,8 @@
 	}
 
 	function follow(selection: Selection | null) {
-		const inside = !!selection && selection.head >= block.from && selection.head <= block.to;
-		const index = inside ? slideHolding(slides, selection!.head) : -1;
+		const index =
+			selection && isWithin(block, selection) ? slideHolding(slides, selection.head) : -1;
 		caretSlide = index >= 0 ? index : null;
 		if (index < 0) return;
 		viewing = false;
