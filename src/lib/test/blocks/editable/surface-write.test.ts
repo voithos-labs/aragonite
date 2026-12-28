@@ -1,6 +1,7 @@
 // The one write a block makes to its own text puts the caret back only where the write left the
 // block as it was: a write that changed the kind or merged lands the caret itself, and a second
-// restore would fight that landing.
+// restore would fight that landing. A typed one asks for the caret anyway, which is what repaints
+// a block whose bytes didn't change over what the browser typed; the landing comes after it.
 // Miss-analysis: every write site parked a caret on `admitted` alone, and no test stubbed a write
 // that reported it had placed the caret, so the field had no reader and nothing noticed.
 import { documentOf, fixtureReading } from '../../harness/fixture-grammar';
@@ -59,10 +60,16 @@ describe('the caret after a surface write', () => {
 		expect(requestCaret).toHaveBeenCalledWith(3, { source: 'input' });
 	});
 
-	it('is left to a write that places it itself', () => {
+	it('is left to a command’s write that places it itself', () => {
 		const { writeText, requestCaret } = writerOver('ab\n', false);
-		void writeText({ ...TYPED, text: '# ab', caretAfter: 2 });
+		void writeText({ ...TYPED, intent: 'command', text: '# ab', caretAfter: 2 });
 		expect(requestCaret).not.toHaveBeenCalled();
+	});
+
+	it('is asked for by a typed write that places it itself, so the block repaints', () => {
+		const { writeText, requestCaret } = writerOver('ab\n', false);
+		void writeText({ ...TYPED, text: ' ab', caretAfter: 1 });
+		expect(requestCaret).toHaveBeenCalledWith(1, { source: 'input' });
 	});
 
 	it('is left alone by a key that keeps its widget selected', () => {

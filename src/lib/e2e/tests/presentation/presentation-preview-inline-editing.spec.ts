@@ -47,6 +47,20 @@ test.describe('preview-inline, editing stays live', () => {
 		expect(await page.evaluate(() => (window as any).__test.roundTripStable())).toBe(true);
 	});
 
+	// The fixture fails on the framework's warning about a read in a block that is gone.
+	test('undoing a list marker removes the block whose markers show', async ({ page }) => {
+		await ep.loadContent('*here* x\n');
+		await ep.focusBlockAtPath([0], 0);
+		await ep.typeSlowly('- ');
+		await expect.poll(() => ep.bridge.getSource()).toBe('- *here* x\n');
+		await expect(page.locator('.md-construct-reveal').first()).toBeVisible();
+
+		await ep.undo();
+		await expect.poll(() => ep.bridge.getSource()).not.toContain('- ');
+		await ep.typeSlowly('y');
+		await expect.poll(() => ep.bridge.getSource()).toContain('y');
+	});
+
 	test('undo restores the prior source', async ({ page }) => {
 		const before = await ep.bridge.getSource();
 		await ep.clickBlock(1);
