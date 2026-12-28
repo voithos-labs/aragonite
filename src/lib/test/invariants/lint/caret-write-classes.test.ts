@@ -52,6 +52,8 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}table/TableBlock.svelte :: closeMenuRestoringFocus`]:
 		'exact: the selection the cell menu opened over, back when Escape closes it',
 	[`${SEL}round-trip-restore.ts :: createRoundTripRestore`]: 'exact: a mode switch’s caret',
+	[`${SEL}dead-space-caret.ts :: showAtLineEnd`]:
+		'exact: the offset the block’s own landing just wrote, put back on the line the click was beside',
 	[`${SEL}widget-caret.ts :: writeWidgetCaret`]: 'exact: the hidden caret a selected widget keeps',
 	[`${SEL}cross-block/range-indent.ts :: restoreRange`]: 'exact: the range an indent kept',
 	[`${SEL}cross-block/range-paste.ts :: endRangeAt`]: 'exact: a paste’s caret',
@@ -75,10 +77,8 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}code/CodeBlock.svelte :: <module>`]:
 		'exact: an edit’s caret, and the landing `parkCaret` resolved',
 	[`${BLOCKS}code/CodeBlock.svelte :: onBeforeInput`]: 'exact: an edit’s caret',
-	[`${BLOCKS}text/TextEditableBlock.svelte :: <module>`]:
-		'exact: an edit’s caret, and the landing `parkCaret` resolved',
-	[`${BLOCKS}text/TextEditableBlock.svelte :: landRestoredCaret`]:
-		'exact: a stored selection’s caret',
+	[`${BLOCKS}text/TextEditableBlock.svelte :: landCaret`]:
+		'exact: an edit’s caret, a stored one, and the landing `parkCaret` resolved',
 	[`${BLOCKS}text/text-render.ts :: restoreCaret`]: 'exact: the caret a render carried',
 	[`${BLOCKS}text/typed-input.ts :: <module>`]: 'exact: a typed edit’s caret',
 	[`${BLOCKS}text/widget-interaction.ts :: restoreCaret`]: 'exact: the offset its caller resolved',

@@ -4,7 +4,12 @@
  * wiring; these own the string math. A heading level's bytes are `tree-operations/heading-level.ts`.
  */
 
-import { endsInHardBreak, withHardBreak, type ContentRange } from '../../../core/inline';
+import {
+	endsInHardBreak,
+	getContentRange,
+	withHardBreak,
+	type ContentRange
+} from '../../../core/inline';
 import type { NodeView } from '../../../core/node-views';
 import type { StoredAs } from '../../../schema/stored-as';
 import { demoteToParagraph, type TextEditResult } from '../../../tree-operations/heading-level';
@@ -22,6 +27,14 @@ import {
 export function demoteEmptyAtxHeading(raw: string, content: ContentRange): TextEditResult | null {
 	if (content.start === 0 || content.end > content.start) return null;
 	return demoteToParagraph(raw, content, 0);
+}
+
+/** Whether `node` is `stood`, the block the caret last stood in, with its text gone or none to go: a
+ *  paste or Enter can put another block in its place and land the caret elsewhere. */
+export function isLeftOf(stood: NodeView, node: NodeView): boolean {
+	const { start, end } = getContentRange(stood);
+	const left = stood.raw.slice(0, start) + stood.raw.slice(end);
+	return trimTrailingLineEnding(left) === trimTrailingLineEnding(node.raw);
 }
 
 /** A hard break at `offset` of `node`, cut where a paragraph break there cuts; where that cut closes

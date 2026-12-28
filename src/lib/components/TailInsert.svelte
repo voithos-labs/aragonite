@@ -1,8 +1,8 @@
 <script lang="ts">
 	/**
-	 * The row below the last block: a full-width, invisible strip that adds an empty paragraph at
-	 * the end of the document and puts the caret in it, so there is always a way to write below
-	 * whatever the last block is (a table, a fence, an equation). A drag that starts on it is the
+	 * The row below the last block: a full-width, invisible strip. Under text, a click puts the caret
+	 * at the end of it; under anything else (a table, a fence, an equation) it adds an empty paragraph
+	 * and puts the caret there, so there is always a way to write below. A drag that starts on it is the
 	 * editor's own drag-select, like one from any margin (`editor-root/gestures.ts`).
 	 */
 	import type { BlockEditActions } from '../action-contracts';
@@ -11,16 +11,19 @@
 	let {
 		blockEdit,
 		childCount,
-		readOnly
+		readOnly,
+		landInText
 	}: {
 		blockEdit: BlockEditActions | undefined;
 		childCount: number;
 		readOnly: boolean;
+		landInText?: () => boolean;
 	} = $props();
 
 	// `insertParagraph` focuses the new block, which places the caret; the mousedown is
 	// swallowed so nothing else places one.
-	function append(): void {
+	function writeBelow(): void {
+		if (landInText?.()) return;
 		void blockEdit?.insertParagraph(childCount, '');
 	}
 </script>
@@ -32,7 +35,7 @@
 			class="editor-tail-row"
 			aria-label={TAIL_ADD_ROW}
 			onmousedown={(e) => e.preventDefault()}
-			onclick={append}
+			onclick={writeBelow}
 		></button>
 	</div>
 {/if}
