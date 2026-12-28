@@ -4,6 +4,7 @@
 // Miss-analysis: every typed marker stood in front of a letter or in an empty line, where the text's
 // end and the caret are the same byte.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PresentationMode } from '#lib/presentation-mode.js';
 import { insertBy, type InsertionRoute } from '#lib/test/harness/insertion-routes.js';
 import {
 	destroyMountedEditors,
@@ -18,6 +19,7 @@ import {
 	holdTypingPausesForTests,
 	releaseTypingPausesForTests
 } from '#lib/editor-actions/commit/text-batch.js';
+import { changedBytes } from '#lib/tree-operations/byte-changes.js';
 
 /** How often the run's own code asked for the document's bytes, and how many runs it kept. */
 const asked = vi.hoisted(() => ({ bytes: 0, kept: 0 }));
@@ -50,8 +52,13 @@ afterEach(async () => {
 	await destroyMountedEditors();
 });
 
-async function editorAt(source: string, path: number[], offset: number) {
-	const editor = await mountSettled({ source, presentationMode: 'source' });
+async function editorAt(
+	source: string,
+	path: number[],
+	offset: number,
+	presentationMode: PresentationMode = 'source'
+) {
+	const editor = await mountSettled({ source, presentationMode });
 	placeCaret(surfaceAt(editor, path), offset);
 	await editor.settle();
 	return editor;
@@ -114,6 +121,36 @@ describe('text typed on from a marker it finished', () => {
 		expect(editor.source()).toBe('- a\n\n x here\n');
 	});
 
+	it.each([
+		['in a line', 'top\n\n here\n', [1]],
+		['under a list', '- a\n\n here\n', [1]],
+		['above a list, CRLF', ' here\r\n\r\n1. z\r\n', [0]],
+		['in a last line with no line break', 'top\n\n here', [1]]
+	])('tells a host each key’s change, %s', async (_name, source, path) => {
+		const editor = await editorAt(source, path, 0);
+		let mirror = source;
+		editor.instance.on('edit', ({ changes }) => {
+			mirror = changedBytes(mirror, 0, mirror.length, changes);
+			expect(mirror).toBe(editor.source());
+		});
+		await type(editor, '-  5');
+		expect(mirror).toBe(source.replace(' here', '-  5 here'));
+	});
+
+	// Miss-analysis: no row read what a run's key reports, and beside an equal character the diff
+	// can't tell which of them was typed.
+	it('reports a space typed beside the marker’s where it was typed', async () => {
+		const editor = await editorAt(' here\n', [0], 0);
+		const seen: unknown[] = [];
+		editor.instance.on('edit', ({ changes }) => void seen.push(...changes));
+		await type(editor, '- 5');
+		expect(seen).toEqual([
+			{ from: 0, to: 0, insert: '-' },
+			{ from: 1, to: 1, insert: ' ' },
+			{ from: 2, to: 2, insert: '5' }
+		]);
+	});
+
 	it('ends at another editor’s write, wherever it lands', async () => {
 		const editor = await editorAt('top\n\n here\n', [1], 0);
 		await type(editor, '-');
@@ -121,6 +158,41 @@ describe('text typed on from a marker it finished', () => {
 		await editor.settle();
 		await type(editor, 'x');
 		expect(editor.source()).toBe('Ptop\n\n- xhere\n');
+	});
+
+	// Miss-analysis: every peer row wrote between two keys that had both landed.
+	it('keeps what another editor wrote while a key was landing', async () => {
+		const editor = await editorAt('top\n\n here\n', [1], 0);
+		const answer = () => editor.instance.applyChanges([{ from: 0, to: 0, insert: 'P' }]);
+		const stop = editor.instance.on('edit', () => {
+			stop();
+			queueMicrotask(answer);
+		});
+		await type(editor, '-5');
+		expect(editor.source()).toBe('Ptop\n\n- 5here\n');
+	});
+
+	// Miss-analysis: every row that ended a run moved the caret by a key or a click, which the caret
+	// memory hears; a soft keyboard's cursor slide or a selection handle tells it nothing.
+	it.each([
+		['another block', [0], 1, 'txop\n\n- here\n'],
+		['another place in the line', [1, 0, 0], 2, 'top\n\n- hexre\n']
+	])('ends when the browser alone puts the caret in %s', async (_name, path, offset, source) => {
+		const editor = await editorAt('top\n\n here\n', [1], 0);
+		await type(editor, '-');
+		placeCaret(surfaceAt(editor, path), offset);
+		await type(editor, 'x');
+		expect(editor.source()).toBe(source);
+	});
+
+	// Miss-analysis: every route's row sent typed text, and none a paste.
+	it('ends at a paste, which goes in at the caret', async () => {
+		const editor = await editorAt(' here\n', [0], 0, 'live');
+		await type(editor, '#');
+		await insertBy('paste', document.activeElement as HTMLElement, 'in');
+		await editor.settle();
+		await type(editor, 'x');
+		expect(editor.source()).toBe('# inxhere\n');
 	});
 });
 

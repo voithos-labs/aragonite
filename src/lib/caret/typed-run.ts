@@ -11,8 +11,10 @@ export interface TypedRun {
 	readonly without: string;
 	readonly from: number;
 	readonly typed: string;
-	/** The document's bytes after its last key: any other write leaves the run behind. */
+	/** The document's bytes after its last key, and the byte in them that key left the caret at: any
+	 *  other write, or a caret moved with nothing telling the memory, leaves the run behind. */
 	readonly after: string;
+	readonly caret: number;
 }
 
 export interface TypedRunRecord extends InsertionRecord {

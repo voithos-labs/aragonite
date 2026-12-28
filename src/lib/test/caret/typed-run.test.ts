@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCaretMemory, type CaretMemory } from '#lib/caret/caret-memory.js';
 
-const RUN = { without: ' here\n', from: 0, typed: '#', after: '# here\n' };
+const RUN = { without: ' here\n', from: 0, typed: '#', after: '# here\n', caret: 2 };
 const TYPED = { text: 'xhere', caretAfter: 1 };
 
 function memoryWithRun(): CaretMemory {

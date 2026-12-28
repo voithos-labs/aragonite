@@ -160,7 +160,7 @@ export function contentUpdate(
 		// Decided before `work` first yields, which `typeIn` runs up to before it returns.
 		let keepsCaret = false;
 		const key = () =>
-			history === 'join-typing'
+			history === 'join-typing' && !op
 				? typedText(scope.children()[index].raw, text, preEditOffset, caretAt)
 				: null;
 		const done = scope.typeIn(index, preEditOffset, history, async (run) => {
