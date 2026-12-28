@@ -16,7 +16,7 @@ A delete or a break with no key is the browser's own command (`e2e/insert-text.t
 - a picture selected whole, `*` with no key: the `*` replaces the picture and no pair is written (`lead * tail`)
 - the same with a backtick: the backtick replaces the picture, unpaired
 - a picture selected whole, a backward or a forward delete with no key: the picture goes, as Backspace and Delete take it. Every picture row runs from both edges (a click leaves the hidden caret at the picture's end, ArrowRight onto it at its start), since a delete the picture didn't claim takes a different neighbour from each
-- the same, a line break or a paragraph break: nothing is written and the picture stays selected, as Enter and Shift+Enter leave it
+- the same, a line break or a paragraph break: the caret goes past the picture's end and the line breaks there, as Shift+Enter and Enter do (`blocks/image/selected-image-enter.md`)
 
 ## Pinned below the browser
 

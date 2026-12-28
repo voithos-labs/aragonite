@@ -202,6 +202,31 @@ test.describe('the carousel follows the caret', () => {
 		}
 	});
 
+	test('Enter on the title line selects the first picture, and Enter again opens a line after it', async ({
+		page
+	}) => {
+		const editor = await openCarousel(page);
+		const source = await editor.bridge.getSource();
+		await editor.focusBlockAtPath([1, 0], 3);
+		await page.keyboard.press('Enter');
+		await expect(page.locator('[data-image-overlay]')).toHaveCount(1);
+		expect(await caretPath(editor)).toEqual([1, 1]);
+		expect(await editor.bridge.getSource()).toBe(source);
+
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('Z');
+		await editor.bridge.waitForSourceEquals(
+			source.replace(`${PICTURES[0]}\n`, `${PICTURES[0]}\n\nZ\n`)
+		);
+	});
+
+	test('Enter in a note title selects the picture its body starts with', async ({ page }) => {
+		const editor = await openCarousel(page, `:::note Trip\n\n${PICTURES[0]}\n\n:::\n`);
+		await editor.focusBlockAtPath([0, 0], 3);
+		await page.keyboard.press('Enter');
+		await expect(page.locator('[data-image-overlay]')).toHaveCount(1);
+	});
+
 	test('"Add alt text" names the picture the caret is on, when it has no alt', async ({ page }) => {
 		const editor = await openCarousel(page);
 		await clickInPlace(page.locator('.carousel-dot').nth(1));

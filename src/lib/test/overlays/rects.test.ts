@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { asDomTextOffset } from '../../core/coordinate-spaces';
 import {
 	measurePartialRectsInContentEditable,
+	mergeRectsPerLine,
 	reachLineEdges,
 	regionGaps
 } from '../../components/overlays/rects';
@@ -33,6 +34,40 @@ describe('measurePartialRectsInContentEditable', () => {
 		expect(() =>
 			measurePartialRectsInContentEditable(el, asDomTextOffset(0), asDomTextOffset(9999))
 		).not.toThrow();
+	});
+});
+
+// Miss-analysis: every caller handed over plain objects, and a browser's rect keeps its fields on its
+// prototype, where a copy by spread leaves them behind.
+describe('mergeRectsPerLine', () => {
+	class BrowserRect {
+		constructor(private box: [number, number, number, number]) {}
+		get left() {
+			return this.box[0];
+		}
+		get top() {
+			return this.box[1];
+		}
+		get width() {
+			return this.box[2];
+		}
+		get height() {
+			return this.box[3];
+		}
+	}
+	const read = ({ left, top, width, height }: BrowserRect) => [left, top, width, height];
+
+	it("joins a browser's rects on one line and keeps the next line's own", () => {
+		const rects = [
+			new BrowserRect([0, 0, 40, 20]),
+			new BrowserRect([40, 0, 30, 20]),
+			new BrowserRect([40, 0, 30, 20]),
+			new BrowserRect([0, 30, 50, 20])
+		];
+		expect(mergeRectsPerLine(rects).map((r) => read(r as BrowserRect))).toEqual([
+			[0, 0, 70, 20],
+			[0, 30, 50, 20]
+		]);
 	});
 });
 

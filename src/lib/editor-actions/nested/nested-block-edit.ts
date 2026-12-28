@@ -35,7 +35,10 @@ export function createNestedBlockEdit(
 
 		async descendToBody(innerIndex) {
 			if (!deps.node.children) return false;
-			return core.descendToBody(innerIndex);
+			const landed = await core.descendToBody(innerIndex);
+			// A caret beside a picture hardly shows, so it's selected, as an arrow into the body does.
+			state.refSlots.get(innerIndex + 1)?.enterEdgeWidget?.('start');
+			return landed;
 		},
 
 		async insertParagraph(boundaryIndex, text) {

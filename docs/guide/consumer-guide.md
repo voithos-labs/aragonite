@@ -620,6 +620,7 @@ a.on('edit', ({ changes, origin }) => {
 ```
 
 - The changes land exactly as given, with no undo entry, in reading mode too. The person's selection stays where it was in the text, and if they've gone to another field or another editor, their focus stays there.
+- No diff at hand? Hand over the whole text: `{ from: 0, to: text.length, insert: next }`. The editor cuts it down to the bytes from the first difference to the last, so the caret, the selection and undo all stay. Do it one edit at a time: with two edits far apart, what's between them is replaced too, and a caret in there jumps to the end of it.
 - Their `edit` names `applyChanges` and carries your `origin`, compared by identity. A draft's `commit({ origin })` carries one the same way, except on what its `insert` or `insertBelow` adds.
 - A change that doesn't fit the document (past its end, out of order, overlapping, or splitting a `\r\n` or a character) throws and writes nothing.
 - Called while a write is still open, from a `selection` listener inside it say, it throws too: you haven't heard that write yet.
@@ -673,7 +674,7 @@ const presence = definePlugin({
 
 If a CRDT such as Automerge holds the text between your editors:
 
-- All of a call's changes count in the text before the call, as an `edit`'s do. Automerge's patches each count in the text the last one left, so take off what the earlier ones added.
+- All of a call's changes count in the text before the call, as an `edit`'s do. Automerge's patches each count in the text the last one left, so take off what the earlier ones added. They can also come out of order after a change of your own, which `applyChanges` refuses: `Automerge.diffPath` gives them left to right, or sort `Automerge.diff`'s yourself.
 - Merge and call `applyChanges` with no `await` between. A change worked out from older text can still fit, and then it lands in the wrong place without a word. If you have to wait, keep `const seen = editor.doc` first, and work the changes out again if `seen.current` has turned `false`.
 - An empty document reads `'\n'`. So where your text is `''`, hand over `{ from: 0, to: 1, insert: '' }` right after the mount or the `load`. Otherwise the first Enter is reported past the end of your text.
 - A change that waits isn't in `doc.text` yet, so don't compare the two texts right after a call.
@@ -1112,6 +1113,8 @@ Right-clicking any cell opens the table's action menu: "Edit link" first when yo
 **Typing a table into existence.** `Enter` in a paragraph holding just a header row of two or more cells (`| a | b |`) completes it into a table (delimiter, one empty body row, caret in the first body cell), and one undo gives you the row back. It needs the leading pipe, so `ls | grep foo` is left alone.
 
 **Typing a divider.** `---`, `***` or `___` on a line of its own becomes a divider as you type the third character, and the caret moves to an empty line below it, no `Enter` needed.
+
+**Enter with an image selected** breaks the line right after the image, as if the caret were there.
 
 **A merge that wouldn't read back as one block is refused.** `Backspace` / `Delete` at a boundary joins the two blocks only where the joined bytes re-parse as a single block; otherwise the press moves the caret across the boundary and the document is untouched.
 

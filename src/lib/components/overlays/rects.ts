@@ -4,7 +4,7 @@
 import type { DomTextOffset, LocalRect } from '../../core/coordinate-spaces';
 import { createRangeAtDomTextOffsets, widgetsIntersectingRange } from '../../browser/offsets';
 
-/** Client rects covering the DOM-walk range [startOffset, endOffset) within `el`. The
+/** The client rects of the DOM-walk range [startOffset, endOffset) within `el`, one per line. The
  *  `getClientRects` check keeps jsdom unit tests from crashing. */
 export function measurePartialRectsInContentEditable(
 	el: HTMLElement,
@@ -20,7 +20,8 @@ export function measurePartialRectsInContentEditable(
 	for (const widget of widgetsIntersectingRange(el, startOffset, endOffset)) {
 		rects.push(widget.getBoundingClientRect());
 	}
-	return rects;
+	// The browser answers a formatted word twice, once for its element's box and once for its text's.
+	return mergeRectsPerLine(rects).map((r) => new DOMRect(r.left, r.top, r.width, r.height));
 }
 
 /** One rect per line, in top order. Merges vertically overlapping rects, not just equal tops, so
@@ -29,7 +30,8 @@ export function mergeRectsPerLine(rects: readonly LocalRect[]): LocalRect[] {
 	if (rects.length <= 1) return rects.slice();
 	const sorted = [...rects].sort((a, b) => a.top - b.top);
 	const merged: LocalRect[] = [];
-	let current = { ...sorted[0] };
+	// Never spread: a `DOMRect` holds its fields on its prototype, so a copy comes out empty.
+	let current = sorted[0];
 
 	for (let i = 1; i < sorted.length; i++) {
 		const r = sorted[i];
@@ -43,7 +45,7 @@ export function mergeRectsPerLine(rects: readonly LocalRect[]): LocalRect[] {
 			current = { left, top, width: right - left, height: bottom - top };
 		} else {
 			merged.push(current);
-			current = { ...r };
+			current = r;
 		}
 	}
 	merged.push(current);
