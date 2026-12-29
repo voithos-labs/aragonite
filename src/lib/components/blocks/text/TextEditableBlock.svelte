@@ -5,7 +5,6 @@
 	import {
 		type AmbientPrefix,
 		type BlockComponent,
-		type StickyColumnDirection,
 		type TitleRowLook
 	} from '../../../block-component';
 	import { defaultPrefixIndent } from '../marker-prefix';
@@ -464,10 +463,7 @@
 
 	export const focus = editableSurface.surface.focus;
 	export const parkCaret = editableSurface.surface.parkCaret;
-	export function focusAtColumn(x: number, from: StickyColumnDirection): void {
-		editableSurface.surface.focusAtColumn(x, from);
-		edgeStep.cameInAtColumn();
-	}
+	export const focusAtColumn = edgeStep.byColumn(editableSurface.surface.focusAtColumn);
 	export const getCursorOffset = editableSurface.surface.getCursorOffset;
 	export const getSelectedText = editableSurface.surface.getSelectedText;
 	export const setSelection = editableSurface.surface.setSelection;

@@ -22,6 +22,15 @@ with real clicks and keys; each scenario checks the source.
 - at the leading edge of a bold, walked back to its first content byte, a letter types outside,
   since the character before the caret is the space
 
+## Arriving from another block
+
+- a text ending in a code span: ArrowLeft or ArrowUp from the block below, ArrowLeft from the item
+  below and ArrowDown from a longer line above all land outside, so the next letter is plain.
+  Miss-analysis: every row reached the end by End or a click inside the block, and none came from
+  another block.
+- the line below joined on with Backspace keeps following the character before the caret: inside
+- ArrowRight from the block above onto a code span that starts its text types inside
+
 ## Edge cases
 
 - abutting closers have no stop either: at the end of `***both***` a letter types inside both,

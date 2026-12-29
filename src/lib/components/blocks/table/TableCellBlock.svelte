@@ -330,7 +330,7 @@
 
 	export const focus = editableSurface.surface.focus;
 	export const parkCaret = editableSurface.surface.parkCaret;
-	export const focusAtColumn = editableSurface.surface.focusAtColumn;
+	export const focusAtColumn = edgeStep.byColumn(editableSurface.surface.focusAtColumn);
 	export const getCursorOffset = editableSurface.surface.getCursorOffset;
 	export const getSelectedText = editableSurface.surface.getSelectedText;
 	export const setSelection = editableSurface.surface.setSelection;

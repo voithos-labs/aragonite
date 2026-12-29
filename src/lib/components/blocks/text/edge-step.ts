@@ -5,6 +5,7 @@
  * has no stop: the next letter takes the format of the character before the caret.
  */
 
+import type { StickyColumnDirection } from '../../../block-component';
 import type { NodeView } from '../../../core/node-views';
 import type { InlineNode } from '../../../core/nodes';
 import type { CaretMemory } from '../../../caret/caret-memory';
@@ -29,12 +30,17 @@ export interface EdgeStepDeps {
 	isReading: () => boolean;
 	/** The reading `getInlines` was read with, so a reference link reads as one. */
 	reading: Reading;
-	caretMemory: Pick<CaretMemory, 'side' | 'sideAtKey' | 'pin' | 'pinOnArrival' | 'noteOutside'>;
+	caretMemory: Pick<
+		CaretMemory,
+		'side' | 'sideAtKey' | 'pin' | 'pinOnArrival' | 'noteOutside' | 'arrivedByKey'
+	>;
 	/** The line read the line-end key lands by, the same one `caret/caret-motion.ts` lands it by. */
 	caretWriter: LineRead;
 	storedAs: () => StoredAs;
 	writeText(write: TextWrite): unknown;
 }
+
+type ColumnLanding = (x: number, from: StickyColumnDirection) => void;
 
 export interface EdgeStep {
 	/** The `stepEdge` a surface hands its shared keydown. */
@@ -44,11 +50,11 @@ export interface EdgeStep {
 	hiddenRunAt(caret: number): boolean;
 	/** A click where the caret now stands meant this side of the edge there. */
 	pinClickSide(side: NonNullable<ClickSide>): void;
-	/** The caret came into the block at `offset`, past any content for the text's end: right past a
-	 *  wrap with text in it, it stands outside. */
+	/** The caret came into the block at `offset`, past any content for the text's end. An edge with two
+	 *  stops ending there means the far one, where a key brought it; a wrap's does however it came. */
 	cameIn(offset: number): void;
-	/** The caret came in by its column, which counts where it stands at the text's end. */
-	cameInAtColumn(): void;
+	/** `land`, which puts the caret down by its column, and what that means at an edge. */
+	byColumn(land: ColumnLanding): ColumnLanding;
 	/** The keys and the look at the edges of the block's wraps, undefined with none in it. */
 	wraps(): WrapEdge | undefined;
 }
@@ -59,9 +65,12 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 	const textEnd = () => deps.getInlines().at(-1)?.end ?? 0;
 
 	function cameIn(offset: number): void {
-		const at = Math.min(offset, textEnd());
-		if (!wrapsIn(deps.getInlines).some(({ end }) => end === at)) return;
-		if (edgesNow()?.stopsAt(at)?.length === 2) caretMemory.pin(at);
+		const end = textEnd();
+		const at = Math.min(offset, end);
+		const wrap = wrapsIn(deps.getInlines).find((each) => each.end === at)?.content;
+		// A wrap with no text takes the next letter; a chip minds only a key that came to the end.
+		if (wrap ? wrap.start === wrap.end : at !== end || !caretMemory.arrivedByKey()) return;
+		if (edgesNow()?.stopsAt(at)?.includes(at)) caretMemory.pin(at);
 	}
 
 	/** The block's hidden runs where its screen hides markers at the caret: elsewhere every
@@ -120,10 +129,11 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 			wraps()?.show();
 		},
 		cameIn,
-		cameInAtColumn: () => {
+		byColumn: (land) => (x, from) => {
+			land(x, from);
 			const caret = deps.getCaret();
 			const stops = caret === null ? null : edgesNow()?.stopsAt(caret);
-			if (stops?.at(-1) === textEnd()) cameIn(Infinity);
+			if (stops?.at(-1) === textEnd()) cameIn(textEnd());
 		},
 		wraps
 	};

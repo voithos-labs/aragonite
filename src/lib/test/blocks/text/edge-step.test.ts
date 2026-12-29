@@ -3,7 +3,7 @@
 // the caret; a mark's edge has no stop. The key wiring is `presentation-live-edge-step.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hiddenEdges } from '#lib/components/blocks/text/edge-seat.js';
-import { createEdgeStep } from '#lib/components/blocks/text/edge-step.js';
+import { createEdgeStep, type EdgeStepDeps } from '#lib/components/blocks/text/edge-step.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { screenVisibility } from '#lib/core/inline/visibility.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
@@ -132,6 +132,54 @@ describe('what the edge reads off the render', () => {
 	});
 });
 
+/** The edge step of a live block holding `source`, its caret at `caret`. */
+function stepOver(source: string, caret: number, memory: Partial<EdgeStepDeps['caretMemory']>) {
+	const host = document.createElement('div');
+	host.setAttribute('data-presentation', 'live');
+	const el = document.createElement('div');
+	host.append(el);
+	const node = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: source });
+	return createEdgeStep({
+		getEl: () => el,
+		getNode: () => node,
+		storedAs: () => topLevelStore(node, fixtureReading()),
+		writeText: () => {},
+		getInlines: () => tree(source),
+		getCaret: () => caret,
+		isReading: () => false,
+		reading: fixtureReading(),
+		caretMemory: {
+			side: () => null,
+			sideAtKey: () => null,
+			arrivedByKey: () => false,
+			pin: () => {},
+			pinOnArrival: () => {},
+			noteOutside: () => {},
+			...memory
+		},
+		caretWriter: { focusEndsLine: () => null }
+	});
+}
+
+// Miss-analysis: every arrival row came from inside the block, where the press itself is read.
+describe('the caret brought in from another block', () => {
+	const pinned = (source: string, offset: number, byKey: boolean) => {
+		const pins: number[] = [];
+		const memory = { arrivedByKey: () => byKey, pin: (at: number) => void pins.push(at) };
+		stepOver(source, source.length, memory).cameIn(offset);
+		return pins;
+	};
+
+	it.each([
+		['a key, to the end of a text ending in a chip', 'It `ends`', Infinity, true, [9]],
+		['a join there, which follows the character before it', 'It `ends`', 9, false, []],
+		['a key, short of the end', 'It `ends`', 2, true, []],
+		['a key, where a mark ends the text', 'It **ends**', Infinity, true, []]
+	])('%s', (_name, source, offset, byKey, pins) => {
+		expect(pinned(source, offset, byKey)).toEqual(pins);
+	});
+});
+
 // An arrow press asks the edge several questions; the hidden runs behind them are read once.
 // Miss-analysis: only the ship-time perf gate saw a press reading them four to seven times.
 describe('what an arrow press reads of the hidden runs', () => {
@@ -146,29 +194,7 @@ describe('what an arrow press reads of the hidden runs', () => {
 		key: 'ArrowRight' | 'ArrowLeft' | 'x',
 		record: EdgeAffinity | null = null
 	): number {
-		const host = document.createElement('div');
-		host.setAttribute('data-presentation', 'live');
-		const el = document.createElement('div');
-		host.append(el);
-		const node = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: CHIP });
-		const edge = createEdgeStep({
-			getEl: () => el,
-			getNode: () => node,
-			storedAs: () => topLevelStore(node, fixtureReading()),
-			writeText: () => {},
-			getInlines: () => tree(CHIP),
-			getCaret: () => caret,
-			isReading: () => false,
-			reading: fixtureReading(),
-			caretMemory: {
-				side: () => record,
-				sideAtKey: () => record,
-				pin: () => {},
-				pinOnArrival: () => {},
-				noteOutside: () => {}
-			},
-			caretWriter: { focusEndsLine: () => null }
-		});
+		const edge = stepOver(CHIP, caret, { side: () => record });
 		edge.step(new KeyboardEvent('keydown', { key }));
 		return perfSnapshot().markerRunReads;
 	}

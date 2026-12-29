@@ -1,6 +1,7 @@
 import { test, expect } from '../../fixtures';
 import { clickEnd, enterPresentationMode, focusPath, keys, nextRow } from './helpers';
 import { drawnBar } from '../../carets-showing';
+import { edgeKey } from '../../platform-keys';
 
 // An arrow press at a code chip's edge moves the typing offset across the chip's border, not the
 // caret; at a mark's edge the arrow moves the caret like anywhere else. Each test walks its rows as
@@ -42,6 +43,40 @@ test('live mode: a code span that ends its line', async ({ page }) => {
 		await ep.bridge.waitForSourceContains('`scheduled)`');
 	});
 });
+
+// Short lines, so no column an arrow aims for depends on where a wide one wraps.
+const ARRIVALS = [
+	['ArrowLeft from the block below', 'is `ok`\n\nbelow it', [1], 'lineStart', 'ArrowLeft', '`ok`Z'],
+	['ArrowUp from the block below', 'is `ok`\n\nbelow it', [1], 'lineEnd', 'ArrowUp', '`ok`Z'],
+	['ArrowDown from a longer line', 'above it\n\nis `ok`', [0], 'lineEnd', 'ArrowDown', '`ok`Z'],
+	[
+		'ArrowLeft from the item below',
+		'- is `ok`\n- below it',
+		[0, 1, 0],
+		'lineStart',
+		'ArrowLeft',
+		'`ok`Z'
+	],
+	[
+		'Backspace, which joins the lines',
+		'is `ok`\n\nbelow it',
+		[1],
+		'lineStart',
+		'Backspace',
+		'`okZ`below'
+	],
+	['ArrowRight from the block above', 'above\n\n`ok` is', [0], 'lineEnd', 'ArrowRight', '`Zok`']
+] as const;
+
+for (const [name, doc, from, edge, key, typed] of ARRIVALS) {
+	test(`live mode: at a code span, ${name}`, async ({ page }) => {
+		const ep = await enterPresentationMode(page, 'live', doc);
+		await ep.focusBlockAtPath([...from], 0);
+		await keys(ep, page, edgeKey(edge), key);
+		await page.keyboard.type('Z');
+		await ep.bridge.waitForSourceContains(typed);
+	});
+}
 
 test('live mode: a hidden-marker construct that ends its line', async ({ page }) => {
 	const DOC = '- [ ] possibly via **scheduled**\n\nplain';
