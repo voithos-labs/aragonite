@@ -39,6 +39,8 @@ export interface CaretMemory {
 	column(): EditorX | null;
 	/** The record the edge resolver reads at a hidden edge; null leaves the character-before rule. */
 	side(): EdgeAffinity | null;
+	/** The record as the key now handled found it, which `noteKey` may have ended since. */
+	sideAtKey(): EdgeAffinity | null;
 	/** Whether the caret's last move was a navigation key (an arrow, Page, Home, End), not a click,
 	 *  a write or a command. */
 	arrivedByKey(): boolean;
@@ -74,9 +76,9 @@ export interface CaretMemory {
 	/** The next letter types outside every construct at the caret's hidden edge, until the caret
 	 *  moves: a fresh start (Enter, a click past a line's end) or a typed closer. */
 	noteOutside(): void;
-	/** An arrow press moved the bar across a code chip's border, not the caret (`edge-step.ts`):
-	 *  the next byte lands at `offset`. Called instead of `noteKey`. */
-	pin(offset: number): void;
+	/** The caret means the stop at `offset` (`edge-step.ts`): the next byte lands there. Called
+	 *  instead of `noteKey` where a press moved the stop and not the caret. */
+	pin(offset: number, marked?: true): void;
 	/** Key `e` lands the caret at a code chip's edge, where the next byte goes at `offset`; noting
 	 *  `e` records it, and the resolver reads it once the caret is there. */
 	pinOnArrival(e: CaretKey, offset: number | null): void;
@@ -99,6 +101,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 	let side: EdgeAffinity | null = null;
 	let arrival: 'key' | 'removal' | null = null;
 	let arriving: { key: CaretKey; offset: number } | null = null;
+	let keyed: { key: CaretKey; side: EdgeAffinity | null } | null = null;
 	const pendingMarks = createPendingMarks();
 	const pendingBreak = createPendingBreak();
 	const heldSpace = createHeldSpace();
@@ -125,7 +128,8 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 	}
 
 	// Promised marks and a held space belong to one side of the caret, a typed run to its spot.
-	function settleSide(next: EdgeAffinity | null): void {
+	function settleSide(next: EdgeAffinity | null, key: CaretKey | null = null): void {
+		if (!key) keyed = null;
 		const moved = !sameSide(side, next);
 		side = next;
 		const own = [pendingMarks, heldSpace, typedRun];
@@ -155,6 +159,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 	return {
 		column: () => column,
 		side: () => side,
+		sideAtKey: () => side ?? keyed?.side ?? null,
 		arrivedByKey: () => arrival === 'key',
 		arrivedByRemoval: () => arrival === 'removal',
 		pendingMarks: {
@@ -215,6 +220,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 		noteKey: (e, command, measureX) => {
 			// A keydown is noted twice, by the cross-block dispatch and by the block, so the pin
 			// stays with its own event.
+			if (keyed?.key !== e) keyed = { key: e, side };
 			const landing = arriving?.key === e ? arriving.offset : null;
 			if (landing === null) arriving = null;
 			// A block move leaves the caret where it was; the move's own commit forgets the memory.
@@ -235,7 +241,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 			// character that spends it both preserve, so neither may clear the marks.
 			if (keyAction === 'preserve') return;
 			arrival = keyAction === 'navigate' ? 'key' : null;
-			settleSide(keyAction === 'navigate' && landing !== null ? { offset: landing } : null);
+			settleSide(keyAction === 'navigate' && landing !== null ? { offset: landing } : null, e);
 		},
 		noteTyping: () => {
 			dropColumn();
@@ -249,9 +255,9 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 			arrival = null;
 			settleSide('outside');
 		},
-		pin: (offset) => {
+		pin: (offset, marked) => {
 			arrival = 'key';
-			settleSide({ offset });
+			settleSide(marked ? { offset, marked } : { offset });
 		},
 		captureColumn,
 		forget: () => {
@@ -266,7 +272,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 /** Whether two sides name the same one, a pinned offset by its value. */
 function sameSide(a: EdgeAffinity | null, b: EdgeAffinity | null): boolean {
 	if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
-		return a.offset === b.offset;
+		return a.offset === b.offset && a.marked === b.marked;
 	}
 	return a === b;
 }

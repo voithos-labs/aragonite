@@ -113,6 +113,7 @@ export function makeEdgeDispatch(
 		setSnapTarget: () => {},
 		isRevealing: () => false,
 		enterWidget: () => {},
+		enclosedEdge: { deleteEmpty: () => false, keepingSide: (_caret, remove) => remove() },
 		isReading: () => false,
 		...overrides
 	};

@@ -20,7 +20,10 @@ import type { ContentRange } from '../../../core/inline';
 import {
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
-	markerSideEdge
+	enclosingIn,
+	hasTwoStops,
+	markerSideEdge,
+	type Enclosing
 } from '../../../schema/inline-construct-policy';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
@@ -50,9 +53,22 @@ export interface HiddenEdges {
 	/** The raw offset `typed` is written at with `record` on the caret memory: the caret itself
 	 *  where no hidden edge moves it. */
 	typingOffset(caret: number, record: EdgeAffinity | null, typed?: string): number;
-	/** The two stops of the painted box whose border the caret sits at, by side, or null where the
-	 *  caret is at no such border or a stop doesn't take a typed letter. */
+	/** The two stops of the edge the caret sits at of a construct that has one on each side, or null
+	 *  where it's at no such edge or a stop doesn't take a typed letter. */
 	chipStops(caret: number): { inside: number; outside: number } | null;
+	/** Every stop at the caret's position, ascending: three around a construct enclosing no text, or
+	 *  where two constructs touch. Null as `chipStops`. */
+	stopsAt(caret: number): readonly number[] | null;
+	/** The construct that encloses the text a letter typed at `caret` joins. */
+	enclosing(caret: number, record: EdgeAffinity | null): Enclosing | null;
+	/** The construct enclosing no text whose edge the caret sits at, where `direction` faces it. */
+	emptyFacing(
+		caret: number,
+		record: EdgeAffinity | null,
+		direction: 'backward' | 'forward'
+	): Enclosing | null;
+	/** The stop the caret means that nothing beside it would say once a forward delete is done. */
+	stopToKeep(caret: number, record: EdgeAffinity | null): number | null;
 	/** The stop a plain arrow press moves the typing offset to, one past the current one in its
 	 *  direction, or null when the press moves the caret as usual. */
 	edgeStep(
@@ -137,34 +153,55 @@ export function hiddenEdges(
 	const typingOffset = (caret: number, record: EdgeAffinity | null, typed = PROBE_BYTE): number =>
 		seat(caret, record, typed) ?? caret;
 
+	const stopped = (caret: number) =>
+		positionAt(caret)?.runs.filter((run) => hasTwoStops(run.kind)) ?? [];
+
+	function stopsAt(caret: number): readonly number[] | null {
+		const all = [...new Set(stopped(caret).flatMap(({ start, end }) => [start, end]))];
+		if (all.length === 0) return null;
+		all.sort((a, b) => a - b);
+		return all.every((offset) => typingOffset(caret, { offset }) === offset) ? all : null;
+	}
+
 	function chipStops(caret: number): { inside: number; outside: number } | null {
-		const boxed = positionAt(caret)?.runs.find(
-			(each) => getInlineConstructPolicy(each.kind)?.edgeAffinity === 'boxed'
-		);
-		if (!boxed) return null;
-		const stops = boxed.leading
-			? { inside: boxed.end, outside: boxed.start }
-			: { inside: boxed.start, outside: boxed.end };
-		const typedAt = (offset: number) => typingOffset(caret, { offset });
-		return typedAt(stops.inside) === stops.inside && typedAt(stops.outside) === stops.outside
-			? stops
-			: null;
+		if (!stopsAt(caret)) return null;
+		const [{ start, end, leading }] = stopped(caret);
+		return leading ? { inside: end, outside: start } : { inside: start, outside: end };
 	}
 
 	return {
 		seatOffsets,
 		typingOffset,
 		chipStops,
+		stopsAt,
+		enclosing: (caret, record) => {
+			const at = typingOffset(caret, record);
+			const holds = ({ content }: Enclosing) => content.start <= at && at <= content.end;
+			return enclosingIn(() => inlines).findLast(holds) ?? null;
+		},
+		stopToKeep: (caret, record) => {
+			const run = stopped(caret)[0];
+			if (!run?.node.content) return null;
+			const at = typingOffset(caret, record);
+			return at === run.span.start ? null : at;
+		},
 		edgeStep: (caret, record, direction) => {
-			const stops = chipStops(caret);
+			const stops = stopsAt(caret);
 			if (!stops) return null;
 			const current = typingOffset(caret, record);
-			const ordered = [stops.inside, stops.outside].sort((a, b) => a - b);
 			const ahead =
 				direction === 'forward'
-					? ordered.filter((offset) => offset > current)
-					: ordered.filter((offset) => offset < current).reverse();
-			return ahead[0] ?? null;
+					? stops.find((offset) => offset > current)
+					: stops.findLast((offset) => offset < current);
+			return ahead ?? null;
+		},
+		emptyFacing: (caret, record, direction) => {
+			const empty = positionAt(caret)?.runs.find((run) => enclosesNothing(run.node));
+			if (!empty) return null;
+			const at = typingOffset(caret, record);
+			const { start, end } = empty.span;
+			const faces = direction === 'backward' ? at > start : at < end;
+			return faces ? (empty.node as Enclosing) : null;
 		},
 		closerByteAt: (caret, typed) => {
 			for (const each of positionAt(caret)?.runs ?? []) {
@@ -359,17 +396,23 @@ function neighbourOffset(
 	const lo = offsets[0];
 	const hi = offsets[offsets.length - 1];
 	const lineStart = lo === contentBounds(inlines).start || raw[lo - 1] === '\n';
+	const edgeOf = (node: InlineNode) => getInlineConstructPolicy(node.kind)?.edgeAffinity;
 	const wanted = new Set(
 		constructsCovering(inlines, lineStart ? hi : lo - 1).filter(
-			(node) => getInlineConstructPolicy(node.kind)?.edgeAffinity !== 'never-extend'
+			(node) => edgeOf(node) !== 'never-extend' && !(lineStart && edgeOf(node) === 'two-stop')
 		)
 	);
+	// A construct enclosing no text has no character to follow, and takes the letters typed at it.
+	for (const { node } of position.runs) if (enclosesNothing(node)) wanted.add(node);
 	const order = lineStart ? [...offsets].reverse() : offsets;
 	const found = order.find((offset) =>
 		position.runs.every((run) => joins(run, offset) === (run.marker || wanted.has(run.node)))
 	);
 	return found ?? (lineStart ? hi : lo);
 }
+
+const enclosesNothing = ({ content }: InlineNode): boolean =>
+	content !== undefined && content.start === content.end;
 
 /** The offset where a letter joins the fewest constructs meeting here: past every closer and
  *  before every opener. */

@@ -7,7 +7,7 @@
 
 import type { InlineNode } from '../../../core/nodes';
 import type { CaretMemory } from '../../../caret/caret-memory';
-import { chipArrivalKey, edgeStepDirection } from '../../../caret/edge-affinity';
+import { edgeArrival, edgeStepDirection, type EdgeArrival } from '../../../caret/edge-affinity';
 import { hidingScreenOf } from '../../../browser/painted';
 import { lineEdgeOffset, type LineRead } from '../../../browser/visual-lines';
 import type { Reading } from '../../../schema/reading';
@@ -27,6 +27,8 @@ export interface EdgeStepDeps {
 	caretMemory: Pick<CaretMemory, 'side' | 'pin' | 'pinOnArrival'>;
 	/** The line read the line-end key lands by, the same one `caret/caret-motion.ts` lands it by. */
 	caretWriter: LineRead;
+	/** The caret's stop moved with the caret where it was, which no selection event says. */
+	stopMoved?(): void;
 }
 
 export interface EdgeStep {
@@ -47,16 +49,15 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		return screen && hiddenEdges(deps.getInlines(), deps.getRaw(), screen, deps.reading);
 	}
 
-	/** Where ArrowLeft or the line-end key will land the caret, in raw offsets: one character left,
-	 *  or the end of its visual line. */
-	function landing(e: KeyboardEvent, caret: number): number | null {
-		const key = chipArrivalKey(e);
+	/** Where `arrival`'s key will land the caret, in raw offsets. */
+	function landing({ to, from }: EdgeArrival, caret: number): number | null {
 		const raw = deps.getRaw();
-		if (key === 'lineEnd') {
+		if (to === 'line') {
 			const el = deps.getEl();
-			return el && lineEdgeOffset(el, caret, 'end', deps.caretWriter);
+			return el && lineEdgeOffset(el, caret, from === 'right' ? 'end' : 'start', deps.caretWriter);
 		}
-		if (key !== 'ArrowLeft' || caret === 0) return null;
+		if (from === 'left') return caret + ((raw.codePointAt(caret) ?? 0) > 0xffff ? 2 : 1);
+		if (caret === 0) return null;
 		const low = raw.charCodeAt(caret - 1);
 		return caret - (low >= 0xdc00 && low <= 0xdfff ? 2 : 1);
 	}
@@ -64,22 +65,25 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 	function step(e: KeyboardEvent): boolean {
 		const caret = deps.getCaret();
 		const direction = edgeStepDirection(e);
-		// Only an arrow or the line-end key asks the edge anything, so a typed key reads no runs.
-		const asks = direction !== null || chipArrivalKey(e) !== null;
-		const edges = caret !== null && asks ? edgesNow() : null;
+		// Only an arrow or a line-edge key asks the edge anything, so a typed key reads no runs.
+		const arrival = edgeArrival(e);
+		const edges = caret !== null && arrival ? edgesNow() : null;
 		// After the runs, so a block with no hidden markers never reads where End lands.
-		const at = edges && caret !== null ? landing(e, caret) : null;
+		const at = edges && caret !== null ? landing(arrival!, caret) : null;
 		if (direction !== null && edges && caret !== null) {
 			const target = edges.edgeStep(caret, deps.caretMemory.side(), direction);
 			if (target !== null) {
 				deps.caretMemory.pin(target);
+				deps.stopMoved?.();
 				return true;
 			}
 		}
-		// ArrowLeft onto a chip from its right, and the line-end key past a chip ending the line, both
-		// mean the right-hand stop, decided here so no paint shows the other.
-		const stops = edges && at !== null ? edges.chipStops(at) : null;
-		deps.caretMemory.pinOnArrival(e, stops && Math.max(stops.inside, stops.outside));
+		// An arrival means the stop on the side it comes from, decided here so no paint shows another.
+		// From the left at a lone edge that is what the character before the caret already says.
+		const stops = edges && at !== null ? edges.stopsAt(at) : null;
+		const lone = stops !== null && stops.length === 2;
+		const stop = arrival?.from === 'right' ? stops?.at(-1) : lone ? null : stops?.[0];
+		deps.caretMemory.pinOnArrival(e, stop ?? null);
 		return false;
 	}
 
@@ -89,7 +93,9 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		pinChipSide: (side) => {
 			const caret = deps.getCaret();
 			const stops = caret === null ? null : edgesNow()?.chipStops(caret);
-			if (stops) deps.caretMemory.pin(stops[side]);
+			if (!stops) return;
+			deps.caretMemory.pin(stops[side]);
+			deps.stopMoved?.();
 		}
 	};
 }

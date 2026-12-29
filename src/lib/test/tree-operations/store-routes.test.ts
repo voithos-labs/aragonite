@@ -51,6 +51,7 @@ import { deleteRange } from '#lib/test/harness/range-delete.js';
 import { copyRange, editRange, removalOf } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
 import { useFixturePlugins, parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { versionsPlugin } from '../../../routes/test/plugins/versions/versions-plugin';
 import { footnotes } from '#packages/footnotes/src/index.js';
 
 // While `TOP.on`, every store the source makes is a lone top-level paragraph's instead of its own.
@@ -76,7 +77,7 @@ beforeAll(() => {
 beforeEach(() => {
 	// The caret-edge keys read the mode off the nearest root that names one.
 	document.body.dataset.presentation = 'live';
-	useFixturePlugins([footnotes]);
+	useFixturePlugins([footnotes, versionsPlugin]);
 	registerCalloutForTests();
 });
 afterEach(() => {
@@ -106,6 +107,13 @@ const FOOTNOTE_TODO = {
 	name: 'a to-do in a footnote',
 	source: '[^1]: - [ ] **x**# y\n',
 	leaf: [0, 0, 0, 0]
+};
+
+/** A bold holding only an empty wrap, before text that reads as a heading at the top level. */
+const EMPTY_WRAP = {
+	name: 'a to-do',
+	source: '- [ ] **<alt></alt><!--1 / two -->**# y\n',
+	leaf: [0, 0, 0]
 };
 
 interface Place {
@@ -215,6 +223,11 @@ const cutX = (m: Mounted) => () => {
 const backspaceAfterX = (m: Mounted) => () => {
 	select(m.el, X.end);
 	return pressHardwareKey(m.el, { key: 'Backspace' });
+};
+const deleteEmptyWrap = (m: Mounted) => async () => {
+	select(m.el, '**<alt>'.length);
+	await pressHardwareKey(m.el, { key: 'Backspace' });
+	await pressHardwareKey(m.el, { key: 'Backspace' });
 };
 const enterOverX = (m: Mounted) => () => {
 	select(m.el, X.start, X.end);
@@ -485,6 +498,20 @@ const FAMILIES: Family[] = [
 			{ shape: 'a to-do', run: () => withText(TODO, backspaceAfterX), want: ['# y\n'] },
 			{ shape: 'a plain item', run: () => withText(ITEM, backspaceAfterX), want: [] },
 			{ shape: 'a table cell', run: () => withCell('**x**# y', backspaceAfterX), want: ['# y'] }
+		]
+	},
+	{
+		name: 'a second delete at a wrap with no text',
+		stores: { 'components/blocks/text/enclosed-edge.ts': 1 },
+		rows: [
+			{
+				shape: 'a to-do',
+				run: () => {
+					const mounted = mountText(EMPTY_WRAP, createCaretMemory());
+					return commitsAfter(mounted, deleteEmptyWrap(mounted));
+				},
+				want: ['# y\n']
+			}
 		]
 	},
 	{
@@ -845,6 +872,8 @@ const STORE_TAKERS = [
 	'cleanJoinedRaw',
 	'joinLeaves',
 	'replaceRangeInLeaf',
+	'cutFromLeaf',
+	'deleteSpanInLeaf',
 	'replaceDrawnRange',
 	'drawnRangeWrite',
 	'selectionRemoval',

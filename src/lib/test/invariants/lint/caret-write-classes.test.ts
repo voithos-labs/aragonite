@@ -82,6 +82,7 @@ const CLASSED: Record<string, string> = {
 	[`${BLOCKS}text/text-render.ts :: restoreCaret`]: 'exact: the caret a render carried',
 	[`${BLOCKS}text/typed-input.ts :: <module>`]: 'exact: a typed edit’s caret',
 	[`${BLOCKS}text/widget-interaction.ts :: restoreCaret`]: 'exact: the offset its caller resolved',
+	[`${BLOCKS}table/TableCellBlock.svelte :: landCaret`]: 'exact: the offset its caller resolved',
 	[`${BLOCKS}table/TableCellBlock.svelte :: <module>`]:
 		'exact: an edit’s caret, a stored one, and the landing `parkCaret` resolved',
 	[`${BLOCKS}table/cell-pointer.ts :: extendTo`]:

@@ -83,6 +83,7 @@ const CHANGES: Record<
 const EXEMPT: Record<string, string> = {
 	column: 'a read',
 	side: 'a read',
+	sideAtKey: 'a read',
 	arrivedByKey: 'a read, and nothing the drawn caret shows',
 	arrivedByRemoval: 'a read, and nothing the drawn caret shows',
 	noteRemovalLanding: 'how the caret arrived, which the drawn caret never shows',

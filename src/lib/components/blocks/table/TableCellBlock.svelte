@@ -59,6 +59,7 @@
 	import type { LandsRestoredCaret } from '../../../selection/restored-caret';
 	import { createEdgePolicyDispatch } from '../text/edge-policy-dispatch';
 	import { createEdgeStep } from '../text/edge-step';
+	import { createEnclosedEdge } from '../text/enclosed-edge';
 	import { createTypedPlacement } from '../text/edge-seat';
 	import { resolvedInlineContent } from '../../../core/inline/inline-cache';
 	import {
@@ -166,6 +167,17 @@
 		caretWriter
 	});
 
+	const enclosedEdge = createEnclosedEdge({
+		getEl: () => el ?? null,
+		getNode: () => node,
+		getInlines: () => resolvedInlineContent(node, reading),
+		getCaret: () => (cursor.getRawSelection() ? null : cursor.getRaw()),
+		storedAs,
+		reading,
+		caretMemory,
+		writeText: (write) => writeText(write)
+	});
+
 	const typedPlacement = createTypedPlacement({
 		getEl: () => el ?? null,
 		getNode: () => node,
@@ -185,7 +197,10 @@
 		...wiring.deps,
 		getEl: () => el ?? null,
 		showsSource: () => widgetInteraction.isRevealing(),
-		landCaret: (offset, clamp) => widgetInteraction.restoreCaret(offset, clamp),
+		landCaret: (offset, clamp) => {
+			widgetInteraction.restoreCaret(offset, clamp);
+			if (clamp === 'reachable') enclosedEdge.arrived(offset);
+		},
 		backend: cursor,
 		getNode: () => node,
 		getMyPath: () => myPath,
@@ -314,7 +329,8 @@
 				: undefined;
 		},
 		isReading: () => readOnly,
-		caretWriter
+		caretWriter,
+		enclosedEdge
 	});
 
 	// ── BlockComponent interface ────────────────────────────────────────

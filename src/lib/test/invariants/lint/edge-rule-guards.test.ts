@@ -67,7 +67,9 @@ describeManifests(
 			matches: /\.side\(\)/,
 			declared: {
 				[RESOLVER]: 'places every insertion by the caret memory’s records',
-				[CHIP_STEP]: 'reads which of a code chip’s two stops the bar is on, to step to the other'
+				[CHIP_STEP]: 'reads which of an edge’s stops the caret means, to step to the next',
+				'src/lib/components/blocks/text/enclosed-edge.ts':
+					'hands the record to the resolver, to show the construct the next letter joins'
 			},
 			reason:
 				'the side is a record only the edge resolver turns into an offset; a route reading it decides a hidden edge a second time',

@@ -39,7 +39,13 @@ import { widgetAtCursor, widgetsIn, type WidgetAtCursor } from './widget-adjacen
 import type { CaretUnitSource } from '../../../caret/caret-motion';
 import type { Reading } from '../../../schema/reading';
 import type { StoredAs } from '../../../schema/stored-as';
-import { drawnRangeWrite, withOwnEnding, type TextWrite } from '../editable/surface-write';
+import {
+	deleteSpanWrite,
+	drawnRangeWrite,
+	withOwnEnding,
+	type TextWrite
+} from '../editable/surface-write';
+import type { EnclosedEdge } from './enclosed-edge';
 import type { TypedInsertWrites } from '../editable/typed-insert';
 
 /** The part of the inline-widget editing policy the built-in widget rules reuse, in the same
@@ -104,6 +110,8 @@ export interface EdgePolicyDispatchDeps {
 	isReading: () => boolean;
 	/** The editor's caret writer, which selects a decoration widget whole. */
 	caretWriter: CaretWriter;
+	/** What a delete does at the edge of a construct that encloses text. */
+	enclosedEdge: Pick<EnclosedEdge, 'deleteEmpty' | 'keepingSide'>;
 }
 
 export interface EdgePolicyDispatch {
@@ -216,10 +224,17 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		});
 	}
 
-	/** `span` replaced by `insert` as a selection of it would be: a word delete leaves what selecting
-	 *  the word and pressing Delete leaves, save that it never unwraps a broken `:::` opening row. */
-	function rangeEdit(span: DeleteSpan, insert: string): Pick<TextWrite, 'text' | 'caretAfter'> {
-		return drawnRangeWrite(deps.node, span, insert, deps.storedAs());
+	/** `span` replaced by `insert` as a selection of it would be. A word or line delete differs in two
+	 *  ways: it never unwraps a broken `:::` opening row, and never takes a construct with its text. */
+	function rangeEdit(
+		span: DeleteSpan,
+		insert: string,
+		unit: DeleteIntent['unit'] = 'character'
+	): Pick<TextWrite, 'text' | 'caretAfter'> {
+		const store = deps.storedAs();
+		return unit === 'character'
+			? drawnRangeWrite(deps.node, span, insert, store)
+			: deleteSpanWrite(deps.node, span, store);
 	}
 
 	function editDisplay(start: number, end: number, insert: string, source = 'island'): void {
@@ -417,6 +432,9 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		else selectIslandWhole(faced.island.el);
 	}
 
+	const deletesEmpty = (caret: number, { unit, direction }: DeleteIntent): boolean =>
+		unit === 'character' && deps.enclosedEdge.deleteEmpty(caret, direction);
+
 	function deleteBeside(caret: number, direction: DeleteDirection): boolean {
 		const el = deps.getEl();
 		if (!el || deps.isRevealing()) return false;
@@ -443,6 +461,10 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		const el = deps.getEl();
 		if (!el || deps.isRevealing()) return false;
 		const intent = keyIntent(e);
+		if (!deps.isReading() && !heldRange() && deletesEmpty(caretOffset, intent)) {
+			e.preventDefault();
+			return true;
+		}
 		const islands = facedIslands(el);
 		const faced = facedBy(caretOffset, intent.direction, islands);
 		const pastIsland = islands.some((i) => i.start === i.end && i.start === caretOffset);
@@ -535,7 +557,13 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	}
 
 	function deleteAtCaret(caret: number, intent: DeleteIntent): DeleteAnswer {
+		const remove = () => deleteFrom(caret, intent);
+		return intent.direction === 'forward' ? deps.enclosedEdge.keepingSide(caret, remove) : remove();
+	}
+
+	function deleteFrom(caret: number, intent: DeleteIntent): DeleteAnswer {
 		if (deleteBeside(caret, intent.direction)) return 'taken';
+		if (!deps.isRevealing() && deletesEmpty(caret, intent)) return 'taken';
 		const el = deps.getEl();
 		if (!el || deps.isRevealing()) return 'declined';
 		// At the first or last offset the caret can sit at the delete is the block's merge, never
@@ -562,7 +590,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 		if (floor !== null && caret <= floor && extent.start < floor) return true;
 		const span = floor !== null && extent.start < floor ? { ...extent, start: floor } : extent;
 		deps.setSnapTarget(null);
-		const written = rangeEdit(span, '');
+		const written = rangeEdit(span, '', intent.unit);
 		const kept = keptBlockText(editedBlock(el, text, span, written.text));
 		if (kept !== written.text) writeDisplay(kept, 0, 'delete');
 		else

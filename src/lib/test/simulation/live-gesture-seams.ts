@@ -460,6 +460,7 @@ async function pressEdgeKey(
 		setSnapTarget: () => {},
 		isRevealing: () => false,
 		enterWidget: () => {},
+		enclosedEdge: { deleteEmpty: () => false, keepingSide: (_caret, remove) => remove() },
 		isReading: () => false
 	});
 	const event = new KeyboardEvent('keydown', { key, cancelable: true });

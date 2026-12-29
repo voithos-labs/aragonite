@@ -9,6 +9,7 @@ import type { InlineNode } from '../nodes';
 import { renderInlineNodes, type RenderInlineOptions } from '../inline-render';
 import { widgetSourceRange } from './widget-shell';
 import { type PresentationMode } from '../../presentation-mode';
+import { enclosingIn } from '../../schema/inline-construct-policy';
 import { recordScreenRead } from '../../perf/instruments';
 
 // ── The families ─────────────────────────────────────────────────────────────
@@ -155,8 +156,8 @@ export function renderedText(
 	return out;
 }
 
-/** Whether `nodes` are markers over no content, which stay on screen (live-mode.md § 4.1). A
- *  block's own markers (`## `, a fence) sit outside the inline range: an empty block is false. */
+/** Whether `nodes` are markers over no content, which stay on screen (live-mode.md § 4.1); not an
+ *  empty block, nor one with an empty construct that encloses text, whose mark stands for it. */
 export function paintsOnlyChrome(
 	nodes: readonly InlineNode[],
 	raw: string,
@@ -164,7 +165,8 @@ export function paintsOnlyChrome(
 ): boolean {
 	return (
 		renderedText(nodes, raw, CONTENT_VISIBILITY, opts) === '' &&
-		renderedText(nodes, raw, CHROME_STANDS_ALONE, opts) !== ''
+		renderedText(nodes, raw, CHROME_STANDS_ALONE, opts) !== '' &&
+		enclosingIn(() => nodes).length === 0
 	);
 }
 

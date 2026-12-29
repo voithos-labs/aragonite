@@ -53,6 +53,7 @@ export function stubCaretMemory(): CaretMemory {
 	return {
 		column: () => null,
 		side: () => null,
+		sideAtKey: () => null,
 		arrivedByKey: () => false,
 		arrivedByRemoval: () => false,
 		pendingMarks: { forBlock: () => ({ toggle: () => {}, end: () => {} }) },
