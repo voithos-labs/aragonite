@@ -133,6 +133,13 @@ test.describe('a marker pair in live mode', () => {
 		await expect.poll(source).toContain('Some {>>c}**bold**{<<c} text{>>d}whole line{<<d}\n');
 	});
 
+	test('a word typed after Enter in front of a side stays outside it', async ({ page }) => {
+		await walkTo(0, 'A '.length);
+		await page.keyboard.press('Enter');
+		await editor.typeSlowly('New ');
+		await expect.poll(source).toMatch(/^A \n\nNew \{>>a\}noted\{<<a\} word\n/);
+	});
+
 	test('Enter at a side leaves it whole, on the half with its text', async ({ page }) => {
 		await walkBackTo(1, 'two'.length);
 		await page.keyboard.press('Enter');

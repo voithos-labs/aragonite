@@ -13,8 +13,8 @@ import { BARE_MODIFIER_KEYS, caretEdgeKey, isCharacterKey } from '../schema/keyb
  */
 export type EdgeAffinity = 'outside' | PinnedOffset;
 
-/** One boundary of the caret's screen position. Every write ends it, and the resolver ignores one
- *  the caret's position does not hold. */
+/** One boundary of the caret's screen position. Every write ends it, where an insertion made
+ *  `outside` leaves that standing, and the resolver ignores one the caret's position doesn't hold. */
 export interface PinnedOffset {
 	readonly offset: number;
 }

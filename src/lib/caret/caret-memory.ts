@@ -15,6 +15,7 @@ import { createHeldSpace, type HeldSpaceView } from './held-space';
 import { createTypedRun, type TypedRunRecord } from './typed-run';
 import {
 	createInsertionRecords,
+	insertionStart,
 	type HeldInsertion,
 	type InsertionPlacement,
 	type InsertionRecord,
@@ -132,6 +133,25 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 		if (ended || moved) changed();
 	}
 
+	// The write's own reset ends the side with the letter it placed, so a second letter would join
+	// the construct the first one stayed out of.
+	function stayingOutside(held: HeldInsertion): HeldInsertion {
+		let inserted = false;
+		return {
+			...held,
+			spend: (before, edit, caret) => {
+				inserted = insertionStart(before, edit) !== null;
+				return held.spend(before, edit, caret);
+			},
+			finish: (written) => {
+				held.finish(written);
+				if (!inserted || !written || side !== null) return;
+				side = 'outside';
+				changed();
+			}
+		};
+	}
+
 	return {
 		column: () => column,
 		side: () => side,
@@ -183,7 +203,10 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 			}
 		},
 		typedRun,
-		holdInsertion: (block, placement) => records.hold(block, side, placement),
+		holdInsertion: (block, placement) => {
+			const held = records.hold(block, side, placement);
+			return side === 'outside' ? stayingOutside(held) : held;
+		},
 		previewInsertion: (block, placement) => records.preview(block, side, placement),
 		changeCount: () => changes + records.holdChanges(),
 		pinOnArrival: (e, offset) => {

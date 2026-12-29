@@ -134,6 +134,51 @@ describe('a pin for where a key lands', () => {
 	});
 });
 
+// Miss-analysis: each row typed one letter from an outside record, so nothing asked where the
+// second one goes.
+describe('an insertion made outside', () => {
+	const typed = { text: 'Nhere', caretAfter: 1 };
+	/** A memory outside every construct, a write held, and the reset its commit makes. */
+	function written(edit = typed, prepare = (_: CaretMemory) => {}) {
+		const m = createCaretMemory();
+		m.noteOutside();
+		prepare(m);
+		const held = m.holdInsertion({});
+		held.spend('here', edit);
+		m.forget();
+		return { m, held };
+	}
+
+	it('leaves the next one outside too', () => {
+		const { m, held } = written();
+		expect(m.side()).toBeNull();
+		held.finish(true);
+		expect(m.side()).toBe('outside');
+		m.noteKey({ key: 'ArrowRight' }, null);
+		expect(m.side()).toBeNull();
+	});
+
+	it('keeps a run typed so far, which the write hands on', () => {
+		const run = { without: '', from: 0, typed: '#', after: '# here', caret: 2 };
+		const { m, held } = written(typed, (each) => each.typedRun.keep(run));
+		held.finish(true);
+		expect(m.typedRun.kept()).toBe(true);
+	});
+
+	it('drops the side for a removal, a write that changed nothing and a caret elsewhere', () => {
+		const removal = written({ text: 'ere', caretAfter: 0 });
+		removal.held.finish(true);
+		expect(removal.m.side()).toBeNull();
+		const idle = written();
+		idle.held.finish(false);
+		expect(idle.m.side()).toBeNull();
+		const pinned = written();
+		pinned.m.pin(3);
+		pinned.held.finish(true);
+		expect(pinned.m.side()).toEqual({ offset: 3 });
+	});
+});
+
 // A chord that moves the caret's block or row keeps the memory: the move's commit forgets it.
 // The chord comes from the keymap, so a rebinding moves the rule with it.
 describe('noteKey reads the chord as the command it resolves to', () => {
