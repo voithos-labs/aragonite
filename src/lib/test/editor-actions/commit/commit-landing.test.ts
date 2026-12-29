@@ -123,7 +123,7 @@ describe.each(COMMIT_ROUTES)('a landing across an undo, through %s', (_route, co
 			focusInText: () => true,
 			heldRangeInput: unmountedRangeInput,
 			scroll: null,
-			isReading: () => false
+			reading: fixtureReading()
 		});
 		Object.defineProperty(h.deps, 'caretLanding', { value: landing });
 		const history = createHistoryActions(h.deps, h.controller);

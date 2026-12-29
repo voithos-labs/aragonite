@@ -3,13 +3,33 @@ import { cellPoint, type SelectionPoint } from '../../selection/primitives';
 import { coverRange, rangeCoverage } from '../../selection/range-coverage';
 import { registerChromePluginsForTests } from './chrome-plugins';
 import { takeDevWarns } from '../support/warn-gate';
-import { parseFixture as parse } from '#lib/test/harness/fixture-grammar.js';
+import { colonLines, container, definePlugin } from '#lib/plugin.js';
+import { parseFixture as parse, useFixturePlugins } from '#lib/test/harness/fixture-grammar.js';
 
 // What a range covers is read once; these rows pin the answer every reader then shares.
 
 const CLOSED = '<details>\n<summary>Sum</summary>\n\nHidden\n\n</details>\n';
 const OPEN = '<details open>\n<summary>Sum</summary>\n\nShown\n\n</details>\n';
 const TABLE = '| a | b |\n| --- | --- |\n| 1 | 2 |\n';
+
+const row = definePlugin({
+	name: 'row',
+	version: '1.0.0',
+	editor: '*',
+	contributes: () => ({
+		blocks: [
+			container<{ name: string }>({
+				name: 'row',
+				label: 'Row',
+				lines: colonLines({ names: ['row'], title: { label: 'Row title' } }),
+				sample: ':::row T\n\none\n\n:::\n',
+				insert: { none: 'a test block type' },
+				layout: 'strip',
+				height: (_block, metrics) => metrics.lineHeight * 8
+			})
+		]
+	})
+});
 
 const point = (path: number[], offset: number): SelectionPoint => ({ path, offset });
 
@@ -93,6 +113,41 @@ describe('coverRange takes a closed container whole', () => {
 		const doc = parse('above\n\n<details>\n<summary>Out</summary>\n\n' + CLOSED + '\n</details>\n');
 		const range = coverRange(doc, point([0], 1), point([1, 1, 0], 2));
 		expect(range.wholeUnits).toEqual([]);
+	});
+});
+
+// A strip shows one child at a time, so from outside it is one object (a carousel).
+describe('coverRange takes a strip whole from outside it', () => {
+	// [0] above, [1] the row ([1,0] its title, [1,1] and [1,2] its children), [2] below.
+	const DOC = 'above\n\n:::row Trip\n\none\n\ntwo\n\n:::\n\nbelow\n';
+	const FROM: [string, SelectionPoint, SelectionPoint, number[][]][] = [
+		['above to a child', point([0], 1), point([1, 1], 0), [[1]]],
+		['above to its title', point([0], 1), point([1, 0], 7), [[1]]],
+		['above to its first byte, which takes nothing', point([0], 1), point([1, 0], 0), []],
+		['a child to below', point([1, 1], 2), point([2], 1), [[1]]],
+		['its title to below', point([1, 0], 0), point([2], 1), [[1]]],
+		['its title to a child', point([1, 0], 7), point([1, 2], 1), []],
+		['one child to another', point([1, 1], 1), point([1, 2], 1), []]
+	];
+
+	beforeEach(() => void useFixturePlugins([row]));
+
+	it.each(FROM)('%s', (_name, a, b, units) => {
+		const doc = parse(DOC);
+		for (const range of [coverRange(doc, a, b), coverRange(doc, b, a)]) {
+			expect(range.wholeUnits).toEqual(units);
+			const { wholeRoots, startEdge, endEdge } = rangeCoverage(doc, range);
+			for (const unit of units) {
+				expect(wholeRoots).toContainEqual(unit);
+				expect([startEdge?.path[0], endEdge?.path[0]]).not.toContain(unit[0]);
+			}
+		}
+	});
+
+	it('the outer of two when the other end is outside both, else the inner', () => {
+		const doc = parse('above\n\n::::row Out\n\none\n\n:::row In\n\ntwo\n\n:::\n\n::::\n');
+		expect(coverRange(doc, point([0], 1), point([1, 2, 1], 1)).wholeUnits).toEqual([[1]]);
+		expect(coverRange(doc, point([1, 1], 1), point([1, 2, 1], 1)).wholeUnits).toEqual([[1, 2]]);
 	});
 });
 

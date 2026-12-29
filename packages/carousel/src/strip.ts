@@ -1,8 +1,8 @@
 // Which slide a carousel's strip shows, where a step or a caret takes it, and what its slides hold:
 // plain reads, so the rules hold without mounting a carousel.
 
-import type { Block } from '@voithos-labs/aragonite/plugin';
-import { isBlankText } from '@voithos-labs/aragonite/plugin/grammar';
+import type { Block, Piece, Selection } from '@voithos-labs/aragonite/plugin';
+import { isBlankText, trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 
 /** The slide a strip of `count` slides, each `width` wide, shows at horizontal scroll `left`. */
 export function slideAt(left: number, width: number, count: number): number {
@@ -26,13 +26,27 @@ export function slideHolding(
 	return index >= 0 && at < slides[index].to ? index : -1;
 }
 
+/** Whether a selection is one inside `box`: a caret or a range among its slides, not one that takes
+ *  them all, which holds the box from outside. */
+export function isWithin(box: Block, { from, to }: Selection): boolean {
+	const first = box.children[0];
+	const last = box.children.at(-1);
+	if (!first || !last || from < box.from || to > box.to) return false;
+	return from === to || from > first.from || to < last.from + trimWhitespace(last.text).length;
+}
+
 const clamp = (index: number, count: number) => Math.min(Math.max(index, 0), count - 1);
 
 /** A carousel with nothing in it yet: no child holds any text. */
 export const isEmpty = (box: Block) => box.children.every((child) => isBlankText(child.text));
 
-/** A line holding pictures and nothing else but spaces: a slide its caption names by the alt. A
- *  write can take a slide away before the caret or the strip has moved off it, so none is no picture. */
-export const isPicture = (slide: Block | undefined) =>
-	!!slide?.pieces.some((piece) => piece.kind === 'image') &&
-	slide.pieces.every((piece) => piece.kind === 'image' || isBlankText(piece.text));
+/** A line of pictures, linked or not, and spaces: a slide its caption names by the alt. A write can
+ *  take a slide away before the caret or the strip has moved off it, so none is no picture. */
+export const isPicture = (slide: Block | undefined) => !!slide && holdsPictures(slide.pieces);
+
+const holdsPictures = (pieces: readonly Piece[]): boolean =>
+	pieces.some(isPicturePiece) &&
+	pieces.every((piece) => isPicturePiece(piece) || isBlankText(piece.text));
+
+const isPicturePiece = (piece: Piece): boolean =>
+	piece.kind === 'image' || (piece.kind === 'link' && holdsPictures(piece.children));

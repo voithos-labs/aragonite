@@ -798,6 +798,15 @@ export function installTestProbes({
 			// A command run on the held block, as a toolbar's button over that block runs it.
 			run: (commandId: string): boolean => editor.run(commandId, viewProbe.held),
 			head: (): number | null => editor.selection?.head ?? null,
+			// The ends a host reads, and the document's text between them.
+			selected: () => {
+				const sel = editor.selection;
+				if (!sel) return null;
+				const { anchor, head, from, to } = sel;
+				return { anchor, head, text: editor.doc.text.slice(from, to) };
+			},
+			selectRange: (anchor: number, head: number): Promise<boolean> =>
+				editor.select({ anchor, head }),
 			posAt: (x: number, y: number): number | null => editor.view.posAt({ x, y }),
 			caretBox: (): PlainRect | null => {
 				const box = editor.view.caretBox();

@@ -11,7 +11,7 @@ import type { LeafEdit } from '../../range-edit/leaf-splice';
 import type { OpDescriptor } from '../../schema/operations';
 import type { PasteCommitCoordinator } from '../../tree-operations/commit-deps';
 import { splicedBytes } from '../../tree-operations/spliced-openers';
-import type { CaretLanding } from '../caret-landing';
+import type { CaretLanding, LandOptions } from '../caret-landing';
 import type { DocumentView } from '../../core/node-views';
 import type { AnyBlockKind, Document } from '../../core/nodes';
 import { hidesDelimitersAtCaret } from '../../presentation-mode';
@@ -213,7 +213,14 @@ export async function commitRemoval(
 	const landed = answer.caret;
 	const { start } = coverage.range;
 	if (answer.ownLine) {
-		const own = await ownLineWritten(ctx, read.source, answer.ownLine, answer.source, start.offset);
+		const own = await ownLineWritten(
+			ctx,
+			read.source,
+			answer.ownLine,
+			answer.source,
+			start.offset,
+			gesture === 'cut'
+		);
 		if (own) {
 			if (gesture === 'cut') rememberCut(ctx, answer);
 			return { wrote: true, caret: own, landed: { at: landed.at, holds: 'text' } };
@@ -223,7 +230,7 @@ export async function commitRemoval(
 		caret: landed,
 		op: REMOVED,
 		snapshot: deleteSnapshot(start.path, start.offset),
-		removal: true
+		removal: gesture === 'cut' ? 'cut' : true
 	});
 	if (!wrote) return { wrote, caret: null, landed };
 	if (gesture === 'cut') rememberCut(ctx, answer);
@@ -239,10 +246,11 @@ async function ownLineWritten(
 	base: string,
 	line: LeafEdit,
 	answered: string,
-	before: number
+	before: number,
+	beside: boolean
 ): Promise<SelectionPoint | null> {
 	const was = ctx.bytes.measured();
-	const caret = await writeAsBlock(ctx, line, before, REMOVED);
+	const caret = await writeAsBlock(ctx, line, before, REMOVED, { beside });
 	if (caret === null) return null;
 	const { grammar } = ctx.reading;
 	assertPasteLanded(
@@ -258,7 +266,8 @@ export async function writeAsBlock(
 	ctx: BlockWriteContext,
 	leaf: LeafEdit,
 	before: number,
-	op: OpDescriptor
+	op: OpDescriptor,
+	opts: Pick<LandOptions, 'beside'>
 ): Promise<number | null> {
 	// The write takes bytes worked out off the kept record with no compare of its own, so the record
 	// must still hold the block's bytes, as a splice's reading must.
@@ -273,8 +282,8 @@ export async function writeAsBlock(
 	const point = { path: docPathFrom([...leaf.path]), offset: write.caret };
 	const { openLines } = write;
 	// On a dropped break's open lines the caret lands through the block, which opens them again.
-	if (write.keepsCaret && openLines) await ctx.caretLanding.land({ ...point, openLines });
-	else if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point });
+	if (write.keepsCaret && openLines) await ctx.caretLanding.land({ ...point, openLines }, opts);
+	else if (write.keepsCaret) await ctx.caretLanding.restore({ anchor: point, focus: point }, opts);
 	return write.caret;
 }
 
@@ -305,7 +314,7 @@ export async function removeWholeBlock(
 	const wrote = await commitBytes(ctx, answer.source, {
 		...commit,
 		caret: answer.caret,
-		removal: true
+		removal: gesture === 'cut' ? 'cut' : true
 	});
 	if (wrote && gesture === 'cut') rememberCut(ctx, answer);
 	return wrote;

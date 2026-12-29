@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { edgeKey } from '../../platform-keys';
+import { overlayDrift } from '../blocks/image/helpers';
 import { PluginsPage } from './helpers';
 
 // Shared reads for the carousel specs, on `/test/plugins?seed=carousel`: the carousel is block 1,
@@ -79,6 +81,40 @@ export const arrowShows = (page: Page, which: 'previous' | 'next') =>
 		const style = getComputedStyle(arrow);
 		return style.display !== 'none' && style.opacity === '1' && style.pointerEvents !== 'none';
 	}, which);
+
+/** Whether a picture is selected whole, its tools up. */
+export const pictureUi = (page: Page) => page.locator('[data-image-overlay]');
+
+/** Slide `slide` is shown and holds the selected picture, its tools standing on it. */
+export async function expectSelected(page: Page, slide: number): Promise<void> {
+	await expectShown(page, slide - 1);
+	await expect
+		.poll(() => overlayDrift(page, `[data-block-path='[1,${slide}]'] [data-image-widget]`))
+		.toBeLessThan(1);
+}
+
+/** A caret beside the picture that is slide `slide`, before or after it: Escape leaves the selected
+ *  picture for one, and nothing else puts one there. */
+export async function caretBeside(
+	editor: PluginsPage,
+	slide: number,
+	side: 'before' | 'after' = 'after'
+): Promise<void> {
+	const { page } = editor;
+	await editor.focusBlockAtPath([1, slide], 0);
+	await expect(pictureUi(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(pictureUi(page)).toHaveCount(0);
+	await page.keyboard.press(edgeKey(side === 'before' ? 'lineStart' : 'lineEnd'));
+	const picture = page.locator(`[data-block-path='[1,${slide}]'] [data-image-widget]`);
+	const offset =
+		side === 'before' ? 0 : Number(await picture.first().getAttribute('data-source-end'));
+	await expect
+		.poll(async () => (await editor.bridge.getSelection())?.focus)
+		.toEqual({ path: [1, slide], offset });
+	// The browser tells of a key's caret in a later task, and a move heard mid-paste ends the wait's look.
+	await editor.waitForRenderFlush();
+}
 
 export const caretPath = async (editor: PluginsPage) =>
 	(await editor.bridge.getSelection())?.focus.path ?? null;

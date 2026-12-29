@@ -74,8 +74,9 @@ export interface SourceSplice {
 	/** What the write's `edit` carries as `origin`. */
 	origin?: unknown;
 	reveal?: RevealPolicy;
-	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. */
-	removal?: true;
+	/** The splice removes, so its caret lands as a removal's: no block takes it as someone writing. A
+	 *  cut's stays where its paste goes back. */
+	removal?: true | 'cut';
 	/** The write's own changes, where `changes` is wider than them; asked only while something
 	 *  reads what the write changed. */
 	exact?(): readonly Change[] | null;
@@ -146,7 +147,7 @@ export interface BlockEditActions {
 	 *  it on the side `gesture` points, and the caller places none. */
 	deleteBlock(blockIndex: number, gesture: RemovalGesture): Promise<boolean>;
 	/** Write `text` as the block's bytes, through its kind's and this list's write rules, in the undo
-	 *  entry `history` names (undo rewinds to `preEditOffset`), over the `selection` it replaced. */
+	 *  entry `history` names (undo rewinds to `preEditOffset`), over the `selection` it replaced or cut. */
 	updateBlockContent(
 		blockIndex: number,
 		text: string,
@@ -154,7 +155,7 @@ export interface BlockEditActions {
 		history: UndoGrouping,
 		preEditOffset: number,
 		postEditFocusOffset?: number,
-		selection?: { start: number; end: number }
+		selection?: { start: number; end: number; cut?: true }
 	): ContentWrite;
 	/** Write the space that finishes the container's marker in front of the block (`>abc` becomes
 	 *  `> abc`) as one write of the container's line; false where its kind or bytes take none. */
@@ -448,7 +449,7 @@ export interface ContainerEditActions {
 	removeWhole(
 		path: DocPath,
 		gesture: RemovalGesture,
-		commit: Pick<SourceSplice, 'op' | 'snapshot'>
+		commit: Pick<SourceSplice, 'op' | 'snapshot' | 'history'>
 	): Promise<boolean>;
 	/** Where Backspace at the start of the block at `path` (`dir` -1), or Delete at its end (1),
 	 *  lands when it joins nothing, as the range-edit core places a removal's caret there. */

@@ -280,7 +280,7 @@ test.describe('the carousel follows the caret', () => {
 test.describe('the last slide taken away with the caret in it', () => {
 	// [how, the keys from the last picture, the slides left]
 	const ROWS: [string, string[], number][] = [
-		['its picture selected and deleted, then its blank line', Array(3).fill('Backspace'), 2],
+		['its picture deleted', ['Backspace'], 2],
 		['a line opened after it, then taken back', ['Enter', 'Backspace'], 3],
 		['a line opened after it, then undone', ['Enter', 'ControlOrMeta+z'], 3]
 	];
@@ -309,11 +309,12 @@ test.describe('the picture UI in the strip', () => {
 			.evaluateAll((els) => els.some((el) => getComputedStyle(el).clipPath === 'none'));
 
 	/** Reads, each frame until `stop`, whether the picture UI shows with the strip between two slides,
-	 *  or outside the strip. */
+	 *  or outside the strip, and how far the page would scroll sideways while it's away. */
 	const watchUi = (page: Page) =>
 		page.evaluate(() => {
 			const list = document.querySelector('.carousel .block-list')!;
-			const seen = { frames: 0, moving: 0, astray: [] as number[], stop: false };
+			const editor = document.querySelector<HTMLElement>('.editor')!;
+			const seen = { frames: 0, moving: 0, astray: [] as number[], wider: 0, stop: false };
 			(window as any).uiSeen = seen;
 			const read = () => {
 				const off = list.scrollLeft % list.clientWidth;
@@ -321,7 +322,9 @@ test.describe('the picture UI in the strip', () => {
 				const ui = document.querySelector('[data-image-overlay]');
 				seen.frames++;
 				if (moving) seen.moving++;
-				if (ui && getComputedStyle(ui).clipPath === 'none') {
+				const away = !!ui && getComputedStyle(ui).clipPath !== 'none';
+				if (away) seen.wider = Math.max(seen.wider, editor.scrollWidth - editor.clientWidth);
+				if (ui && !away) {
 					const [ring, strip] = [ui.getBoundingClientRect(), list.getBoundingClientRect()];
 					const out = Math.max(strip.left - ring.left, ring.right - strip.right);
 					if (moving || out > 1) seen.astray.push(Math.round(list.scrollLeft), Math.round(out));
@@ -334,7 +337,7 @@ test.describe('the picture UI in the strip', () => {
 		page.evaluate(() => {
 			const seen = (window as any).uiSeen;
 			seen.stop = true;
-			return seen as { frames: number; moving: number; astray: number[] };
+			return seen as { frames: number; moving: number; astray: number[]; wider: number };
 		});
 
 	// Small enough to stand whole in view well before the strip rests, and one as wide as the frame.
@@ -352,9 +355,10 @@ test.describe('the picture UI in the strip', () => {
 				await expectShown(page, 1);
 				await expect.poll(() => uiShows(page)).toBe(true);
 				await expect.poll(() => overlayDrift(page, pictureAt(1))).toBeLessThanOrEqual(1);
-				const { moving, astray } = await uiSeen(page);
+				const { moving, astray, wider } = await uiSeen(page);
 				expect(moving).toBeGreaterThan(0);
 				expect(astray).toEqual([]);
+				expect(wider).toBe(0);
 			});
 
 	test('a swipe sideways with a picture selected: its UI goes, and comes back with it', async ({

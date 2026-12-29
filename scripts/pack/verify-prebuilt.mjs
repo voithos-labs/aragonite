@@ -12,14 +12,14 @@ import { prebuiltExternals } from './pack-manifest.mjs';
 const PREBUILT_DIR = 'dist/prebuilt';
 
 // Gzipped bytes per entry, each about 4 KB above what it measured (a small entry a few hundred
-// bytes): a tripwire, not a target. 19,683 of CSS. A group owns the files its entry loads that no
-// earlier group does. Measured: index 644,320, plugin 28,667, plugin/grammar 324, svelte 1,360,
-// runtime/svelte 170, runtime/svelte/internal/client 354, testing 34,045. The plugin packages'
+// bytes): a tripwire, not a target. 19,690 of CSS. A group owns the files its entry loads that no
+// earlier group does. Measured: index 657,966, plugin 28,793, plugin/grammar 322, svelte 1,365,
+// runtime/svelte 182, runtime/svelte/internal/client 381, testing 34,150. The plugin packages'
 // budgets are in verify-plugin-package.mjs.
 /** @type {{ js: Record<string, number>, css: number }} */
 const BUDGET = {
 	js: {
-		index: 657_500,
+		index: 662_000,
 		plugin: 32_500,
 		'plugin/grammar': 700,
 		svelte: 1_550,

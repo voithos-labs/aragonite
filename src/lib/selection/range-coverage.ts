@@ -11,7 +11,6 @@ import { metadataOf } from '../core/nodes';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { cellIndexOf, charOffsetOf, normalize, type SelectionPoint } from './primitives';
 import { snapCrossBlockTableEndpoints } from './table-endpoint-snap';
-import { collapsedContainerHiding } from './path-lookup';
 import {
 	comparePaths,
 	isPathBetween,
@@ -27,7 +26,12 @@ import {
 } from '../core/coordinate-spaces';
 import { blockNodeAt, isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import { isBlankParagraph } from '../core/parser';
-import { countsCells, isGridKind, tableCellCount } from '../schema/block-kind-descriptor';
+import {
+	countsCells,
+	isGridKind,
+	laysSideways,
+	tableCellCount
+} from '../schema/block-kind-descriptor';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import {
 	isCollapsedContainer,
@@ -38,14 +42,14 @@ import {
 const SEAL = Symbol('coverRange');
 
 /** A live range in document order as every reader must see it: table endpoints snapped to whole
- *  rows, and each closed container the range takes whole named in `wholeUnits`. */
+ *  rows, and each container the range takes whole by one end named in `wholeUnits`. */
 export class CoveredRange {
 	// Never read: the private field makes the type nominal, so a spread or a literal isn't one.
 	// eslint-disable-next-line no-unused-private-class-members
 	readonly #covered = true;
 	readonly start: SelectionPoint;
 	readonly end: SelectionPoint;
-	/** Collapsed containers taken whole, outermost only, in document order. */
+	/** The containers `takenWhole` answers for the two ends, in document order. */
 	readonly wholeUnits: readonly DocPath[];
 
 	/** Built by `coverRange` only, which holds the module-private key. */
@@ -82,8 +86,8 @@ export type GridCoverage = {
 	[K in GridKind]: { readonly kind: K; readonly path: DocPath; readonly rect: CellRect };
 }[GridKind];
 
-/** A same-path pair (a block held whole, a cell rectangle) is returned as is. A closed title row
- *  the range starts on, or ends on past its first byte, takes its container whole. */
+/** A same-path pair (a block held whole, a cell rectangle) is returned as is. An end on a title
+ *  row's first byte takes nothing of its container. */
 export function coverRange(doc: DocumentView, a: SelectionPoint, b: SelectionPoint): CoveredRange {
 	const ordered = normalize({ anchor: a, focus: b });
 	if (pathsEqual(ordered.start.path, ordered.end.path)) {
@@ -91,11 +95,42 @@ export function coverRange(doc: DocumentView, a: SelectionPoint, b: SelectionPoi
 	}
 	const { start, end } = snapCrossBlockTableEndpoints(doc, ordered.start, ordered.end);
 	const units: DocPath[] = [];
-	const startUnit = closedTitleOwner(doc, start.path);
+	const startUnit = takenWhole(doc, start.path, end.path);
 	if (startUnit) units.push(startUnit);
-	const endUnit = end.offset > 0 ? closedTitleOwner(doc, end.path) : null;
+	const beforeTitle = end.offset === 0 && titleRowOwner(doc, end.path) !== null;
+	const endUnit = beforeTitle ? null : takenWhole(doc, end.path, start.path);
 	if (endUnit) units.push(endUnit);
 	return sealed(start, end, units);
+}
+
+/** The outermost container a range's end at `path` takes whole, its other end at `other`: a carousel
+ *  `other` is outside of, or a closed container whose title row `path` is. */
+export function takenWhole(
+	doc: DocumentView,
+	path: readonly number[],
+	other: readonly number[]
+): DocPath | null {
+	for (let depth = 1; depth < path.length; depth++) {
+		const at = path.slice(0, depth);
+		const node = blockNodeAt(doc, at);
+		if (!node) return null;
+		if (isCollapsedContainer(node)) {
+			const onTitle = depth === path.length - 1 && isReservedChromeChild(node, path[depth]);
+			return onTitle ? docPathFrom(at) : null;
+		}
+		if (laysSideways(node) && !pathHasPrefix(other, at)) return docPathFrom(at);
+	}
+	return null;
+}
+
+/** The container each end of a live range takes whole, for a reader that wants no coverage. */
+export function wholeEnds(
+	doc: DocumentView,
+	anchor: SelectionPoint,
+	focus: SelectionPoint
+): { anchor: DocPath | null; focus: DocPath | null } {
+	const range = coverRange(doc, anchor, focus);
+	return { anchor: range.unitHolding(anchor.path), focus: range.unitHolding(focus.path) };
 }
 
 /** Whether `point` reads in `doc`: a cell endpoint names a table. After a commit that moves the
@@ -274,19 +309,6 @@ function leavesUnder(doc: DocumentView, root: readonly number[]): number[][] {
 
 function sealed(start: SelectionPoint, end: SelectionPoint, wholeUnits: DocPath[]): CoveredRange {
 	return new CoveredRange(SEAL, start, end, wholeUnits);
-}
-
-/** The collapsed container whose title row `path` is; null for a row inside another container's
- *  hidden body, since the range already covers what follows it. */
-function closedTitleOwner(doc: DocumentView, path: readonly number[]): DocPath | null {
-	if (path.length < 2) return null;
-	const ownerPath = path.slice(0, -1);
-	const owner = nodeAt(doc, ownerPath);
-	if (!owner || !isBlockNode(owner)) return null;
-	if (!isReservedChromeChild(owner, path[path.length - 1]) || !isCollapsedContainer(owner)) {
-		return null;
-	}
-	return collapsedContainerHiding(doc, ownerPath) ? null : docPathFrom(ownerPath);
 }
 
 interface CoverageFields {

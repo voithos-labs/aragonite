@@ -5,7 +5,7 @@ import type { Document, ImageFields, InlineNode } from '../../core/nodes';
 import type { NodeView } from '../../core/node-views';
 import type { InlineRangeCommit } from '../../editor-actions/inline-range-commit';
 import { FALLBACK_CONTENT_WIDTH } from '../../windowing/typography-estimates';
-import { tryGetBlockKindDescriptor } from '../../schema/block-kind-descriptor';
+import { laysSideways } from '../../schema/block-kind-descriptor';
 import { blockNodeAt } from '../../tree-operations/node-primitives';
 import {
 	buildImageEditBytes,
@@ -185,7 +185,7 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 	function slidesPast(widgetEl: HTMLElement, path: readonly number[]): boolean {
 		for (let depth = path.length - 1; depth > 0; depth--) {
 			const holder = blockNodeAt(getDoc(), path.slice(0, depth));
-			if (!holder || tryGetBlockKindDescriptor(holder.kind)?.layout !== 'strip') continue;
+			if (!holder || !laysSideways(holder)) continue;
 			const child = JSON.stringify(path.slice(0, depth + 1));
 			const slide = widgetEl.closest(`[data-block-path='${child}']`);
 			const frame = slide?.parentElement?.getBoundingClientRect();
@@ -225,12 +225,13 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 			const top = wRect.top - eRect.top - borderTop + editorEl.scrollTop;
 			const left = wRect.left - eRect.left - borderLeft + editorEl.scrollLeft;
 			return () => {
-				// Clipped, not hidden, so an open alt field keeps focus and what's typed in it.
+				// Clipped, not hidden, so an open alt field keeps focus and what's typed in it; and at the
+				// view's corner, since past the editor's edge even a clipped one adds a scrollbar.
 				overlayEl.style.clipPath = away ? 'inset(50%)' : '';
-				overlayEl.style.top = `${top}px`;
-				overlayEl.style.left = `${left}px`;
-				overlayEl.style.width = `${wRect.width}px`;
-				overlayEl.style.height = `${wRect.height}px`;
+				overlayEl.style.top = `${away ? editorEl.scrollTop : top}px`;
+				overlayEl.style.left = `${away ? editorEl.scrollLeft : left}px`;
+				overlayEl.style.width = `${away ? 0 : wRect.width}px`;
+				overlayEl.style.height = `${away ? 0 : wRect.height}px`;
 			};
 		};
 		const stopTracking = deps.track(measure);

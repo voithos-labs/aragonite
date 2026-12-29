@@ -27,14 +27,15 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 - The step slides over 180 ms: right after the press the strip hasn't moved yet; with reduced motion it is there at once (not run on Firefox, whose driver emulates no media)
 - The caret on the picture with no alt: the caption says "Add alt text"; that picture shown with the caret elsewhere: the caption is blank
 - An edit in the third picture's line, the strip stepped back to the first, then Ctrl+Z: the strip shows the third again
-- The caret in the last slide as that slide goes (its picture then its blank line deleted; a line opened after it, taken back or undone): the carousel stays drawn and shows the slide the caret is in
+- The caret in the last slide as that slide goes (its picture deleted; a line opened after it, taken back or undone): the carousel stays drawn and shows the slide the caret is in
 - Find of a word in a text slide off to the side: the strip shows that slide
 - Empty, as the insert row writes it (`:::carousel` and `:::` with a blank line between): the title line says "Title" and one line says "No pictures yet." (with a host that imports images, it goes on "Drop or paste some, or add pictures.", the last two words a button); no frame, dots or caption. A box with no line between its colon lines says the same
 
 ## User interactions
 
 - A picture clicked: Finn's picture UI shows and the arrows stay hidden, even with the pointer over the frame
-- ArrowRight or ArrowDown from a selected picture to the next, a small picture and a wide one: no picture UI shows, in the strip or outside it, on any frame of the step; once the strip rests it's on the new picture
+- ArrowRight or ArrowDown from a selected picture to the next, a small picture and a wide one: no picture UI shows, in the strip or outside it, on any frame of the step, and the editor gets no sideways scrollbar; once the strip rests it's on the new picture
+  - Miss-analysis: the frames were read for a UI that shows, and a hidden one still took room past the editor's right edge, so a scrollbar came and went; only Firefox said so, as a size report loop
 - A picture selected, then a sideways swipe (a horizontal wheel) to the next slide: the picture UI goes; swiped back, it's on its picture again
 - The same swipe with the alt field open: the field keeps focus and its text, and Enter still writes it
 - On a phone (touch, no hover): no arrows; a tapped dot still steps

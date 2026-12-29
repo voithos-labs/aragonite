@@ -21,7 +21,7 @@
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
 	import { landsAt, pictureSteps, slideMove } from './reorder';
-	import { isEmpty, isPicture, slideAt, slideHolding, stepTarget } from './strip';
+	import { isEmpty, isPicture, isWithin, slideAt, slideHolding, stepTarget } from './strip';
 
 	let { block, ctx, Slot }: SvelteBlockProps<CarouselData, ContainerDrawContext> = $props();
 
@@ -143,8 +143,8 @@
 	}
 
 	function follow(selection: Selection | null) {
-		const inside = !!selection && selection.head >= block.from && selection.head <= block.to;
-		const index = inside ? slideHolding(slides, selection!.head) : -1;
+		const index =
+			selection && isWithin(block, selection) ? slideHolding(slides, selection.head) : -1;
 		caretSlide = index >= 0 ? index : null;
 		if (index < 0) return;
 		viewing = false;
@@ -259,10 +259,13 @@
 		const before = landed.filter((f) => files.indexOf(f) < files.indexOf(failed[0]));
 		if (failed.length) failure = { files: failed, slot: wait.slot + before.length };
 		if (!landed.length) return;
-		fresh = { from: wait.slot, to: wait.slot + landed.length };
-		// A landed slide is scrolled to once it's drawn, unless the carousel itself went by then.
+		const to = wait.slot + landed.length;
+		fresh = { from: wait.slot, to };
+		// The first landed slide is scrolled to once it's drawn, unless the carousel itself went by
+		// then, or a paste selected one of them, which the strip followed.
 		await rendered();
-		if (!gone) show(wait.slot);
+		const pasted = caretSlide !== null && caretSlide >= wait.slot && caretSlide < to;
+		if (!gone && !pasted) show(wait.slot);
 	}
 
 	function picked() {
@@ -538,6 +541,39 @@
 		.carousel-waiting {
 			max-width: 100cqw;
 			max-height: 100cqh;
+		}
+	}
+
+	/* A picture with nothing to show (missing, refused or not loaded yet) draws no box inside the
+	   frame, whatever a host's style gives it. */
+	.carousel[data-layout='strip']
+		:global(
+			.block-list
+				> .block-host:not(:first-child)
+				:is(.md-image-broken, .md-image-blocked, .md-image-placeholder)
+		) {
+		border: none;
+		background: none;
+	}
+	/* Alone in its slide it is the whole frame, its message in the middle. The `br` ends a line
+	   that ends with a picture, so a slide with text under one keeps room for the text. */
+	@supports (width: 1cqw) {
+		.carousel[data-layout='strip']
+			:global(
+				.block-list
+					> .block-host:not(:first-child)
+					> [data-picture-line]
+					> :is(.md-image-broken, .md-image-blocked, .md-image-placeholder):only-of-type:has(+ br)
+			) {
+			display: inline-grid;
+			place-content: center;
+			box-sizing: border-box;
+			min-width: 100cqw;
+			max-width: 100cqw;
+			min-height: 100cqh;
+			max-height: 100cqh;
+			margin: 0;
+			padding: 0;
 		}
 	}
 

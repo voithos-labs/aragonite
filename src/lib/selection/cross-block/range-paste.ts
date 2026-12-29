@@ -436,7 +436,7 @@ async function landAnswer(
 		: ctx.pasteCoordinator.landsAsWritten(leaf.path, leaf.raw)
 			? async () => {
 					const before = undo.path.join() === leaf.path.join() ? undo.offset : leaf.caret;
-					return (await writeAsBlock(ctx, leaf, before, PASTED)) !== null;
+					return (await writeAsBlock(ctx, leaf, before, PASTED, { beside: !!drop })) !== null;
 				}
 			: asTyped;
 	// The caret is held past the check: where it lands can set off a write of the block's own (a

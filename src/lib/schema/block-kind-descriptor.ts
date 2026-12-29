@@ -743,6 +743,11 @@ export function holdsHardBreak(kind: AnyBlockKind): boolean {
 	return !!descriptor?.supportsInline && !descriptor.singleLine;
 }
 
+/** Whether `node` lays its children side by side (`BlockKindDescriptor.layout`), as a carousel does. */
+export function laysSideways(node: { readonly kind: AnyBlockKind }): boolean {
+	return tryGetBlockKindDescriptor(node.kind)?.layout === 'strip';
+}
+
 /** Whether a kind declares the grid contract: a table and its rows, or a plugin's equivalent. A
  *  cell is in a grid when its parent row is one. */
 export function isGridKind(kind: AnyBlockKind): boolean {

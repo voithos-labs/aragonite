@@ -26,7 +26,7 @@ Filmed frame by frame from the third picture: the strip's place, the current dot
 
 - The first dot past the last, the first past the second, the last before the first: while the button is down the tick stands where the picture would land and no byte changes; on release it lands there as one undo step and is shown, and a caret in `After` stays there
 - The caret on a picture: it goes along with the picture that moved, at its place in the text
-- The picture clicked first: its caret goes with it, and its tools show on no other picture
+- The picture clicked first: it's still the one selected at its new place, its tools on it
 - A press that moves 3 px and lets go: a click, which steps to the dot's picture
 - Escape while it's held: the tick goes, and the release writes nothing and steps nowhere
 - Let go where it stood, after passing other places: no tick there, nothing written, no undo step

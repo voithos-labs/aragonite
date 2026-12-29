@@ -11,7 +11,7 @@ harness holds the first import until the spec releases it.
 - Ctrl+V at A's end: listed at slot 1 while it waits, then gone once it lands after A
 - At A's start: slot 0, and it lands before A
 - At the title's end: slot 0, and it lands first
-- Over a selected picture: slot 0, A's own slot, and it takes A's place
+- With A's picture selected: slot 1, after A, which stays
 - Over a range from inside the first child into the second: slot 0, where the range starts
 - On a divider focused whole: the slot after the divider, where it lands
 - At a gap caret between two code blocks: slot 1, and it lands between them

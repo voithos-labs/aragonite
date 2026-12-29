@@ -35,6 +35,8 @@ const RULE: CallSiteRule = {
 		[`${SEL}range-end-stops.ts :: lineStop`]: 'the stop finder: past a block’s first or last line',
 		[`${SEL}range-end-stops.ts :: documentEdge`]:
 			'the stop finder: the document’s first or last stop',
+		[`${SEL}range-end-stops.ts :: pastTaken`]:
+			'the stop finder: the edge of a carousel the range takes whole',
 		[`${SEL}range-end-stops.ts :: firstOpaqueLeafAfter`]:
 			'the leaf a line key stops on, past an image-only line',
 		[`${SEL}range-end-stops.ts :: lastOpaqueLeafBefore`]:

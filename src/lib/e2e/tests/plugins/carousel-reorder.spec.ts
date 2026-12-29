@@ -4,7 +4,9 @@ import { skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { fingerDrag } from '../../touch';
 import { dragBetweenPoints, type PluginsPage } from './helpers';
+import { overlayDrift } from '../blocks/image/helpers';
 import {
+	caretBeside,
 	carouselDoc,
 	carouselState,
 	caretPath,
@@ -286,7 +288,7 @@ test.describe('a picture dragged by its dot', () => {
 
 	test('a caret on a picture goes with the one that moved', async ({ page }) => {
 		const editor = await openCarousel(page);
-		await editor.focusBlockAtPath([1, 1], A.length);
+		await caretBeside(editor, 1);
 		await holdDot(page, 0, 3);
 		await page.mouse.up();
 		await editor.bridge.waitForSourceEquals(documentOf(B, C, A));
@@ -296,9 +298,7 @@ test.describe('a picture dragged by its dot', () => {
 		await expectShown(page, 2);
 	});
 
-	test('a selected picture leaves its caret on itself, and its tools on no other', async ({
-		page
-	}) => {
+	test('a selected picture stays the one selected, at its new place', async ({ page }) => {
 		const editor = await openCarousel(page);
 		await clickInPlace(page.locator("[data-block-path='[1,1]'] img"));
 		await expect(page.locator('[data-image-overlay]')).toBeVisible();
@@ -307,7 +307,9 @@ test.describe('a picture dragged by its dot', () => {
 		await editor.bridge.waitForSourceEquals(documentOf(B, A, C));
 		await expectShown(page, 1);
 		expect(await caretPath(editor)).toEqual([1, 2]);
-		await expect(page.locator('[data-image-overlay]')).toHaveCount(0);
+		await expect
+			.poll(() => overlayDrift(page, "[data-block-path='[1,2]'] [data-image-widget]"))
+			.toBeLessThan(1);
 	});
 
 	test('a press that moves under 4 px is a click, and steps', async ({ page }) => {

@@ -47,6 +47,11 @@ async function pasteAt(
 ) {
 	await m.instance.__test.setPathSelection({ anchor, focus });
 	await m.settle();
+	await pasteInto(m, text, plain);
+}
+
+/** Pastes `text` into the focused block. */
+async function pasteInto(m: MountedEditor, text: string, plain = false) {
 	const at = document.activeElement as HTMLElement;
 	if (plain) await pressKey(at, { key: 'V', ctrlKey: true, shiftKey: true });
 	const event = new Event('paste', { bubbles: true, cancelable: true });
@@ -84,6 +89,14 @@ describe('a paste in a box that takes children', () => {
 			await pasteAt(m, at, 'new', options);
 			expect(m.source()).toBe(after);
 		});
+
+	it('replaces a picture selected whole, since the box stacks its children', async () => {
+		const m = await mountSettled({ source: boxOf('![a](a.png)', 'two'), plugins: [slides()] });
+		m.instance.__test.getBlockComponent([0, 1])!.enterEdgeWidget!('start');
+		await m.settle();
+		await pasteInto(m, '![n](n.png)');
+		expect(m.source()).toBe(boxOf('![n](n.png)', 'two'));
+	});
 
 	it('stays in the line where the type throws, which is reported', async () => {
 		const errors: PluginError[] = [];

@@ -79,7 +79,8 @@ export function createTextClipboard(deps: TextClipboardDeps): TextClipboard {
 				'literal',
 				'join-typing',
 				preSelectOffset,
-				edit.caret
+				edit.caret,
+				{ start: inline.start, end: inline.end, cut: true }
 			);
 			if (write.admitted) deps.setPendingCursor(write.caret);
 			return write;

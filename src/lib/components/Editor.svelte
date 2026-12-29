@@ -58,7 +58,7 @@
 	import { refSlotsOver, replaceRefs } from '../block-lists/child-refs';
 	import { componentAt, type ChildList } from '../block-lists/child-list';
 	import { createSelectionState } from '../selection/selection-state.svelte';
-	import { coverRange, rangeCoverage, readsIn } from '../selection/range-coverage';
+	import { coverRange, rangeCoverage, readsIn, wholeEnds } from '../selection/range-coverage';
 	import {
 		documentBytes,
 		holdBlock,
@@ -860,7 +860,7 @@
 		},
 		heldRangeInput,
 		scroll: scrollOwner,
-		isReading: () => reading.mode() === 'reading'
+		reading
 	});
 
 	const editorActionsDeps: EditorActionsDeps = {
@@ -1960,7 +1960,8 @@
 		leafAt: (at: number) => documentRead.leafAt(at),
 		blockOf: (node: NodeView, path: readonly number[]) => documentRead.blockOf(node, path),
 		pathOf: (block: Block) => documentRead.pathOf(block),
-		nodeAt: (path: readonly number[]) => blockNodeAt(doc, path)
+		nodeAt: (path: readonly number[]) => blockNodeAt(doc, path),
+		wholeEnds: ({ anchor, focus }: EditorSelection) => wholeEnds(doc, anchor, focus)
 	};
 	let selectionRead: {
 		version: number;

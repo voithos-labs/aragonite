@@ -55,8 +55,10 @@ export async function keylessEdit(page: Page, edit: KeylessEdit): Promise<void> 
 						inputType
 					})
 				);
-			// Chromium and Firefox fire none for a scripted command; the command runs if the page leaves it.
-			if (!webkit) return void (before() && document.execCommand(edit));
+			// Chromium and Firefox fire none for a scripted command, nor does WebKit over a picture alone in
+			// its block; the command runs if the page leaves it.
+			const lone = !target.textContent && !!target.querySelector('[data-image-widget]');
+			if (!webkit || lone) return void (before() && document.execCommand(edit));
 			// WebKit fires its own, except at a block's start, where its command finds nothing to delete.
 			let fired = false;
 			const note = () => (fired = true);

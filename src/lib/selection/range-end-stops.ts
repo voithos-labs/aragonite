@@ -16,10 +16,12 @@ import { arrivalRawStart } from '../browser/offsets';
 import type { Document } from '../core/nodes';
 import { isVerticallyTransparentNode, type ArrivalReading } from '../core/inline/transparency';
 import { blockNodeAt, displayEndAt, nodeAt } from '../tree-operations/node-primitives';
+import { laysSideways } from '../schema/block-kind-descriptor';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { CaretLanding } from './caret-landing';
 import { firstCaretLeaf, lastCaretLeaf, nextCaretPath, previousCaretPath } from './path-lookup';
 import type { SelectionPoint } from './primitives';
+import { takenWhole } from './range-coverage';
 
 export interface EndStopContext {
 	getDoc(): Document;
@@ -141,6 +143,20 @@ export async function atBlockEdge(
 	direction: Direction
 ): Promise<boolean> {
 	return (await stopIn(ctx, point.path, point.offset, 'character', direction)) === null;
+}
+
+/** Where a key steps the end `from` on: a carousel the range takes whole is passed from its edge. */
+export function pastTaken(
+	doc: Document,
+	from: SelectionPoint,
+	anchor: SelectionPoint | null,
+	direction: Direction
+): SelectionPoint {
+	const whole = anchor && takenWhole(doc, from.path, anchor.path);
+	if (!whole || !laysSideways(blockNodeAt(doc, whole)!)) return from;
+	const forward = direction === 'forward';
+	const leaf = forward ? lastCaretLeaf(doc, whole) : firstCaretLeaf(doc, whole);
+	return leaf ? { path: leaf, offset: forward ? displayEndAt(doc, leaf) : 0 } : from;
 }
 
 /** `point`, moved onto the nearest stop where it sits outside its block's stops (a code fence). */

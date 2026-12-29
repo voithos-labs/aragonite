@@ -162,6 +162,8 @@ test.describe('plugin container: extending a selection past a closed <details>',
 		// Past the title row's first character: the end then reaches into the hidden body.
 		await page.keyboard.press(extendKey('docEnd'));
 		await expect.poll(() => focusPath(editor)).toEqual({ path: [1, 0], offset: 3 });
+		const read = await page.evaluate(() => (window as any).__test.view.selected()?.text);
+		expect(read).toBe('ove\n\n' + CLOSED.trimEnd());
 
 		await page.keyboard.press('ControlOrMeta+x');
 		await editor.bridge.waitForSourceEquals('Ab\n');

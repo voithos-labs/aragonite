@@ -267,7 +267,7 @@ export function createHeadlessActions(
 			focusInText: () => true,
 			heldRangeInput: { el: () => null, park: () => null },
 			scroll: null,
-			isReading: () => deps.reading.mode() === 'reading'
+			reading
 		}),
 		() => doc,
 		landings
