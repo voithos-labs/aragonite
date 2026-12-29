@@ -13,7 +13,12 @@ import { computeInlineContent, contentLengthOf } from '../../../core/inline';
 import { renderInlineNodes } from '../../../core/inline-render';
 import { trimTrailingLineEnding } from '../../../core/lines';
 import { captureFocusedCaret } from '../../../browser/selection-read';
-import { CONTENT_EMPTY_ATTR, holdsOnlyMarkerChrome } from '../../../browser/painted';
+import {
+	CONTENT_EMPTY_ATTR,
+	createCaretAnchor,
+	holdsOnlyMarkerChrome,
+	showsOnlyEmptyEnclosed
+} from '../../../browser/painted';
 import type { CaretWriter } from '../../../browser/caret-writer';
 import type { RawRange } from '../../../browser/offsets';
 import { washShownSource } from '../text/source-wash';
@@ -165,6 +170,8 @@ export function createCellRender(deps: CellRenderDeps): CellRender {
 			);
 			if (!hasAnchorBr) el.appendChild(document.createElement('br'));
 		}
+
+		if (showsOnlyEmptyEnclosed(el)) el.appendChild(createCaretAnchor());
 
 		// A cell whose whole content is an empty construct (`[](u)`) would otherwise draw
 		// nothing; the attribute is set before the restore, which uses the same traversal.

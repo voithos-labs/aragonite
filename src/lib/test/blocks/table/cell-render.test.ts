@@ -7,7 +7,8 @@ import type { CstNode } from '../../../core/nodes';
 import type { ResolveLinkUrl } from '../../../host-hooks';
 import type { IndexedDecoration } from '../../../decorations/buckets';
 import type { ReplaceDecoration, WidgetDecoration } from '../../../decorations/types';
-import { fixtureReading } from '../../harness/fixture-grammar';
+import { fixtureReading, useFixturePlugins } from '../../harness/fixture-grammar';
+import { versionsPlugin } from '../../../../routes/test/plugins/versions/versions-plugin';
 import type { Reading } from '#lib/schema/reading.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 
@@ -98,6 +99,14 @@ function mount(raw: string, reading?: Reading, resolveLinkUrl: ResolveLinkUrl = 
 }
 
 describe('createCellRender', () => {
+	// Miss-analysis: the row for an empty wrap alone ran on the text block, and a cell draws its own.
+	it('leaves the caret a place beside an empty wrap alone in the cell', () => {
+		useFixturePlugins([versionsPlugin]);
+		const { el, render } = mount('<alt></alt><!--1 / two -->');
+		render.render();
+		expect(el.lastElementChild?.matches('br[data-caret-anchor]')).toBe(true);
+	});
+
 	it('renders emphasis as a styled <em> with dimmed markers', () => {
 		const { el, render } = mount('*x*');
 		render.render();
