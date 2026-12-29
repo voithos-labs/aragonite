@@ -9,7 +9,7 @@ import { lineEndNearest } from '../../../browser/visual-lines';
 import { CODE_CHIP } from '../../../caret/drawn-caret-measure';
 import { ENCLOSED_ATTR } from '../../../core/inline-render';
 
-export type ClickSide = 'fresh' | 'chip-inside' | 'chip-outside' | null;
+export type ClickSide = 'fresh' | 'inside' | 'before' | 'after' | null;
 
 /** `fresh` past the last character on the visual line nearest the press, a chip's side for a press
  *  beside one, else null. A press that travelled is a drag, which sets nothing. */
@@ -25,13 +25,13 @@ export function clickSide(el: HTMLElement, x: number, y: number, moved: boolean)
 /** How far past a chip's border a press still counts as beside it. */
 const REACH = 8;
 
-/** Past the border of a chip on the press's line is outside, inside its box is inside; null away
- *  from every chip. Either only counts where the caret landed at that chip's edge. */
+/** Which side of a chip on the press's line it hit: in its box, or beside it; null away from every
+ *  chip. Either only counts where the caret landed at that chip's edge. */
 function chipSide(el: HTMLElement, x: number, y: number): ClickSide {
 	for (const chip of el.querySelectorAll<HTMLElement>(`${CODE_CHIP}, [${ENCLOSED_ATTR}]`)) {
 		const box = [...chip.getClientRects()].find((r) => y >= r.top && y <= r.bottom);
 		if (!box || x < box.left - REACH || x > box.right + REACH) continue;
-		return x < box.left || x > box.right ? 'chip-outside' : 'chip-inside';
+		return x < box.left ? 'before' : x > box.right ? 'after' : 'inside';
 	}
 	return null;
 }

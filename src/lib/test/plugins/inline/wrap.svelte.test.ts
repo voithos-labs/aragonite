@@ -8,6 +8,7 @@ import { renderInlineNodes } from '#lib/core/inline-render.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';
 import type { InlineNode } from '#lib/core/nodes.js';
+import { highlight } from '../../../../routes/test/plugins/highlight-mark/mark-plugin';
 import { versions } from '../../../../routes/test/plugins/versions/versions-plugin';
 import { expectBoundedGrowth, measureScanGrowth } from '../../harness/scan-growth';
 
@@ -117,15 +118,30 @@ describe('a wrap, as a plugin meets it', () => {
 		name: 'versions',
 		version: '1.0.0',
 		editor: '*',
-		contributes: () => ({ inlines: [versions] })
+		contributes: () => ({ inlines: [versions, highlight] })
 	});
 
 	it('a piece says where the text between its markers is, empty or not', () => {
-		const text = sides('> a ⟨one⟩ ⟨⟩ **b** `c` d\n');
+		const text = sides(
+			'> a ⟨one⟩ ⟨⟩ **b** `c` [d *e*](u) ==f== ![g](h) \\* <https://x.example> i\n'
+		);
 		const [quote] = grammar([plugin]).parse(text).blocks;
 		const pieces = quote.children[0].pieces.filter((piece) => piece.kind !== 'text');
-		const spans = pieces.map(({ content }) => content && text.slice(content.from, content.to));
-		expect(spans).toEqual(['one', '', 'b', 'c']);
+		const spans = pieces.map(({ kind, content }) => [
+			kind,
+			content && text.slice(content.from, content.to)
+		]);
+		expect(spans).toEqual([
+			[SET, 'one'],
+			[SET, ''],
+			['strong', 'b'],
+			['inlineCode', 'c'],
+			['link', 'd *e*'],
+			[highlight.name, 'f'],
+			['image', 'g'],
+			['escape', null],
+			['autolink', 'https://x.example']
+		]);
 		expect(pieces[1].content!.from).toBe(text.indexOf('⟨⟩'.replace('⟨⟩', OPEN + CLOSE)) + 5);
 		const [set] = pieces;
 		if (!set.is(versions)) throw new Error('not a set');

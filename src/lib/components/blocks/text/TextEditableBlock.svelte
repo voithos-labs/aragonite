@@ -300,7 +300,7 @@
 		shownSource,
 		renderedWidgets: () => textRender.renderedWidgets(),
 		caretMemory,
-		pinChipSide: edgeStep.pinChipSide,
+		pinClickSide: edgeStep.pinClickSide,
 		textMoves,
 		activationClick,
 		commandOf: (e) => wiring.resolveChord(e, node.kind),

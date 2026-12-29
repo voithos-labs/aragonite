@@ -126,6 +126,21 @@ test.describe('a wrap in live mode', () => {
 		await line(2).toBe('It ⟨ended.⟩Z');
 	});
 
+	for (const [name, i, side, past, after] of [
+		['the mark of an empty one', 4, 'left', 2, 'An ⟨Z⟩ empty one'],
+		['the text before it', 4, 'left', -2, 'An Z⟨⟩ empty one'],
+		['the text after it', 4, 'right', 2, 'An ⟨⟩Z empty one'],
+		['past the end of a line that ends with it', 5, 'right', 150, '⟨⟩Z']
+	] as const) {
+		test(`a click on ${name}`, async ({ page }) => {
+			const box = (await page.locator(`${block(`${i}`)} .versions-set`).boundingBox())!;
+			const x = box.x + (side === 'left' ? 0 : box.width) + past;
+			await page.mouse.click(x, box.y + box.height / 2);
+			await page.keyboard.type('Z');
+			await line(i).toBe(after);
+		});
+	}
+
 	test('a word typed after Enter in front of one stays outside', async () => {
 		await from(0, 4);
 		await press('Enter');

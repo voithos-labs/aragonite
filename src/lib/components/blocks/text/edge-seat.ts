@@ -17,6 +17,7 @@ import {
 	type VisibilityContext
 } from '../../../core/inline/visibility';
 import type { ContentRange } from '../../../core/inline';
+import type { ClickSide } from './click-side';
 import {
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
@@ -56,6 +57,9 @@ export interface HiddenEdges {
 	/** The two stops of the edge the caret sits at of a construct that has one on each side, or null
 	 *  where it's at no such edge or a stop doesn't take a typed letter. */
 	chipStops(caret: number): { inside: number; outside: number } | null;
+	/** The stop a click on `side` of the edge at `caret` means; null where the edge has no stops, or
+	 *  'outside' names the one for `fresh`. */
+	clickStop(caret: number, side: NonNullable<ClickSide>): number | null;
 	/** Every stop at the caret's position, ascending: three around a construct enclosing no text, or
 	 *  where two constructs touch. Null as `chipStops`. */
 	stopsAt(caret: number): readonly number[] | null;
@@ -174,6 +178,14 @@ export function hiddenEdges(
 		typingOffset,
 		chipStops,
 		stopsAt,
+		clickStop: (caret, side) => {
+			if (side === 'inside') return chipStops(caret)?.inside ?? null;
+			if (side !== 'fresh') return stopsAt(caret)?.at(side === 'before' ? 0 : -1) ?? null;
+			// Both sides of a construct with no text are here, and the line ends past the second.
+			const position = positionAt(caret);
+			const empty = position?.runs.some((run) => enclosesNothing(run.node));
+			return position && empty ? outsideOffset(position, 'last') : null;
+		},
 		enclosing: (caret, record) => {
 			const at = typingOffset(caret, record);
 			const holds = ({ content }: Enclosing) => content.start <= at && at <= content.end;
@@ -373,7 +385,9 @@ function candidateOffsets(
 			? record.offset
 			: null;
 	const preferred =
-		record === 'outside' ? outsideOffset(position) : neighbourOffset(position, raw, inlines);
+		record === 'outside'
+			? outsideOffset(position, 'first')
+			: neighbourOffset(position, raw, inlines);
 	const ranked = [...(pinned === null ? [] : [pinned]), preferred];
 	// Nearest the preferred offset, never by the caret's own, so every raw offset of the position
 	// falls back alike; the caret comes last for an offset inside a run, which no boundary lists.
@@ -415,10 +429,11 @@ const enclosesNothing = ({ content }: InlineNode): boolean =>
 	content !== undefined && content.start === content.end;
 
 /** The offset where a letter joins the fewest constructs meeting here: past every closer and
- *  before every opener. */
-function outsideOffset(position: ScreenPosition): number {
-	const depth = (offset: number) => position.runs.filter((run) => joins(run, offset)).length;
-	return position.offsets.reduce((best, offset) => (depth(offset) < depth(best) ? offset : best));
+ *  before every opener, `which` of them where an empty construct has two. */
+function outsideOffset({ offsets, runs }: ScreenPosition, which: 'first' | 'last'): number {
+	const depth = (offset: number) => runs.filter((run) => joins(run, offset)).length;
+	const order = which === 'first' ? offsets : [...offsets].reverse();
+	return order.reduce((best, offset) => (depth(offset) < depth(best) ? offset : best));
 }
 
 /** Whether a letter typed at `offset` lands in `run`'s construct: for a marker side, anywhere on

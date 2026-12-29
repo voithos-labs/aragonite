@@ -11,6 +11,7 @@ import { edgeArrival, edgeStepDirection, type EdgeArrival } from '../../../caret
 import { hidingScreenOf } from '../../../browser/painted';
 import { lineEdgeOffset, type LineRead } from '../../../browser/visual-lines';
 import type { Reading } from '../../../schema/reading';
+import type { ClickSide } from './click-side';
 import { hiddenEdges, type HiddenEdges } from './edge-seat';
 
 export interface EdgeStepDeps {
@@ -24,7 +25,7 @@ export interface EdgeStepDeps {
 	isReading: () => boolean;
 	/** The reading `getInlines` was read with, so a reference link reads as one. */
 	reading: Reading;
-	caretMemory: Pick<CaretMemory, 'side' | 'pin' | 'pinOnArrival'>;
+	caretMemory: Pick<CaretMemory, 'side' | 'pin' | 'pinOnArrival' | 'noteOutside'>;
 	/** The line read the line-end key lands by, the same one `caret/caret-motion.ts` lands it by. */
 	caretWriter: LineRead;
 	/** The caret's stop moved with the caret where it was, which no selection event says. */
@@ -37,8 +38,8 @@ export interface EdgeStep {
 	/** Whether a marker run the screen hides touches `caret`, where a typed closer moves only the
 	 *  side the caret means. */
 	hiddenRunAt(caret: number): boolean;
-	/** A click at a code chip's edge meant this side of its border. */
-	pinChipSide(side: 'inside' | 'outside'): void;
+	/** A click where the caret now stands meant this side of the edge there. */
+	pinClickSide(side: NonNullable<ClickSide>): void;
 }
 
 export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
@@ -90,11 +91,11 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 	return {
 		step,
 		hiddenRunAt: (caret) => (edgesNow()?.seatOffsets(caret).length ?? 0) > 0,
-		pinChipSide: (side) => {
+		pinClickSide: (side) => {
 			const caret = deps.getCaret();
-			const stops = caret === null ? null : edgesNow()?.chipStops(caret);
-			if (!stops) return;
-			deps.caretMemory.pin(stops[side]);
+			const stop = caret === null ? null : (edgesNow()?.clickStop(caret, side) ?? null);
+			if (stop !== null) deps.caretMemory.pin(stop);
+			else if (side === 'fresh') deps.caretMemory.noteOutside();
 			deps.stopMoved?.();
 		}
 	};

@@ -112,9 +112,9 @@ export interface WidgetInteractionDeps {
 	storedAs: () => StoredAs;
 	/** Told when a click starts the caret fresh (`click-side.ts`), and forgotten when a source
 	 *  opens, so no pending mark or break spends itself inside the source. */
-	caretMemory: Pick<CaretMemory, 'noteOutside' | 'forget'>;
+	caretMemory: Pick<CaretMemory, 'forget'>;
 	/** Puts the caret on the side of a code chip's border a click hit. */
-	pinChipSide: (side: 'inside' | 'outside') => void;
+	pinClickSide: (side: NonNullable<ClickSide>) => void;
 	/** Told when a widget shows its source or draws again, since that moves the text after it. */
 	textMoves: Pick<TextMoves, 'movedWithin'>;
 }
@@ -870,8 +870,7 @@ export function createWidgetInteraction(deps: WidgetInteractionDeps): WidgetInte
 		}
 		if (below) return;
 		const side = press.moved ? null : reading.side;
-		if (side === 'fresh') deps.caretMemory.noteOutside();
-		else if (side) deps.pinChipSide(side === 'chip-inside' ? 'inside' : 'outside');
+		if (side) deps.pinClickSide(side);
 		const seat = reading.edgeSeat;
 		if (seat === null) return;
 		// A click beside a widget leaves a visible caret alone, unless a widget on the click's line

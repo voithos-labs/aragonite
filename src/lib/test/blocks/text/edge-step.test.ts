@@ -156,7 +156,12 @@ describe('what an arrow press reads of the hidden runs', () => {
 			getCaret: () => caret,
 			isReading: () => false,
 			reading: fixtureReading(),
-			caretMemory: { side: () => record, pin: () => {}, pinOnArrival: () => {} },
+			caretMemory: {
+				side: () => record,
+				pin: () => {},
+				pinOnArrival: () => {},
+				noteOutside: () => {}
+			},
 			caretWriter: { focusEndsLine: () => null }
 		});
 		edge.step(new KeyboardEvent('keydown', { key }));

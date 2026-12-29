@@ -272,7 +272,7 @@
 		shownSource,
 		renderedWidgets: () => cellRender.renderedWidgets(),
 		caretMemory,
-		pinChipSide: edgeStep.pinChipSide,
+		pinClickSide: edgeStep.pinClickSide,
 		textMoves,
 		get reading() {
 			return reading;

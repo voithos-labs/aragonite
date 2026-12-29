@@ -21,6 +21,9 @@ words shown, other versions of them in the closing side. Below, `⟨` and `⟩` 
 - End on a line that ends with one, then a sentence: the sentence stays outside.
 - ArrowLeft from the line below lands outside, and so does the line below joined on with Backspace.
 - A click in the words' box lands inside; one past the line's end, outside.
+- A click beside an empty one's mark lands on the side it hit, and one past the end of a line that
+  ends with it lands after it. Miss-analysis: the click row used only words, whose two sides are two
+  places in the text, so no row had both sides of one at the caret.
 - Enter in front, then a word: the word stays outside.
 - Enter in the words leaves the wrap with the first half; Backspace after it joins the text and
   leaves the second half outside. Undo gives each step back.
