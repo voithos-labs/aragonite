@@ -4,11 +4,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hiddenEdges } from '#lib/components/blocks/text/edge-seat.js';
 import { createEdgeStep, type EdgeStepDeps } from '#lib/components/blocks/text/edge-step.js';
-import { parseInline } from '#lib/core/inline/index.js';
+import { parseInline, readInline } from '#lib/core/inline/index.js';
 import { screenVisibility } from '#lib/core/inline/visibility.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
-import { fixtureReading, topLevelStore } from '#lib/test/harness/fixture-grammar.js';
+import {
+	fixtureReading,
+	topLevelStore,
+	useFixturePlugins
+} from '#lib/test/harness/fixture-grammar.js';
+import { versionsPlugin } from '../../../../routes/test/plugins/versions/versions-plugin';
 import {
 	disablePerfInstruments,
 	enablePerfInstruments,
@@ -129,6 +134,31 @@ describe('what the edge reads off the render', () => {
 	it('reads the render at a hidden edge', () => {
 		expect(edgesOf(CHIP).chipStops(9)).toEqual({ inside: 9, outside: 10 });
 		expect(perfSnapshot().screenReads).toBeGreaterThan(0);
+	});
+});
+
+// Miss-analysis: click rows ran on words, whose two sides are two places in the text.
+describe('a click round an empty wrap', () => {
+	const WRAP = '<alt></alt><!--1 / two -->';
+
+	it.each([
+		['after it, mid line', 'An ⟨⟩ end', 'after', 'An ⟨⟩'],
+		['before it, mid line', 'An ⟨⟩ end', 'before', 'An '],
+		['past the end of a line that ends with it', 'An ⟨⟩', 'fresh', 'An ⟨⟩'],
+		['far past one alone in its block', '⟨⟩', 'fresh', '⟨'],
+		['after one alone in its block', '⟨⟩', 'after', '⟨'],
+		['far past one alone on a middle line', 'a\n⟨⟩\nb', 'fresh', 'a\n⟨'],
+		['far past one alone in a bold', '**⟨⟩**', 'fresh', '**⟨']
+	] as const)('%s', (_name, line, side, before) => {
+		useFixturePlugins([versionsPlugin]);
+		const bytes = (text: string) => text.replace('⟨⟩', WRAP).replace('⟨', '<alt>');
+		const reading = fixtureReading();
+		const raw = bytes(line);
+		const inlines = readInline(raw, 0, raw.length, undefined, reading.grammar);
+		const caret = raw.indexOf('<alt>');
+		expect(hiddenEdges(inlines, raw, LIVE, reading).clickStop(caret, side)).toBe(
+			bytes(before).length
+		);
 	});
 });
 

@@ -130,7 +130,7 @@ test.describe('a wrap in live mode', () => {
 		['the mark of an empty one', 4, 'left', 2, 'An ⟨Z⟩ empty one'],
 		['the text before it', 4, 'left', -2, 'An Z⟨⟩ empty one'],
 		['the text after it', 4, 'right', 2, 'An ⟨⟩Z empty one'],
-		['past the end of a line that ends with it', 5, 'right', 150, '⟨⟩Z']
+		['far past one alone on its line, which reads as blank', 5, 'right', 150, '⟨Z⟩']
 	] as const) {
 		test(`a click on ${name}`, async ({ page }) => {
 			const box = (await page.locator(`${block(`${i}`)} .versions-set`).boundingBox())!;

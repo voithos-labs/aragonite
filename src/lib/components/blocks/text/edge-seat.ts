@@ -55,10 +55,10 @@ export interface HiddenEdges {
 	/** The two stops of the edge the caret sits at of a construct that has one on each side, or null
 	 *  where it's at no such edge or a stop doesn't take a typed letter. */
 	chipStops(caret: number): { inside: number; outside: number } | null;
-	/** The stop a click on `side` of the edge at `caret` means; null where the edge has no stops, or
-	 *  'outside' names the one for `fresh`. */
+	/** The stop a click on `side` of the edge at `caret` means; null where the edge has none, or
+	 *  'outside' names it. */
 	clickStop(caret: number, side: NonNullable<ClickSide>): number | null;
-	/** Every stop at the caret's position, ascending: three around a construct enclosing no text, or
+	/** Every stop at the caret's position, ascending: three around an empty wrap, or
 	 *  where two constructs touch. Null as `chipStops`. */
 	stopsAt(caret: number): readonly number[] | null;
 	/** The stop a plain arrow press moves the typing offset to, one past the current one in its
@@ -167,11 +167,13 @@ export function hiddenEdges(
 		chipStops,
 		stopsAt,
 		clickStop: (caret, side) => {
+			const position = positionAt(caret);
+			const empty = position?.runs.find((run) => isEmptyWrap(run.node))?.node;
+			// A line that shows only an empty wrap reads as blank, and a click there means to fill it.
+			if (position && empty && aloneOnLine(position, raw, inlines)) return empty.content!.start;
 			if (side === 'inside') return chipStops(caret)?.inside ?? null;
 			if (side !== 'fresh') return stopsAt(caret)?.at(side === 'before' ? 0 : -1) ?? null;
-			// Both sides of a construct with no text are here, and the line ends past the second.
-			const position = positionAt(caret);
-			const empty = position?.runs.some((run) => enclosesNothing(run.node));
+			// Both sides of a wrap with no text are here, and the line ends past the second.
 			return position && empty ? outsideOffset(position, 'last') : null;
 		},
 		edgeStep: (caret, record, direction) => {
@@ -378,15 +380,15 @@ function neighbourOffset(
 	const { offsets } = position;
 	const lo = offsets[0];
 	const hi = offsets[offsets.length - 1];
-	const lineStart = lo === contentBounds(inlines).start || raw[lo - 1] === '\n';
+	const lineStart = startsLine(lo, raw, contentBounds(inlines).start);
 	const edgeOf = (node: InlineNode) => getInlineConstructPolicy(node.kind)?.edgeAffinity;
 	const wanted = new Set(
 		constructsCovering(inlines, lineStart ? hi : lo - 1).filter(
 			(node) => edgeOf(node) !== 'never-extend' && !(lineStart && edgeOf(node) === 'two-stop')
 		)
 	);
-	// A construct enclosing no text has no character to follow, and takes the letters typed at it.
-	for (const { node } of position.runs) if (enclosesNothing(node)) wanted.add(node);
+	// A wrap with no text has no character to follow, and takes the letters typed at it.
+	for (const { node } of position.runs) if (isEmptyWrap(node)) wanted.add(node);
 	const order = lineStart ? [...offsets].reverse() : offsets;
 	const found = order.find((offset) =>
 		position.runs.every((run) => joins(run, offset) === (run.marker || wanted.has(run.node)))
@@ -394,8 +396,18 @@ function neighbourOffset(
 	return found ?? (lineStart ? hi : lo);
 }
 
-const enclosesNothing = ({ content }: InlineNode): boolean =>
+const isEmptyWrap = ({ content }: InlineNode): boolean =>
 	content !== undefined && content.start === content.end;
+
+/** Whether the line shows nothing but what meets at `position`. */
+function aloneOnLine({ offsets }: ScreenPosition, raw: string, inlines: readonly InlineNode[]) {
+	const { start, end } = contentBounds(inlines);
+	const hi = offsets[offsets.length - 1];
+	return startsLine(offsets[0], raw, start) && (hi === end || /[\r\n]/.test(raw[hi]));
+}
+
+const startsLine = (at: number, raw: string, contentStart: number) =>
+	at === contentStart || raw[at - 1] === '\n';
 
 /** The offset where a letter joins the fewest constructs meeting here: past every closer and
  *  before every opener, `which` of them where an empty construct has two. */
