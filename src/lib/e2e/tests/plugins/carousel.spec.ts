@@ -34,7 +34,6 @@ test.describe('the carousel at rest and stepping', () => {
 			caption: 'Picture 1 of 3, The ridge'
 		});
 		const frame = await page.locator("[data-block-path='[1,1]']").boundingBox();
-		expect(frame!.width / frame!.height).toBeCloseTo(1.5, 1);
 		const title = await page.locator("[data-block-path='[1,0]']").boundingBox();
 		expect(title!.y + title!.height).toBeLessThanOrEqual(frame!.y + 1);
 		expect(await arrowShows(page, 'next')).toBe(false);

@@ -1,9 +1,10 @@
 <!--
-  A carousel's drawing: the title line with its dots and its `+`, the strip of slides in a 3:2 frame,
-  the arrows over it and the shown picture's alt as the caption. The strip is the editor's own child
-  list, laid out sideways and scrolled, so a caret, a find or an undo that lands in a hidden slide
-  scrolls it into view and the shown slide is always read back from the scroll. Pictures waiting on
-  the host's import (a paste's, a drop's, the `+`'s) stand in the frame, dimmed, until it answers.
+  A carousel's drawing: the title line with its dots and its `+`, the strip of slides in a frame as
+  tall as the tallest picture, the arrows over it and the shown picture's alt as the caption. The
+  strip is the editor's own child list, laid out sideways and scrolled, so a caret, a find or an undo
+  that lands in a hidden slide scrolls it into view and the shown slide is always read back from the
+  scroll. Pictures waiting on the host's import (a paste's, a drop's, the `+`'s) stand in the frame,
+  dimmed, until it answers.
   A dot dragged along its row, or a menu row, moves its picture among the others.
 -->
 <script lang="ts">
@@ -20,6 +21,7 @@
 	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
+	import { claimOf, frameCap, UNCAPPED } from './frame';
 	import { landsAt, pictureSteps, slideMove } from './reorder';
 	import { isEmpty, isPicture, isWithin, slideAt, slideHolding, stepTarget } from './strip';
 
@@ -58,6 +60,8 @@
 	let held: { slide: Block; x: number } | null = null;
 	// The dot last right-clicked, whose picture the menu is about.
 	let pointed: Block | null = null;
+	/** The slides' `max-height`, under their 3:2. */
+	let cap = $state(UNCAPPED);
 
 	// A copy, since a move hands over the same block and list, whose reads answer anew.
 	const slides = $derived([...block.children]);
@@ -268,6 +272,16 @@
 		if (!gone && !pasted) show(wait.slot);
 	}
 
+	/** Fits the frame to the pictures as they're drawn now. */
+	function fit() {
+		if (stacked) return;
+		const drawn = slideElements(strip());
+		// Heard mid-write, a slide added or taken isn't drawn yet; the write's own effect fits it.
+		if (drawn.length !== count) return;
+		const claims = slides.map((slide, i) => claimOf(slide, drawn[i]));
+		cap = frameCap(claims, cap);
+	}
+
 	function picked() {
 		const files = [...(picker?.files ?? [])];
 		if (picker) picker.value = '';
@@ -277,13 +291,23 @@
 	onMount(() => {
 		const list = strip();
 		list.addEventListener('scroll', readScroll);
+		// The editor writes a picture's class as it loads or fails, and its style as a handle resizes
+		// it; either is heard before the next paint.
+		const resized = new MutationObserver(fit);
+		resized.observe(ctx.children, { subtree: true, attributeFilter: ['class', 'style'] });
 		const off = ctx.editor.on('selection', ({ selection }) => follow(selection));
 		return () => {
 			gone = true;
 			list.removeEventListener('scroll', readScroll);
+			resized.disconnect();
 			off();
 			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));
 		};
+	});
+
+	$effect(() => {
+		void [slides, stacked];
+		untrack(fit);
 	});
 
 	// Every import waiting to land here, a paste's and a drop's as well as the `+`'s, is the editor's.
@@ -343,6 +367,7 @@
 	data-layout={layout}
 	style:--carousel-dots={dots > MOST_DOTS ? 4 : dots > 1 ? dots : 0}
 	style:--carousel-add={adds ? '20px' : '0px'}
+	style:--carousel-cap={cap}
 	role="group"
 	aria-roledescription="carousel"
 	aria-label={name}
@@ -510,13 +535,27 @@
 	}
 	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child)) {
 		grid-row: 2;
-		aspect-ratio: 3 / 2;
-		min-width: 0;
 		overflow: hidden;
 		scroll-snap-align: start;
 		/* One flick, one picture, however fast. */
 		scroll-snap-stop: always;
 		background: var(--color-bg-secondary);
+	}
+	/* Every slide, and the frame over them, is 3:2 or as tall as the tallest picture, whichever is
+	   less. The least width keeps the cap from narrowing the 3:2 along with it. */
+	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child)),
+	.carousel-frame {
+		aspect-ratio: 3 / 2;
+		min-width: 100%;
+	}
+	@media not print {
+		.carousel[data-layout='strip'] {
+			container-type: inline-size;
+		}
+		.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child)),
+		.carousel-frame {
+			max-height: var(--carousel-cap);
+		}
 	}
 	/* A slide, and the frame while a picture waits in it, lay their picture out by one rule, so the
 	   picture lands where it waited. */
@@ -712,7 +751,6 @@
 		left: 0;
 		right: 0;
 		bottom: calc(0.875em * 1.6);
-		aspect-ratio: 3 / 2;
 		pointer-events: none;
 	}
 	.carousel-arrow {
