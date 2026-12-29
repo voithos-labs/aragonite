@@ -19,7 +19,11 @@ const PNG = Buffer.from(
 const image = (page: Page, slide: number) => page.locator(`[data-block-path='[1,${slide}]'] img`);
 
 /** Opens `slides` settled at `height`, and films the frame from there. */
-async function openSettled(page: Page, slides: string[], height: number): Promise<PluginsPage> {
+async function openSettled(
+	page: Page,
+	slides: string[],
+	height: number | '3:2'
+): Promise<PluginsPage> {
 	const editor = await openCarousel(page, carouselDoc(slides), 'live', true);
 	await expect.poll(() => frame(page)).toMatchObject({ heights: [height] });
 	await filmFrame(page);
@@ -119,7 +123,7 @@ test.describe('a write in a settled carousel', () => {
 		expect(await filmed(page)).toEqual([300]);
 		await page.keyboard.type('Words');
 		await editor.bridge.waitForSourceContains('Words');
-		await expect.poll(() => filmed(page)).toEqual([300, 827]);
+		await expect.poll(() => filmed(page)).toEqual([300, '3:2']);
 	});
 });
 
@@ -138,21 +142,21 @@ test.describe('a picture resized by its handle', () => {
 		page
 	}) => {
 		await servePictures(page);
-		const editor = await openSettled(page, [pic('240x200'), pic('100x150')], 200);
+		const editor = await openSettled(page, [pic('200x240'), pic('100x150')], 240);
 		await clickInPlace(image(page, 1));
 		const drag = await holdHandle(page);
 		await drag(180);
-		expect(await heightOf(page)).toBe(350);
-		expect(await frame(page)).toEqual({ heights: [350], full: true, cut: 0 });
-		await drag(720);
-		expect(await frame(page)).toEqual({ heights: [827], full: true, cut: 0 });
-		await drag(-780);
-		expect(await frame(page)).toEqual({ heights: [300], full: true, cut: 0 });
+		expect(await heightOf(page)).toBe(456);
+		expect(await frame(page)).toEqual({ heights: [456], full: true, cut: 0 });
+		await drag(320);
+		expect(await frame(page)).toEqual({ heights: ['3:2'], full: true, cut: 0 });
+		await drag(-340);
+		expect(await frame(page)).toEqual({ heights: [432], full: true, cut: 0 });
 		await page.mouse.up();
 		await editor.bridge.waitForSourceContains('|360]');
-		expect((await filmed(page)).at(-1)).toBe(300);
+		expect((await filmed(page)).at(-1)).toBe(432);
 		await editor.undo();
-		await expect.poll(() => filmed(page).then((film) => film.at(-1))).toBe(200);
+		await expect.poll(() => filmed(page).then((film) => film.at(-1))).toBe(240);
 	});
 
 	test('dragged smaller than the next tallest, it leaves that one’s height', async ({ page }) => {
@@ -172,11 +176,11 @@ test('a picture selected while another loads keeps its tools on it as the frame 
 }) => {
 	const pictures = await servePictures(page);
 	pictures.hold('200x300');
-	await openSettled(page, [SMALL, TALL], 827);
+	await openSettled(page, [SMALL, TALL], '3:2');
 	await clickInPlace(image(page, 1));
 	await expect(pictureUi(page)).toBeVisible();
 	pictures.release('200x300');
-	await expect.poll(() => filmed(page)).toEqual([827, 300]);
+	await expect.poll(() => filmed(page)).toEqual(['3:2', 300]);
 	const picture = "[data-block-path='[1,1]'] [data-image-widget]";
 	await expect.poll(() => overlayDrift(page, picture)).toBeLessThan(1);
 });

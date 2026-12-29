@@ -38,10 +38,18 @@ export async function servePictures(page: Page) {
 	};
 }
 
-/** The heights a carousel's slides and the frame over them have, one number where they agree, and
- *  whether every picture shows whole in its slide. */
-export const frame = (page: Page) =>
-	page.evaluate(() => {
+/** The heights that follow the frame's width, by their shape. */
+const SHAPES = { '3:2': 1.5, '2:1': 2, '5:1': 5 };
+
+/** A height in px, or its shape where it follows the width, which a browser's scrollbar changes. */
+const heightOf = ({ width, height }: { width: number; height: number }) =>
+	Object.entries(SHAPES).find(([, shape]) => Math.abs(width / shape - height) < 1)?.[0] ??
+	Math.round(height);
+
+/** The heights a carousel's slides and the frame over them have, one where they agree, and whether
+ *  every picture shows whole in its slide. */
+export async function frame(page: Page) {
+	const { boxes, ...rest } = await page.evaluate(() => {
 		const box = document.querySelector('.carousel')!;
 		const slides = [...box.querySelectorAll('.block-list > .block-host')].slice(1);
 		const rects = [...slides, box.querySelector('.carousel-frame')!].map((el) =>
@@ -59,30 +67,35 @@ export const frame = (page: Page) =>
 			);
 		});
 		return {
-			heights: [...new Set(rects.map((rect) => Math.round(rect.height)))],
+			boxes: rects.map(({ width, height }) => ({ width, height })),
 			full: rects.every((rect) => Math.abs(rect.width - box.clientWidth) < 1),
 			cut: cut.length
 		};
 	});
+	return { heights: [...new Set(boxes.map(heightOf))], ...rest };
+}
 
 /** Films, a frame at a time, each height the carousel's first slide is seen at. */
 export const filmFrame = (page: Page) =>
 	page.evaluate(() => {
-		const film: number[] = [];
+		const film: { width: number; height: number }[] = [];
 		(window as any).__frameFilm = film;
 		const look = () => {
 			const slide = document.querySelector('.carousel[data-layout="strip"] .block-list')
 				?.children[1];
-			const height = slide && Math.round(slide.getBoundingClientRect().height);
-			if (height !== undefined && film.at(-1) !== height) film.push(height);
+			const box = slide?.getBoundingClientRect();
+			if (box && Math.round(film.at(-1)?.height ?? 0) !== Math.round(box.height))
+				film.push({ width: box.width, height: box.height });
 			requestAnimationFrame(look);
 		};
 		requestAnimationFrame(look);
 	});
 
 /** The heights filmed so far, a few frames from now, so one on its way is in it. */
-export const filmed = (page: Page) =>
-	page.evaluate(async () => {
+export async function filmed(page: Page) {
+	const film = await page.evaluate(async () => {
 		for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
-		return [...(window as any).__frameFilm] as number[];
+		return [...(window as any).__frameFilm] as { width: number; height: number }[];
 	});
+	return film.map(heightOf);
+}
