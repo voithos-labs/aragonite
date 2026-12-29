@@ -42,6 +42,18 @@ export function storedAsIn(
 	return storeOver(reading, () => ({ holder, index, inserted: kind }));
 }
 
+/** Text no block reads: what a construct encloses, an edit of which can't change its block. */
+export function storedAsText(reading: Reading): StoredAs {
+	const read = (bytes: string) => fragmentReaderAt(undefined, 0, reading.grammar)(bytes);
+	return {
+		reading,
+		surface: 'inline',
+		stored: (bytes) => bytes,
+		readSlot: read,
+		readWritten: read
+	} as StoredAs;
+}
+
 /** `holder` with an empty block of `kind` written in at `index`, so the write rules read its kind. */
 function withNewBlock(holder: WriteTarget, index: number, kind: AnyBlockKind): WriteTarget {
 	const children = [...holder.children];

@@ -208,7 +208,9 @@ const REWRITE_MODULES: Record<string, string> = {
 	'src/lib/components/blocks/text/pending-mark-insert.ts': 'the pending-mark resolver',
 	'src/lib/core/inline/format-toggle.ts': 'the format toggle',
 	'src/lib/core/inline/live-edit/read-back.ts':
-		'what a removing rewrite’s candidate shows, read where it is stored'
+		'what a removing rewrite’s candidate shows, read where it is stored',
+	'src/lib/tree-operations/enclosed-range.ts':
+		'whether a range shows text beyond what a construct encloses, which decides if it goes'
 };
 
 /** Only the render-path reader in `visibility.ts` answers which marker spans a hiding mode drops.

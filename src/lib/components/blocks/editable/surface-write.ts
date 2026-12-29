@@ -8,7 +8,11 @@
 import type { BlockEditActions, ContentWrite, UndoGrouping } from '../../../action-contracts';
 import type { NodeView } from '../../../core/node-views';
 import type { WriteMode } from '../../../schema/block-kind-descriptor';
-import { replaceDrawnRange, type LeafRangeEdit } from '../../../tree-operations/leaf-range';
+import {
+	deleteSpanInLeaf,
+	replaceDrawnRange,
+	type LeafRangeEdit
+} from '../../../tree-operations/leaf-range';
 import type { StoredAs } from '../../../schema/stored-as';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';
@@ -207,6 +211,15 @@ export function drawnRangeWrite(
 	store: StoredAs
 ): Pick<TextWrite, 'text' | 'caretAfter'> {
 	return rangeWrite(node, replaceDrawnRange(node, range, typed, store));
+}
+
+/** What a word or line delete at a caret takes, as the text a surface write takes. */
+export function deleteSpanWrite(
+	node: NodeView,
+	range: { start: number; end: number },
+	store: StoredAs
+): Pick<TextWrite, 'text' | 'caretAfter'> {
+	return rangeWrite(node, deleteSpanInLeaf(node, range, store));
 }
 
 /** The block's removal of a selection for a cut or a break key over it, written once a shown

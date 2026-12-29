@@ -33,7 +33,10 @@ import {
 	type JoinEndpoint,
 	type JoinSeam
 } from '../core/inline/live-edit/live-join';
+import type { Reading } from '../schema/reading';
 import type { StoredAs } from '../schema/stored-as';
+import { coversShown, rangeParts, type RangePart } from './enclosed-range';
+import { storedAsText } from './stored-as';
 import { normalizeOwnRaw } from './node-primitives';
 import { cutBeforeSuffix, joinKeepingSuffix } from './structural-suffix';
 import { spellReferenceLabels } from '../core/inline/link-source-bytes';
@@ -56,6 +59,76 @@ export interface LeafRangeEdit {
 
 /** `[start, end)` of `node` replaced by `typed`, the join cleaned against where `store` keeps it. */
 export function replaceRangeInLeaf(
+	node: NodeView,
+	range: { start: number; end: number },
+	typed: string,
+	store: StoredAs
+): LeafRangeEdit {
+	const { parts, kept } = rangeParts(node, range, store.reading, 'beyond');
+	return kept.length === 0
+		? replacePart(node, parts[0].range, typed, store)
+		: replaceParts(node, parts, typed, store);
+}
+
+/** What a word or line delete leaves of `[start, end)`: as a drawn range, but the text a construct
+ *  encloses goes without it. */
+export function deleteSpanInLeaf(
+	node: NodeView,
+	range: { start: number; end: number },
+	store: StoredAs
+): LeafRangeEdit {
+	const { parts, any } = rangeParts(node, range, store.reading, 'never');
+	return any ? replaceParts(node, parts, '', store) : replaceDrawnRange(node, range, '', store);
+}
+
+/** Each of `parts` replaced on its own, last first, `typed` in the first. */
+function replaceParts(
+	node: NodeView,
+	parts: readonly RangePart[],
+	typed: string,
+	store: StoredAs
+): LeafRangeEdit {
+	const maps: LeafRangeEdit['mapOffset'][] = [];
+	let raw = node.raw;
+	let caret = 0;
+	for (let i = parts.length - 1; i >= 0; i--) {
+		const { range, within } = parts[i];
+		const text = i === 0 ? typed : '';
+		const leaf = { ...node, raw };
+		const edit = within
+			? replaceEnclosed(leaf, range, within, text, store.reading)
+			: replacePart(leaf, range, text, store);
+		({ raw, caret } = edit);
+		maps.push(edit.mapOffset);
+	}
+	const mapOffset = (offset: number) => maps.reduce((at, map) => map(at), offset);
+	const range = { start: parts[0].range.start, end: parts[parts.length - 1].range.end };
+	return { raw, caret, range, afterRange: mapOffset(range.end), mapOffset };
+}
+
+/** `range` replaced in the text a construct encloses, `within`: a leaf of its own, whose edit can't
+ *  reach the construct's sides. */
+function replaceEnclosed(
+	node: NodeView,
+	range: ContentRange,
+	{ start: at, end: to }: ContentRange,
+	typed: string,
+	reading: Reading
+): Pick<LeafRangeEdit, 'raw' | 'caret' | 'mapOffset'> {
+	const raw = node.raw.slice(at, to);
+	const leaf = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw });
+	const inner = { start: range.start - at, end: range.end - at };
+	const edit = replaceRangeInLeaf(leaf, inner, typed, storedAsText(reading));
+	const grew = edit.raw.length - raw.length;
+	return {
+		raw: node.raw.slice(0, at) + edit.raw + node.raw.slice(to),
+		caret: at + edit.caret,
+		mapOffset: (offset) =>
+			offset < at ? offset : offset > to ? offset + grew : at + edit.mapOffset(offset - at)
+	};
+}
+
+function replacePart(
 	node: NodeView,
 	range: { start: number; end: number },
 	typed: string,
@@ -116,14 +189,14 @@ function wholeTextInside(
 	// A fenced block's fences hold its body, so a range over that whole body leaves them standing.
 	if (tryGetBlockKindDescriptor(node.kind as AnyBlockKind)?.bodyRange) return null;
 	const content = getContentRange(node);
-	if (range.start > content.start || range.end < content.end || content.start >= content.end) {
-		return null;
-	}
+	if (content.start >= content.end) return null;
+	const covers = range.start <= content.start && range.end >= content.end;
+	if (!covers && !coversShown(node, range, reading)) return null;
 	let { start, end } = content;
 	// Pre-order is outermost first, so each run around the whole text steps in to the next.
 	for (const inline of inlineDescendants(resolvedInlineContent(node, reading))) {
 		const text = constructContentRange(inline);
-		if (!text || !closesAndReopens(inline.kind)) continue;
+		if (!text || !(closesAndReopens(inline.kind) || inline.content)) continue;
 		if (inline.start === start && inline.end === end) ({ start, end } = text);
 	}
 	return { start, end };
@@ -213,23 +286,56 @@ export function bytesLeavingLeaf(
 ): string {
 	// A cut of the block's whole text takes every marker side in it, so the piece carries them all.
 	const { node, range } = wholeTextInside(whole, drawn, store)
-		? { node: whole, range: drawn }
-		: withoutKeptSides(whole, drawn, store.reading, alone);
+		? { node: whole, range: overContent(whole, drawn) }
+		: withoutKeptEdges(whole, drawn, store.reading, alone);
 	// Cut inside the text: the cleanup reads no side that starts in a heading's marker.
 	const content = getContentRange(node);
-	const tail = replaceRangeInLeaf(
+	const tail = cutFromLeaf(
 		node,
 		{ start: range.end, end: Math.max(range.end, content.end) },
-		'',
 		store
 	);
-	const head = replaceRangeInLeaf(
+	const head = cutFromLeaf(
 		{ ...node, raw: tail.raw },
 		{ start: Math.min(range.start, content.start), end: tail.mapOffset(range.start) },
-		'',
 		store
 	);
 	return head.raw.slice(head.caret, head.mapOffset(tail.afterRange));
+}
+
+/** `node`'s text without `range`, every construct that encloses text in it with it. */
+export function cutFromLeaf(node: NodeView, range: ContentRange, store: StoredAs): LeafRangeEdit {
+	const { parts } = rangeParts(node, range, store.reading, 'covered');
+	return replaceParts(node, parts, '', store);
+}
+
+/** `range`, out to the ends of `node`'s content where it stops short of a hidden side there. */
+function overContent(node: NodeView, range: ContentRange): ContentRange {
+	const { start, end } = getContentRange(node);
+	return { start: Math.min(range.start, start), end: Math.max(range.end, end) };
+}
+
+/** `node` and `range` as a piece carries them off: a construct the removal leaves gives up only the
+ *  text the range takes of it, and a marker side it puts back stays too. */
+function withoutKeptEdges(
+	node: NodeView,
+	drawn: { start: number; end: number },
+	reading: Reading,
+	alone: boolean
+) {
+	const { parts, kept } = rangeParts(node, drawn, reading, alone ? 'beyond' : 'covered');
+	let { raw } = node;
+	const range = { start: parts[0].range.start, end: parts[parts.length - 1].range.end };
+	const cut = (from: number, to: number) => {
+		raw = raw.slice(0, from) + raw.slice(to);
+		if (range.start >= to) range.start -= to - from;
+		if (range.end >= to) range.end -= to - from;
+	};
+	for (const { start, end, content } of [...kept].reverse()) {
+		cut(content.end, end);
+		cut(start, content.start);
+	}
+	return withoutKeptSides({ ...node, raw }, range, reading, alone);
 }
 
 /** The bytes `head` up to its offset and `tail` from its offset make with `typed` between them,
@@ -241,8 +347,43 @@ export function joinLeaves(
 	store: StoredAs,
 	lineEnding: LineEnding
 ): Pick<CleanedJoin, 'raw' | 'seam'> {
-	const writeTail = (bytes: string) => normalizeOwnRaw(tail.node, bytes, lineEnding);
-	return withTyped(cleanJoin(head, tail, typed, store, writeTail).joined, typed);
+	const { reading } = store;
+	const from = pastEnclosed(
+		head,
+		{ start: head.offset, end: contentEnd(head.node) },
+		reading,
+		'head'
+	);
+	const to = pastEnclosed(
+		tail,
+		{ start: contentStart(tail.node), end: tail.offset },
+		reading,
+		'tail'
+	);
+	const writeTail = (bytes: string) => normalizeOwnRaw(to.node, bytes, lineEnding);
+	return withTyped(cleanJoin(from, to, typed, store, writeTail).joined, typed);
+}
+
+const contentStart = (node: NodeView) => getContentRange(node).start;
+const contentEnd = (node: NodeView) => getContentRange(node).end;
+
+/** `end`, one end of a range across blocks taking `taken` of its block, moved out of a construct
+ *  that encloses text: the enclosed text the range takes goes first, and the cut falls past the rest. */
+function pastEnclosed(
+	{ node, offset }: JoinEndpoint,
+	taken: ContentRange,
+	reading: Reading,
+	side: 'head' | 'tail'
+): JoinEndpoint {
+	const { parts, kept } = rangeParts(node, taken, reading, 'covered');
+	const part = side === 'head' ? parts[0] : parts[parts.length - 1];
+	if (!part) return { node, offset };
+	const { start, end } = part.range;
+	if (!part.within) return { node, offset: side === 'head' ? start : end };
+	const held = kept[side === 'head' ? 0 : kept.length - 1];
+	const { raw } = replaceEnclosed(node, part.range, part.within, '', reading);
+	const at = side === 'head' ? held.end - (node.raw.length - raw.length) : held.start;
+	return { node: { ...node, raw }, offset: at };
 }
 
 /** `join.mergedRaw` with each format run the join cut through closed or reopened on the half that

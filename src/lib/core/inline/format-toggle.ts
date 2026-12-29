@@ -7,6 +7,7 @@
 
 import { recordFormatCoverageRead } from '../../perf/instruments';
 import {
+	enclosingIn,
 	getInlineMarkPolicy,
 	listInlineMarks,
 	type InlineMarkKind,
@@ -47,7 +48,12 @@ export function toggleInlineFormat(
 	if (!edit.reading.hidesDelimitersAtCaret()) return writeToggle(edit, format);
 	// Ranges that differ only by hidden markers at their ends look the same, and the DOM reads one
 	// back as another, so the toggle reads the widest and hands back the text that shows.
-	const result = writeToggle({ ...edit, selection: widestShowingSame(edit) }, format);
+	const toggled = (selection: InlineFormatEdit['selection']) =>
+		writeToggle({ ...edit, selection }, format);
+	const around = widestShowingSame(edit, true);
+	const within = widestShowingSame(edit);
+	// Code reads a construct's sides as text, so where it can't go round one it goes inside.
+	const result = toggled(around) ?? (around.start < within.start ? toggled(within) : null);
 	return result && trimmedToShownText(result, edit);
 }
 
@@ -191,9 +197,12 @@ export function createInlineFormatActiveMemo(): (
 
 // ── Ranges that show the same text ──────────────────────────────────────────
 
-/** The selection grown over every mark whose content it is exactly: what the toggle reads in a
- *  mode where those marks' delimiters are hidden. */
-function widestShowingSame(edit: InlineFormatEdit): { start: number; end: number } {
+/** The selection grown over every mark whose content it is exactly and, `roundEnclosing`, over every
+ *  construct whose enclosed text it covers: what the toggle reads in a mode where their delimiters are hidden. */
+function widestShowingSame(
+	edit: InlineFormatEdit,
+	roundEnclosing = false
+): { start: number; end: number } {
 	const { display, content, reading } = edit;
 	let start = clampToContent(edit.selection.start, content);
 	let end = clampToContent(edit.selection.end, content);
@@ -205,6 +214,10 @@ function widestShowingSame(edit: InlineFormatEdit): { start: number; end: number
 		reading.resolver,
 		reading.grammar
 	);
+	for (const { start: from, end: to, content: held } of enclosingIn(() => inlines)) {
+		if (!roundEnclosing || held.start < start || end < held.end) continue;
+		[start, end] = [Math.min(start, from), Math.max(end, to)];
+	}
 	for (let grew = true; grew;) {
 		grew = false;
 		for (const node of inlineDescendants(inlines)) {

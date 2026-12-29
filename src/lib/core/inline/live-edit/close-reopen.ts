@@ -23,6 +23,8 @@ export interface CutConstruct {
 	end: number;
 	contentStart: number;
 	contentEnd: number;
+	/** A cut leaves it with the half before, the text after the cut outside it. */
+	closesFirst?: true;
 }
 
 export interface ClosedHalf<T extends CutConstruct> {
