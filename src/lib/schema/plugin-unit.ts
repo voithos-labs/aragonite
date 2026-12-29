@@ -67,7 +67,7 @@ export interface Contribution {
 	/** Its block types, made by `lineBlock`, `fencedBlock` or `container`; each is named after the
 	 *  plugin (`callouts/callout`) when an editor first runs it. */
 	blocks?: readonly BlockType<unknown>[];
-	/** Its inline constructs, made by `inline`, `mark` or `markerPair`; each is named after the
+	/** Its inline constructs, made by `inline`, `mark`, `markerPair` or `wrap`; each is named after the
 	 *  plugin as a block type is. */
 	inlines?: readonly (Inline<unknown> | MarkerPair)[];
 	/** Runs once the editor is mounted; what it adds through `editor` goes away with the plugin.

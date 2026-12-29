@@ -104,12 +104,9 @@ export { inline } from './schema/inline-maker';
 // A mark: a run of one character around text, drawn in its own element, toggled by its chord.
 export { mark, type Mark, type MarkSpec } from './schema/mark-maker';
 // A marker pair: two markers around text, in one block or two, drawn as nothing in live mode.
-export {
-	markerPair,
-	type MarkerPair,
-	type MarkerPairSpec,
-	type MarkerSide
-} from './schema/marker-pair-maker';
+export { markerPair, type MarkerPair, type MarkerPairSpec } from './schema/marker-pair-maker';
+// A wrap: two sides with text between them in one block, read as one construct that holds the text.
+export { wrap, type WrapData, type WrapSpec } from './schema/wrap-maker';
 export type {
 	FunctionMatcher,
 	ImagePiece,
@@ -117,6 +114,7 @@ export type {
 	InlineArm,
 	InlineSpec,
 	LinkPiece,
+	MarkerSide,
 	RegexMatcher,
 	Widget,
 	WidgetProps

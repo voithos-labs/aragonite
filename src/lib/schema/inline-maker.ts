@@ -14,6 +14,7 @@ import {
 	type InlineMaking,
 	type InlineSpec,
 	type LinkPiece,
+	type MarkerSide,
 	type RegexMatcher,
 	type Widget
 } from './inline-type';
@@ -31,22 +32,11 @@ export function inline<D>(spec: InlineSpec<D>): Inline<D> {
 		throw new Error(`inline '${spec.name}': ${why}`);
 	};
 	const { prefix } = spec;
-	if (prefix === '' || /[\]\r\n]/.test(prefix[0]))
-		refuse(`prefix ${JSON.stringify(prefix)} can never be reached`);
-	if (prefix.length === 1 && isBuiltInTrigger(prefix)) {
-		refuse(`"${prefix}" is read by the editor itself, so the prefix needs a second character`);
-	}
+	checkPrefix(prefix, refuse);
 	if (spec.pair && prefix.length > 1) refuse('`pair` needs a one-character prefix');
-	const claimEnd = matcherOf(spec);
-	const read = spec.read as (found: RegExpExecArray | string) => D | null;
 	const split = spec.split ?? 'whole';
 	// The match and its data at `pos`, or null where the construct declines.
-	const take = (raw: string, pos: number, end: number): { end: number; data: D } | null => {
-		const found = claimEnd(raw, pos, end);
-		if (found === null || found.end < pos + prefix.length) return null;
-		const data = read(found.match ?? raw.slice(pos, found.end));
-		return data === null ? null : { end: found.end, data };
-	};
+	const take = claimReader(spec);
 	const making = {
 		local: spec.name,
 		label: spec.label,
@@ -143,6 +133,27 @@ export function inline<D>(spec: InlineSpec<D>): Inline<D> {
 	});
 }
 
+/** Refuses a prefix no claim could start with. */
+export function checkPrefix(prefix: string, refuse: (why: string) => never): void {
+	if (prefix === '' || /[\]\r\n]/.test(prefix[0]))
+		refuse(`prefix ${JSON.stringify(prefix)} can never be reached`);
+	if (prefix.length === 1 && isBuiltInTrigger(prefix)) {
+		refuse(`"${prefix}" is read by the editor itself, so the prefix needs a second character`);
+	}
+}
+
+/** What `spec`'s matcher reads at a position: where the claim ends and its data, or null. */
+export function claimReader<D>(spec: MarkerSide<D>) {
+	const claimEnd = matcherOf(spec);
+	const read = spec.read as (found: RegExpExecArray | string) => D | null;
+	return (raw: string, pos: number, end: number): { end: number; data: D } | null => {
+		const found = claimEnd(raw, pos, end);
+		if (found === null || found.end < pos + spec.prefix.length) return null;
+		const data = read(found.match ?? raw.slice(pos, found.end));
+		return data === null ? null : { end: found.end, data };
+	};
+}
+
 // ── Internal ─────────────────────────────────────────────────────────────────
 
 type ClaimEnd = (
@@ -151,7 +162,7 @@ type ClaimEnd = (
 	end: number
 ) => { end: number; match?: RegExpExecArray } | null;
 
-function matcherOf<D>(spec: InlineSpec<D>): ClaimEnd {
+function matcherOf<D>(spec: MarkerSide<D>): ClaimEnd {
 	const { match } = spec;
 	if (typeof match === 'function') {
 		return (raw, pos, end) => {

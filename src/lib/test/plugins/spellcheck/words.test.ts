@@ -20,6 +20,7 @@ const text = (raw: string, from: number, to: number): Piece => ({
 	text: raw.slice(from, to),
 	data: undefined,
 	children: [],
+	content: null,
 	is: ((): boolean => false) as unknown as Piece['is']
 });
 

@@ -1,0 +1,75 @@
+/**
+ * `wrap`: an opening and a closing side with ordinary text between them, in one block, read as one
+ * construct that holds the text. The editor finds the closing side; the text edits as text, bold
+ * and links in it included, and the sides hide where markers hide.
+ */
+import type { EnclosingSide } from '../core/inline/scan/enclosed';
+import { checkLocalName } from './block-shapes';
+import { checkPrefix, claimReader } from './inline-maker';
+import {
+	madeInline,
+	type FunctionMatcher,
+	type Inline,
+	type MarkerSide,
+	type RegexMatcher
+} from './inline-type';
+
+/** What a wrap's piece carries as `data`: what each side's `read` returned. */
+export interface WrapData<O, C> {
+	readonly open: O;
+	readonly close: C;
+}
+
+/** What `wrap` takes. `O` and `C` are what each side's `read` returns. */
+export interface WrapSpec<O, C> {
+	/** Lowercase letters, digits and hyphens. */
+	name: string;
+	label: string;
+	open: MarkerSide<O>;
+	/** Looked for from the opening side on; an opening side with none after it in its block, or with
+	 *  another opening side first, stays text. */
+	close: MarkerSide<C>;
+	/** Styles the element the text is drawn in. */
+	class?: string;
+	/** Bytes the wrap reads, for the published checks. */
+	sample: string | readonly string[];
+}
+
+type Sides<O, C> = Omit<WrapSpec<unknown, unknown>, 'open' | 'close'> & {
+	open: { prefix: string } & O;
+	close: { prefix: string } & C;
+};
+type R<D> = RegexMatcher<D>;
+type F<D> = FunctionMatcher<D>;
+
+/** Makes a wrap; `piece.content` says where its text is, and is empty when the text is. */
+export function wrap<O, C>(spec: Sides<R<O>, R<C>>): Inline<WrapData<O, C>>;
+export function wrap<O, C>(spec: Sides<R<O>, F<C>>): Inline<WrapData<O, C>>;
+export function wrap<O, C>(spec: Sides<F<O>, R<C>>): Inline<WrapData<O, C>>;
+export function wrap<O, C>(spec: Sides<F<O>, F<C>>): Inline<WrapData<O, C>>;
+export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>>;
+export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
+	checkLocalName('wrap', spec.name);
+	const refuse = (why: string): never => {
+		throw new Error(`wrap '${spec.name}': ${why}`);
+	};
+	checkPrefix(spec.open.prefix, refuse);
+	if (spec.close.prefix === '') refuse('the closing side needs a prefix to be looked for by');
+	const side = (each: MarkerSide<unknown>): EnclosingSide => ({
+		prefix: each.prefix,
+		take: claimReader(each)
+	});
+	return madeInline({
+		local: spec.name,
+		label: spec.label,
+		prefix: spec.open.prefix,
+		after: [],
+		pair: false,
+		split: 'plain',
+		samples: [spec.sample ?? []].flat(),
+		claim: () => null,
+		widget: null,
+		className: spec.class ?? null,
+		encloses: { open: side(spec.open), close: side(spec.close) }
+	});
+}

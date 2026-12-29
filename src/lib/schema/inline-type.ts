@@ -6,6 +6,7 @@
  */
 import type { AnyInlineKind, InlineNode, PluginInlineKind } from '../core/nodes';
 import type { InlineHandler } from '../core/inline/scan/plugin-syntax';
+import type { EnclosingSide } from '../core/inline/scan/enclosed';
 import type { WidgetEntry } from '../core/inline/inline-widgets';
 import type { Mode } from '../presentation-mode';
 import type { Block, InlineType } from './doc-view';
@@ -64,6 +65,10 @@ export interface FunctionMatcher<D> {
 	match(text: string, at: number, end: number): number;
 	read(claim: string): D | null;
 }
+
+/** One side of a marker pair or a wrap: what every claim of it starts with, and the matcher that
+ *  claims it there. `D` is what `read` returns. */
+export type MarkerSide<D> = { prefix: string } & (RegexMatcher<D> | FunctionMatcher<D>);
 
 /** How a claim draws: a widget, a built-in image or link written in the plugin's own syntax, or its
  *  bytes with a class. */
@@ -193,6 +198,8 @@ export interface InlineMaking {
 	readonly marker?: 'after' | 'before';
 	/** What a marker side shares with its partner, read off its data. */
 	readonly pairKey?: (data: unknown) => string;
+	/** The sides of a construct that encloses text; the scan reads it, not `claim`. */
+	readonly encloses?: { readonly open: EnclosingSide; readonly close: EnclosingSide };
 }
 
 /** What `mark()` built: its run, the element its text is drawn in, and its toggle. */
@@ -224,6 +231,8 @@ export interface InstalledInline {
 	readonly mark: Omit<MarkMaking, 'toggle'> | null;
 	/** A marker side's text side; null for any other construct. */
 	readonly marker: 'after' | 'before' | null;
+	/** Whether it encloses text (`wrap`). */
+	readonly encloses?: true;
 	/** Tried after every other construct on its character (the generic `:text[]` directive). */
 	readonly fallback?: true;
 }
@@ -288,6 +297,7 @@ export function installInlines(
 				};
 				held.push(holdInlineConstructPolicy(kind, { ...markerRow(making.marker), pair }));
 			}
+			if (making.encloses) held.push(holdInlineConstructPolicy(kind, ENCLOSING_ROW));
 			inlines.set(kind, {
 				kind,
 				trigger: making.prefix[0],
@@ -295,7 +305,8 @@ export function installInlines(
 					? null
 					: {
 							prefix: making.prefix,
-							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind)
+							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind),
+							...(making.encloses && { encloses: { kind, ...making.encloses } })
 						},
 				pair: making.pair,
 				after: making.after,
@@ -305,7 +316,8 @@ export function installInlines(
 				className: making.className,
 				follow: making.follow ? { run: making.follow, plugin } : null,
 				mark: mark && { marker: mark.marker, tag: mark.tag, className: mark.className },
-				marker: making.marker ?? null
+				marker: making.marker ?? null,
+				...(making.encloses && { encloses: true })
 			});
 		}
 	}
@@ -381,6 +393,16 @@ function markerRow(text: 'after' | 'before'): InlineConstructPolicy {
 		prose: 'none'
 	};
 }
+
+// A construct that encloses text keeps its sides when the text goes, and Enter in the text leaves it
+// with the part before the caret.
+const ENCLOSING_ROW: InlineConstructPolicy = {
+	edgeAffinity: 'two-stop',
+	autoUnwrapOnEmpty: false,
+	splitBehavior: 'close-first',
+	revealable: true,
+	prose: 'all'
+};
 
 const MAKING = Symbol('Inline.making');
 const OWNER = Symbol('Inline.owner');

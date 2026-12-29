@@ -138,7 +138,7 @@ const percent = inline({
 // ]
 ```
 
-A `mark()` reads as a delimiter run instead: the scan takes its character as it takes `~`, pairs it at its own length and names the node by the mark (`emphasis.ts`). A `markerPair()` is two `inline()` constructs, its sides, which the scan claims one at a time and never pairs.
+A `mark()` reads as a delimiter run instead: the scan takes its character as it takes `~`, pairs it at its own length and names the node by the mark (`emphasis.ts`). A `markerPair()` is two `inline()` constructs, its sides, which the scan claims one at a time and never pairs. A `wrap()` is one node: at its opening side the scan looks for the closing one (`enclosed.ts`, which remembers what it found, so a flood of openers stays linear), and reads the text between as inline content of its own, so no delimiter run or bracket pairs across its edges.
 
 Whether a prefix can outrank a built-in depends on whether the parse reads its first character itself (`BUILT_IN_TRIGGERS`, above):
 

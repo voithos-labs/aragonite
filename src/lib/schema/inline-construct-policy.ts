@@ -7,6 +7,7 @@
 
 import { isBuiltinInlineKind, type AnyInlineKind, type InlineNode } from '../core/nodes';
 import type { ContentRange } from '../core/inline';
+import { inlineDescendants } from '../core/inline/walk';
 import type { AnyCommandId } from './command-id';
 import { isBuiltinCommandId } from './commands';
 import { createPluginRegistry } from './plugin-registry';
@@ -38,9 +39,11 @@ export interface InlineMarkPolicy {
 }
 
 /** How a hidden edge decides where a letter typed at it goes: with the character before the caret,
- *  at one of two drawn stops either side of a painted box, never inside the construct, or always
- *  on one side of a plugin's marker, the side its pair declares as its text. */
-export type EdgePolicy = 'left-sticky' | 'boxed' | 'never-extend' | 'joins-after' | 'joins-before';
+ *  at one of two drawn stops either side of a painted box, at one of two stops with no box to show
+ *  them, never inside the construct, or always on one side of a plugin's marker, the side its pair
+ *  declares as its text. */
+export type EdgePolicy =
+	'left-sticky' | 'boxed' | 'two-stop' | 'never-extend' | 'joins-after' | 'joins-before';
 
 export interface InlineConstructPolicy {
 	edgeAffinity: EdgePolicy;
@@ -64,10 +67,11 @@ export interface InlineConstructPolicy {
 export type InlineProseExtent = 'none' | 'content' | 'all';
 
 /** How a cut inside the construct treats it. `close-and-reopen` closes it before the cut and reopens
- *  it after (Enter, a pending mark, a live delete), `plain` leaves the literal cut, and `whole` means
+ *  it after (Enter, a pending mark, a live delete), `close-first` closes it before the cut and leaves
+ *  the text after it plain, `plain` leaves the literal cut, and `whole` means
  *  no part stands alone: Enter moves the cut to its nearer edge, and a delete whose every cut
  *  unmakes it takes it whole (live-mode.md § 4.4). */
-export type SplitBehavior = 'close-and-reopen' | 'whole' | 'plain';
+export type SplitBehavior = 'close-and-reopen' | 'close-first' | 'whole' | 'plain';
 
 /** `card`: the link card edits the text and the destination, the only way in a mode that hides
  *  the URL (`docs/design/live-mode.md` § 4.6 The link card). */
@@ -85,11 +89,15 @@ const policyOf = (kind: AnyInlineKind) => held.get(kind)?.policy ?? policies.get
 const held = new Map<AnyInlineKind, { policy: InlineConstructPolicy; editors: number }>();
 // How many held rows are a marker side's, so a page with none answers a side question unread.
 let heldSides = 0;
+// The same for the rows of constructs that enclose text.
+let heldEnclosing = 0;
 const sideRows = (policy: InlineConstructPolicy): number =>
 	policy.edgeAffinity === 'joins-after' || policy.edgeAffinity === 'joins-before' ? 1 : 0;
+const enclosingRows = (policy: InlineConstructPolicy): number =>
+	policy.edgeAffinity === 'two-stop' ? 1 : 0;
 enrollTestReset(() => {
 	held.clear();
-	heldSides = 0;
+	heldSides = heldEnclosing = 0;
 });
 
 /** Lends a plugin mark's row to the page while one editor runs it; call the result when that
@@ -110,6 +118,7 @@ export function holdInlineConstructPolicy(
 	} else {
 		held.set(kind, { policy, editors: 1 });
 		heldSides += sideRows(policy);
+		heldEnclosing += enclosingRows(policy);
 	}
 	let released = false;
 	return () => {
@@ -119,6 +128,7 @@ export function holdInlineConstructPolicy(
 		if (--entry.editors > 0) return;
 		held.delete(kind);
 		heldSides -= sideRows(entry.policy);
+		heldEnclosing -= enclosingRows(entry.policy);
 	};
 }
 
@@ -175,6 +185,25 @@ export function markerSideEdge(node: InlineNode): ContentRange | null {
 	if (edge === 'joins-after') return { start: node.end, end: node.end };
 	return edge === 'joins-before' ? { start: node.start, end: node.start } : null;
 }
+
+/** Whether the caret has a stop of its own on each side of this kind's edge. */
+export function hasTwoStops(kind: AnyInlineKind): boolean {
+	const edge = policyOf(kind)?.edgeAffinity;
+	return edge === 'boxed' || edge === 'two-stop';
+}
+
+/** The constructs that enclose text (`wrap`) in what `read` returns, outermost first; `read` goes
+ *  unasked where no editor on the page runs one. */
+export function enclosingIn(read: () => readonly InlineNode[]): Enclosing[] {
+	if (heldEnclosing === 0) return [];
+	return [...inlineDescendants(read())].filter(
+		(node): node is Enclosing =>
+			node.content !== undefined && held.get(node.kind)?.policy.edgeAffinity === 'two-stop'
+	);
+}
+
+/** An inline node that encloses text, where that text is. */
+export type Enclosing = InlineNode & { content: ContentRange };
 
 /** How Edit link edits a construct of this kind a click follows, or undefined for one it doesn't. */
 export function followEditOf(kind: AnyInlineKind): FollowEdit | undefined {

@@ -103,6 +103,7 @@ export function isProseKind(kind: CstNode['kind']): boolean {
 /** The inline counterpart of {@link getContentRange}: the bytes a construct's delimiters do not
  *  cover, or null for one with no content (a text run, an escape, an emptied pair). */
 export function constructContentRange(node: InlineNode): ContentRange | null {
+	if (node.content) return node.content;
 	const children = node.children;
 	if (children && children.length > 0) {
 		return { start: children[0].start, end: children[children.length - 1].end };

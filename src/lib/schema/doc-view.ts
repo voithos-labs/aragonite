@@ -7,7 +7,12 @@
 import { getPluginMetadata, type AnyBlockKind, type InlineNode } from '../core/nodes';
 import type { NodeView } from '../core/node-views';
 import { displayLength, trimTrailingLineEnding } from '../core/lines';
-import { computeInlineContent, getContentRange, isProseKind } from '../core/inline';
+import {
+	computeInlineContent,
+	constructContentRange,
+	getContentRange,
+	isProseKind
+} from '../core/inline';
 import { readerText } from '../core/inline/reader-text';
 import { isGridDescriptor, tryGetBlockKindDescriptor } from './block-kind-descriptor';
 import { createEditorGrammar, type EditorGrammar } from './editor-grammar';
@@ -101,6 +106,8 @@ export interface Piece<D = unknown> {
 	/** What its type reads from its bytes; undefined for a built-in. */
 	readonly data: D;
 	readonly children: readonly Piece[];
+	/** Where the text between its markers stands, empty or not; null for a piece with none. */
+	readonly content: { readonly from: number; readonly to: number } | null;
 	/** Narrows the piece to `type`'s data. */
 	is<E>(type: InlineType<E>): this is Piece<E>;
 }
@@ -501,16 +508,14 @@ function piecesOf(
 	const out: Piece[] = [];
 	for (const node of nodes) {
 		if (node.kind !== 'text') {
-			out.push(
-				pieceOf(node.kind, raw, node.start, node.end, place, node.children ?? [], node.data)
-			);
+			out.push(pieceOf(node.kind, raw, node, place, node));
 			continue;
 		}
 		let start = node.start;
 		while (start < node.end) {
 			const lineEnd = raw.indexOf('\n', start);
 			const end = lineEnd < 0 || lineEnd + 1 > node.end ? node.end : lineEnd + 1;
-			out.push(pieceOf('text', raw, start, end, place, []));
+			out.push(pieceOf('text', raw, { start, end }, place));
 			start = end;
 		}
 	}
@@ -520,20 +525,22 @@ function piecesOf(
 function pieceOf(
 	kind: string,
 	raw: string,
-	start: number,
-	end: number,
+	{ start, end }: { start: number; end: number },
 	place: (offset: number) => number | null,
-	children: readonly InlineNode[],
-	data?: unknown
+	node?: InlineNode
 ): Piece {
 	let read: readonly Piece[] | undefined;
 	return {
 		kind,
 		...spanOf(place, start, end),
 		text: raw.slice(start, end),
-		data,
+		data: node?.data,
 		get children() {
-			return (read ??= piecesOf(raw, children, place));
+			return (read ??= piecesOf(raw, node?.children ?? [], place));
+		},
+		get content() {
+			const content = node && constructContentRange(node);
+			return content ? spanOf(place, content.start, content.end) : null;
 		},
 		is: (type: InlineType<unknown>): boolean => type.name === kind
 	} as Piece;

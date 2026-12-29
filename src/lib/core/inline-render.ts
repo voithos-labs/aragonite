@@ -51,6 +51,9 @@ export interface RenderInlineOptions extends WidgetBuildOptions {
 	followText?: (node: InlineNode, el: HTMLElement) => void;
 }
 
+/** On the element a construct that encloses text (`wrap`) draws it in, there with no text too. */
+export const ENCLOSED_ATTR = 'data-enclosed';
+
 // ── Marker helpers ──────────────────────────────────────────────────────────
 
 function markerSpan(text: string): HTMLSpanElement {
@@ -142,14 +145,17 @@ function openWrapped(
 	tag: string,
 	opts: RenderInlineOptions,
 	container: Node,
-	className: string | null = null
+	className: string | null = null,
+	encloses = false
 ): RenderFrame {
 	const children = node.children ?? [];
 
 	let openEnd: number;
 	let closeStart: number;
 
-	if (children.length > 0) {
+	if (node.content) {
+		({ start: openEnd, end: closeStart } = node.content);
+	} else if (children.length > 0) {
 		openEnd = children[0].start;
 		closeStart = children[children.length - 1].end;
 	} else {
@@ -162,6 +168,7 @@ function openWrapped(
 	container.appendChild(tagConstruct(markerSpan(raw.slice(node.start, openEnd)), node, opts));
 	const wrapper = document.createElement(tag);
 	if (className) wrapper.className = className;
+	if (encloses) wrapper.setAttribute(ENCLOSED_ATTR, '');
 	const closeMarker = tagConstruct(markerSpan(raw.slice(closeStart, node.end)), node, opts);
 
 	return {
@@ -391,6 +398,9 @@ function renderNode(
 			// A plugin mark wraps its text as `**` does, in its own element.
 			if (own?.mark)
 				return openWrapped(node, raw, own.mark.tag, opts, container, own.mark.className);
+			if (own?.encloses) {
+				return openWrapped(node, raw, 'span', opts, container, own.className, true);
+			}
 			// A marker pair's side is all marker, tagged so preview-inline shows it at the caret.
 			if (own?.marker) {
 				container.appendChild(

@@ -12,12 +12,9 @@ import {
 	type FunctionMatcher,
 	type Inline,
 	type InlineMaking,
+	type MarkerSide,
 	type RegexMatcher
 } from './inline-type';
-
-/** One side: what every claim of it starts with, and the matcher that claims it there. `D` is
- *  what `read` returns: the pair's name or id, for the plugin to match sides by. */
-export type MarkerSide<D> = { prefix: string } & (RegexMatcher<D> | FunctionMatcher<D>);
 
 export interface MarkerPairSpec<D> {
 	/** Lowercase letters, digits and hyphens; the sides are named `name-open` and `name-close`. */

@@ -127,6 +127,8 @@ const PINNED = [
 	'ViewportPoint',
 	'Widget',
 	'WidgetProps',
+	'WrapData',
+	'WrapSpec',
 	'blockRewrite',
 	'builtin',
 	'colonLines',
@@ -148,7 +150,8 @@ const PINNED = [
 	'neverACommand',
 	'pasteRewrite',
 	'renderSourceFallback',
-	'rendered'
+	'rendered',
+	'wrap'
 ];
 
 describe('G4.415 the plugin entry publishes the pinned names', () => {

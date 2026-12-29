@@ -2,11 +2,14 @@
 
 Part of the [plugin guide](../plugin-guide.md). The block tier it mirrors is in [the quickstart](../plugin-guide.md#the-first-fifteen-minutes).
 
-Syntax inside a paragraph is an inline construct your plugin lists in `contributes(...).inlines`. Three makers, all on `@voithos-labs/aragonite/plugin`:
+Syntax inside a paragraph is an inline construct your plugin lists in `contributes(...).inlines`. Four makers, all on `@voithos-labs/aragonite/plugin`:
 
 - **`inline()`**: your own syntax, claimed at a prefix and drawn as a widget, as a built-in image or link, or as its own bytes with a class.
 - **`mark()`**: a rich-text mark like a highlight, edited the way `**` is.
 - **`markerPair()`**: two markers around ordinary text, like a comment's anchor, which draw nothing.
+- **`wrap()`**: an opening and a closing side holding ordinary text in one block, with your data in the sides. Its shape can still change before the freeze.
+
+For text with something around it: `mark()` when the same short run on both sides formats it, `markerPair()` when the two sides are points of their own that may stand in two blocks, and `wrap()` when both sides stand in one block and you want the whole as one piece that holds its text.
 
 A construct reads only in an editor running your plugin; another editor on the page sees plain text. The editor names it after your plugin (`wiki/note`), and that name is what `piece.is` takes.
 
@@ -232,3 +235,38 @@ The editor pairs the sides for one thing, a removal in live mode. A selection or
 That pairing reaches one paragraph, or the two a selection joins. Inside one paragraph a side whose partner it can't see stays, so an anchor over two paragraphs keeps its end when a word delete crosses it, and a side with no partner can't be deleted in live mode (source mode deletes it). An anchor over two paragraphs still loses an end when a selection takes that paragraph whole, and a selection from a paragraph into a table can leave a lone side. A cut across both paragraphs that crosses one end keeps that end and carries a copy too, so one id can show up on two sides of the same kind. Expect both now and then, and clear or repair them in your plugin.
 
 `text` changes which side of each marker a letter typed at it joins. The default is `{ open: 'after', close: 'before' }`, the text between them; `{ open: 'before', close: 'after' }` makes an anchor that never grows at its ends.
+
+## Text with something behind it: `wrap()`
+
+```ts
+import { wrap } from '@voithos-labs/aragonite/plugin';
+
+const versions = wrap({
+	name: 'set',
+	label: 'Versions',
+	class: 'versions',
+	open: { prefix: '<alt>', match: /<alt>/, read: () => ({}) },
+	close: {
+		prefix: '</alt><!--',
+		match: /<\/alt><!--(\d+) \/ (.*?) -->/,
+		read: ([, at, rest]) => ({ at: Number(at), rest: rest.split(' / ') })
+	},
+	sample: 'a <alt>one</alt><!--1 / two --> b'
+});
+
+// In 'The <alt>big</alt><!--2 / quiet / silent --> dog':
+// piece.is(versions)  → true, for one piece
+// piece.data          → { open: {}, close: { at: 2, rest: ['quiet', 'silent'] } }
+// piece.content       → { from: 9, to: 12 }, the bytes of 'big'
+// piece.children      → what 'big' reads as: here one text piece
+```
+
+You match the sides, the editor finds the closing one. An opening side with no closing side after it in its block isn't a claim, and neither is one with another opening side before that, so a stray `<alt>` stays text and wraps never nest. The text between is ordinary: bold, links and the rest work in it, and no `**` pairs across an edge.
+
+Live mode shows the text alone, in an element with your `class`. Its edges have two sides, like a code chip's:
+
+- ArrowLeft and ArrowRight cross an edge in a press of their own. Home, End and a click past the line's end land outside. The element carries `data-holds-caret` while the next letter lands inside, so tint it: nothing else on screen says so.
+- Enter in the text leaves the wrap with the part before the caret, the rest plain.
+- A selection over all the text and anything more takes the wrap. One over the text alone empties it, and so does Backspace or a word delete.
+- Empty, it stays and draws a small mark. One more Backspace marks it (`data-marked`), the next takes it.
+- Bold over all the text goes round the wrap. A selection ending inside one it started outside of can't be made bold.

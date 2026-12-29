@@ -32,6 +32,7 @@
 	import { inlineKeyPlugin } from './inline-key/key-plugin';
 	import { highlightPlugin } from './highlight-mark/mark-plugin';
 	import { anchorPlugin } from './comment-anchor/anchor-plugin';
+	import { versionsPlugin } from './versions/versions-plugin';
 	import { chipsPlugin } from './chips/chip-plugin';
 	import { tagMarks, tagMenu } from '../../../../examples/showcase/tag-marks';
 	import { docLinkMenu, docLinkMenuPlugin } from './inline-menu/doc-link-menu-plugin';
@@ -98,6 +99,8 @@
 		'highlight-mark': [highlightPlugin],
 		// `{>>` and `{<<` would take `{` in every other seed's prose; kept to its own.
 		'comment-anchor': [anchorPlugin],
+		// `<alt>` would take that tag in every other seed's prose; kept to its own.
+		versions: [versionsPlugin],
 		// `{{` would take `{` in every other seed's prose; kept to its own.
 		chips: [chipsPlugin],
 		// The same tags as mark decorations over plain text: no widget, no source to show.
@@ -339,6 +342,10 @@
 		// end (4), around nothing (5), and a side with no partner (6).
 		'comment-anchor':
 			'A {>>a}noted{<<a} word\n\nAcross {>>b}two\n\nblocks{<<b} end\n\nSome {>>c}**bold**{<<c} text\n\n{>>d}whole line{<<d}\n\nAn {>>e}{<<e} empty pair\n\nA lone {<<x} side\n',
+		// One mid-sentence (0), one starting a line (1), one ending it (2), a line that is all one (3),
+		// empty ones mid-sentence and alone in each kind of line (4 to 8), and plain lines between.
+		versions:
+			'The <alt>big</alt><!--2 / quiet / silent --> dog.\n\n<alt>First</alt><!--1 / two --> words.\n\nIt <alt>ended.</alt><!--1 / two -->\n\n<alt>Whole.</alt><!--1 / two -->\n\nAn <alt></alt><!--1 / two --> empty one\n\n<alt></alt><!--1 / two -->\n\n# <alt></alt><!--1 / two -->\n\n- <alt></alt><!--1 / two -->\n\n> <alt></alt><!--1 / two -->\n\nUse <alt> in prose\n',
 		// The caption is the bytes after the marker, so block 0 is the caption to edit and
 		// block 1 is there to click away to.
 		parrot: '%%parrot party responsibly\n\nAfter\n',

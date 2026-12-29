@@ -330,7 +330,7 @@ Install by listing values in the editor's **`plugins` prop**:
 
 The API is going to freeze, and you deserve to know which half of it has settled already.
 
-- **The model, settled.** A plugin is a value, each editor reads its own list, a block type comes from a maker and an inline construct from `inline`, `mark` or `markerPair`, and every position you read or write is a document byte. The exact shapes those calls take (a spec field, an argument) can still change before the freeze, and freeze with everything else at the public release.
+- **The model, settled.** A plugin is a value, each editor reads its own list, a block type comes from a maker and an inline construct from `inline`, `mark`, `markerPair` or `wrap`, and every position you read or write is a document byte. The exact shapes those calls take (a spec field, an argument) can still change before the freeze, and freeze with everything else at the public release.
 - **Pre-freeze, still moving.** The details: each maker's spec, the drawing contexts, paint, menus, paste rewrites and the grammar helpers. The [API reference](plugin-api.md) labels each such section _(pre-freeze / unstable)_, and they all freeze at the public release.
 
 Breaks follow a schedule you can pin a peer range to:

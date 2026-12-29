@@ -19,10 +19,12 @@ import {
 	isUnicodePunctuation,
 	isUnicodeWhitespace
 } from './chars';
+import { buildTree } from './build';
 import { checkClaim, stampClaim } from './claims';
 import { backtickRuns } from './code-span';
 import type { LinkReferenceResolver } from './definitions';
 import { DelimiterStack, type Delimiter } from './emphasis';
+import { enclosedReader, type Enclosed, type EnclosingSides } from './enclosed';
 import { matchCharRef } from './entities';
 import { labelEnd, labelKey, readInlineTail, STILL_OPEN } from './link-grammar';
 import { rawHtmlReader } from './raw-html';
@@ -91,6 +93,8 @@ interface Readers {
 	next: (from: number) => number;
 	rawHtml: (pos: number) => number;
 	closers?: (from: number, length: number) => number;
+	/** Each enclosing construct's reader, which remembers where its sides stand. */
+	enclosed?: Map<EnclosingSides, (pos: number) => Enclosed | null>;
 	/** The one probe the range's brackets are asked through; probes never nest. */
 	probe?: Scan;
 	/** The last question a probe answered, which a bare url and the claim after it both ask. */
@@ -212,7 +216,8 @@ export class Scan {
 		const claimed = this.handlerClaim(pos);
 		if (!claimed) return 0;
 		checkClaim(claimed.node, claimed.handler.prefix, pos, this.end);
-		stampClaim(claimed.node, claimed.handler);
+		// The text an enclosing construct holds is the editor's own reading, so nothing in it is stamped.
+		if (!claimed.handler.encloses) stampClaim(claimed.node, claimed.handler);
 		return this.leaf(claimed.node);
 	}
 
@@ -223,13 +228,35 @@ export class Scan {
 			// A probe reads a bracket claim as the brackets it spells, so probes never nest.
 			if (bracket && this.isProbe) continue;
 			if (pos + prefix.length > this.end || !this.raw.startsWith(prefix, pos)) continue;
-			const node = handler.recognizer(this.raw, pos, this.end);
+			const node = handler.encloses
+				? this.enclosed(handler.encloses, pos)
+				: handler.recognizer(this.raw, pos, this.end);
 			if (!node) continue;
 			// The editor declines for the plugin where a built-in link or image closes in its claim.
 			if (bracket && this.builtinCompletes(pos, node.end)) return null;
 			return { node, handler };
 		}
 		return null;
+	}
+
+	/** The construct opening at `pos`, its text read as inline content of its own, so no run or
+	 *  bracket pairs across its edges. */
+	private enclosed(sides: EnclosingSides, pos: number): InlineNode | null {
+		const { raw, end, readers } = this;
+		readers.enclosed ??= new Map();
+		let reader = readers.enclosed.get(sides);
+		if (!reader) readers.enclosed.set(sides, (reader = enclosedReader(raw, end, sides)));
+		const found = reader(pos);
+		if (!found) return null;
+		const { start, end: to } = found.content;
+		const inner = new Scan(raw, start, to, this.resolver, this.grammar);
+		const read = start < to && !this.isProbe ? inner.run() : inner;
+		return {
+			kind: sides.kind,
+			start: pos,
+			...found,
+			children: buildTree(raw, read.tokens, read.shapes)
+		};
 	}
 
 	private builtinCompletes(pos: number, until: number): boolean {
