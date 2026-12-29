@@ -29,9 +29,9 @@ import {
 } from './close-reopen';
 import {
 	getInlineConstructPolicy,
-	enclosingIn,
 	markerSideEdge,
-	type SplitBehavior
+	type SplitBehavior,
+	wrapsIn
 } from '../../../schema/inline-construct-policy';
 import type { GrammarView } from '../../../schema/block-openers';
 import { isInlineWidget } from '../inline-widgets';
@@ -111,7 +111,7 @@ export function cutPastHiddenOpeners(node: NodeView, offset: number, reading: Re
 	if (!reading.hidesDelimitersAtCaret() || !isProseKind(node.kind)) return offset;
 	const { start, end } = getContentRange(node);
 	// At either end of the text a construct encloses, the construct stays whole.
-	const edge = enclosingIn(() =>
+	const edge = wrapsIn(() =>
 		readInline(node.raw, start, end, reading.resolver, reading.grammar)
 	).find(({ content }) => offset === content.end || offset === content.start);
 	if (edge) {

@@ -29,9 +29,9 @@ import {
 	drawnSpan,
 	joinLeaves,
 	replaceDrawnRange,
-	replaceRangeInLeaf,
-	type LeafRangeEdit
+	replaceRangeInLeaf
 } from '../tree-operations/leaf-range';
+import type { LeafRangeEdit } from '../schema/leaf-range-edit';
 import { splitHalves } from '../tree-operations/node-ops';
 import { enteredOut, exitedOut } from '../tree-operations/list/enter-out';
 import { openedIn } from '../tree-operations/opened-paragraph';

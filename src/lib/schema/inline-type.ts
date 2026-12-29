@@ -198,6 +198,8 @@ export interface InlineMaking {
 	readonly marker?: 'after' | 'before';
 	/** What a marker side shares with its partner, read off its data. */
 	readonly pairKey?: (data: unknown) => string;
+	/** The row it edits by, where its maker writes one. */
+	readonly row?: InlineConstructPolicy;
 	/** The sides of a construct that encloses text; the scan reads it, not `claim`. */
 	readonly encloses?: { readonly open: EnclosingSide; readonly close: EnclosingSide };
 }
@@ -297,7 +299,7 @@ export function installInlines(
 				};
 				held.push(holdInlineConstructPolicy(kind, { ...markerRow(making.marker), pair }));
 			}
-			if (making.encloses) held.push(holdInlineConstructPolicy(kind, ENCLOSING_ROW));
+			if (making.row) held.push(holdInlineConstructPolicy(kind, making.row));
 			inlines.set(kind, {
 				kind,
 				trigger: making.prefix[0],
@@ -393,16 +395,6 @@ function markerRow(text: 'after' | 'before'): InlineConstructPolicy {
 		prose: 'none'
 	};
 }
-
-// A construct that encloses text keeps its sides when the text goes, and Enter in the text leaves it
-// with the part before the caret.
-const ENCLOSING_ROW: InlineConstructPolicy = {
-	edgeAffinity: 'two-stop',
-	autoUnwrapOnEmpty: false,
-	splitBehavior: 'close-first',
-	revealable: true,
-	prose: 'all'
-};
 
 const MAKING = Symbol('Inline.making');
 const OWNER = Symbol('Inline.owner');

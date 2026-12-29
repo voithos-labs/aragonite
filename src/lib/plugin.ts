@@ -106,7 +106,7 @@ export { mark, type Mark, type MarkSpec } from './schema/mark-maker';
 // A marker pair: two markers around text, in one block or two, drawn as nothing in live mode.
 export { markerPair, type MarkerPair, type MarkerPairSpec } from './schema/marker-pair-maker';
 // A wrap: two sides with text between them in one block, read as one construct that holds the text.
-export { wrap, type WrapData, type WrapSpec } from './schema/wrap-maker';
+export { wrap, type WrapData, type WrapSpec } from './components/blocks/wrap/wrap-maker';
 export type {
 	FunctionMatcher,
 	ImagePiece,

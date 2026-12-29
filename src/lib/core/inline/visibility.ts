@@ -9,7 +9,7 @@ import type { InlineNode } from '../nodes';
 import { renderInlineNodes, type RenderInlineOptions } from '../inline-render';
 import { widgetSourceRange } from './widget-shell';
 import { type PresentationMode } from '../../presentation-mode';
-import { enclosingIn } from '../../schema/inline-construct-policy';
+import { inlineDescendants } from './walk';
 import { recordScreenRead } from '../../perf/instruments';
 
 // ── The families ─────────────────────────────────────────────────────────────
@@ -157,7 +157,7 @@ export function renderedText(
 }
 
 /** Whether `nodes` are markers over no content, which stay on screen (live-mode.md § 4.1); not an
- *  empty block, nor one with an empty construct that encloses text, whose mark stands for it. */
+ *  empty block, nor one with an empty wrap, whose mark stands for it. */
 export function paintsOnlyChrome(
 	nodes: readonly InlineNode[],
 	raw: string,
@@ -166,7 +166,7 @@ export function paintsOnlyChrome(
 	return (
 		renderedText(nodes, raw, CONTENT_VISIBILITY, opts) === '' &&
 		renderedText(nodes, raw, CHROME_STANDS_ALONE, opts) !== '' &&
-		enclosingIn(() => nodes).length === 0
+		![...inlineDescendants(nodes)].some((node) => node.content)
 	);
 }
 

@@ -34,7 +34,7 @@ const WIDGET_REGISTRY = SOURCE.inlineWidgets;
 
 /** Every function that reads the policy table, the table's own module excluded. */
 const POLICY_READ =
-	/(?<![\w.])(getInlineConstructPolicy|getInlineMarkPolicy|inlineMarkForCommand|followEditOf|isRevealableInlineKind|listInlineConstructPolicies|listInlineMarks|markerSideEdge)\s*\(/;
+	/(?<![\w.])(getInlineConstructPolicy|getInlineMarkPolicy|inlineMarkForCommand|followEditOf|isRevealableInlineKind|listInlineConstructPolicies|listInlineMarks|markerSideEdge|hasTwoStops|wrapsIn|wrapRulesIn)\s*\(/;
 
 const readsPolicyTable = (file: SourceFile): boolean =>
 	file.relPath !== POLICY_TABLE && POLICY_READ.test(file.code);
@@ -71,7 +71,7 @@ const POLICY_ARMS: Record<string, string> = {
 		"the destructive arm: autoUnwrapOnEmpty, splitBehavior for a construct no part of which stands alone, and a marker side's edge, so a key skips it as a hidden run",
 	'src/lib/components/blocks/text/construct-reveal.ts': "preview-inline's reveal chain: revealable",
 	'src/lib/components/blocks/text/edge-seat.ts':
-		"the typing seat: edgeAffinity, and a marker side's edge, where a letter typed at it goes",
+		"the typing seat: edgeAffinity, which edges have two stops, and a marker side's edge, where a letter typed at it goes",
 	'src/lib/caret/caret-look.ts':
 		'the look: edgeAffinity, whether the next letter sits inside a box whose border has two stops',
 	'src/lib/components/blocks/text/link-at-point.ts':
@@ -88,7 +88,13 @@ const POLICY_ARMS: Record<string, string> = {
 		'the pending-mark resolver: the mark nesting order',
 	'src/lib/components/blocks/table/TableCellBlock.svelte':
 		'the cell surface: which mark a format command toggles',
-	'src/lib/core/inline/format-toggle.ts': 'the toggle seam: the mark vocabulary',
+	'src/lib/core/inline/format-toggle.ts':
+		'the toggle seam: the mark vocabulary, and the wraps a chord goes round',
+	'src/lib/tree-operations/leaf-range.ts': "the in-leaf range edit: a wrap's own rules for it",
+	'src/lib/components/blocks/wrap/wrap-ranges.ts':
+		"the wrap's rules: the wraps in the block a range cuts",
+	'src/lib/components/blocks/text/enclosed-edge.ts':
+		"the wrap's edge keys: the wraps in the caret's block",
 	'src/lib/core/inline/live-edit/close-reopen.ts':
 		'whether a cut closes and reopens a run: splitBehavior, and the marker it is written with: the mark vocabulary',
 	'src/lib/components/blocks/text/TextEditableBlock.svelte':

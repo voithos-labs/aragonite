@@ -8,11 +8,8 @@
 import type { BlockEditActions, ContentWrite, UndoGrouping } from '../../../action-contracts';
 import type { NodeView } from '../../../core/node-views';
 import type { WriteMode } from '../../../schema/block-kind-descriptor';
-import {
-	deleteSpanInLeaf,
-	replaceDrawnRange,
-	type LeafRangeEdit
-} from '../../../tree-operations/leaf-range';
+import { deleteSpanInLeaf, replaceDrawnRange } from '../../../tree-operations/leaf-range';
+import type { LeafRangeEdit } from '../../../schema/leaf-range-edit';
 import type { StoredAs } from '../../../schema/stored-as';
 import type { KindCue } from '../../kind-cue.svelte';
 import type { BlockAutoPairs } from '../text/auto-pair-record';

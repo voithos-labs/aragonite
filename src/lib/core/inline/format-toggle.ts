@@ -7,11 +7,11 @@
 
 import { recordFormatCoverageRead } from '../../perf/instruments';
 import {
-	enclosingIn,
 	getInlineMarkPolicy,
 	listInlineMarks,
 	type InlineMarkKind,
-	type InlineMarkPolicy
+	type InlineMarkPolicy,
+	wrapsIn
 } from '../../schema/inline-construct-policy';
 import type { Reading } from '../../schema/reading';
 import type { InlineNode } from '../nodes';
@@ -214,7 +214,7 @@ function widestShowingSame(
 		reading.resolver,
 		reading.grammar
 	);
-	for (const { start: from, end: to, content: held } of enclosingIn(() => inlines)) {
+	for (const { start: from, end: to, content: held } of wrapsIn(() => inlines)) {
 		if (!roundEnclosing || held.start < start || end < held.end) continue;
 		[start, end] = [Math.min(start, from), Math.max(end, to)];
 	}

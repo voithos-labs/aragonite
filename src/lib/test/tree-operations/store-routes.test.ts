@@ -857,6 +857,7 @@ describe.each(FAMILIES)('$name', ({ rows }) => {
 /** The rewrites themselves: each reads through the store it is handed and makes none. */
 const REWRITES = [
 	'tree-operations/leaf-range.ts',
+	'components/blocks/wrap/wrap-ranges.ts',
 	'components/blocks/text/live-selection-edit.ts',
 	'components/blocks/text/construct-edge-delete.ts',
 	'core/inline/live-edit/live-join.ts',

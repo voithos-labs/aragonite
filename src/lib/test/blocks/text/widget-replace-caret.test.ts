@@ -14,7 +14,7 @@ import { mountBodyRow } from '../../harness/editor-actions';
 import { refusedWrite, withStoredCaret } from '#lib/editor-actions/stored-caret.js';
 import { createSurfaceWrite, rangeWrite } from '#lib/components/blocks/editable/surface-write.js';
 import type { BlockEditActions } from '#lib/action-contracts.js';
-import type { LeafRangeEdit } from '#lib/tree-operations/leaf-range.js';
+import type { LeafRangeEdit } from '#lib/schema/leaf-range-edit.js';
 import type { NodeView } from '#lib/core/node-views.js';
 import { createInsertionRecords } from '#lib/caret/next-insertion.js';
 import { testCaretWriter } from '#lib/test/harness/caret-writer.js';

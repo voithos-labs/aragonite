@@ -21,10 +21,10 @@ import type { ClickSide } from './click-side';
 import {
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
-	enclosingIn,
+	wrapsIn,
 	hasTwoStops,
 	markerSideEdge,
-	type Enclosing
+	type WrapNode
 } from '../../../schema/inline-construct-policy';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
@@ -64,13 +64,13 @@ export interface HiddenEdges {
 	 *  where two constructs touch. Null as `chipStops`. */
 	stopsAt(caret: number): readonly number[] | null;
 	/** The construct that encloses the text a letter typed at `caret` joins. */
-	enclosing(caret: number, record: EdgeAffinity | null): Enclosing | null;
+	enclosing(caret: number, record: EdgeAffinity | null): WrapNode | null;
 	/** The construct enclosing no text whose edge the caret sits at, where `direction` faces it. */
 	emptyFacing(
 		caret: number,
 		record: EdgeAffinity | null,
 		direction: 'backward' | 'forward'
-	): Enclosing | null;
+	): WrapNode | null;
 	/** The stop the caret means that nothing beside it would say once a forward delete is done. */
 	stopToKeep(caret: number, record: EdgeAffinity | null): number | null;
 	/** The stop a plain arrow press moves the typing offset to, one past the current one in its
@@ -188,8 +188,8 @@ export function hiddenEdges(
 		},
 		enclosing: (caret, record) => {
 			const at = typingOffset(caret, record);
-			const holds = ({ content }: Enclosing) => content.start <= at && at <= content.end;
-			return enclosingIn(() => inlines).findLast(holds) ?? null;
+			const holds = ({ content }: WrapNode) => content.start <= at && at <= content.end;
+			return wrapsIn(() => inlines).findLast(holds) ?? null;
 		},
 		stopToKeep: (caret, record) => {
 			const run = stopped(caret)[0];
@@ -213,7 +213,7 @@ export function hiddenEdges(
 			const at = typingOffset(caret, record);
 			const { start, end } = empty.span;
 			const faces = direction === 'backward' ? at > start : at < end;
-			return faces ? (empty.node as Enclosing) : null;
+			return faces ? (empty.node as WrapNode) : null;
 		},
 		closerByteAt: (caret, typed) => {
 			for (const each of positionAt(caret)?.runs ?? []) {

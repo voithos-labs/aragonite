@@ -12,6 +12,7 @@ import type { AnyCommandId } from './command-id';
 import { isBuiltinCommandId } from './commands';
 import { createPluginRegistry } from './plugin-registry';
 import { enrollTestReset } from './registry-reset';
+import type { WrapRules } from './wrap-rules';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 
 // ── Policy rows ─────────────────────────────────────────────────────────────
@@ -62,6 +63,8 @@ export interface InlineConstructPolicy {
 	prose?: InlineProseExtent;
 	/** A marker side's pair, named by its open side's kind, and whether this side opens it. */
 	pair?: { of: AnyInlineKind; opens: boolean; key?: (data: unknown) => string };
+	/** What an edit does around a construct that holds text between two sides (`wrap`). */
+	wrap?: WrapRules;
 }
 
 export type InlineProseExtent = 'none' | 'content' | 'all';
@@ -89,15 +92,13 @@ const policyOf = (kind: AnyInlineKind) => held.get(kind)?.policy ?? policies.get
 const held = new Map<AnyInlineKind, { policy: InlineConstructPolicy; editors: number }>();
 // How many held rows are a marker side's, so a page with none answers a side question unread.
 let heldSides = 0;
-// The same for the rows of constructs that enclose text.
-let heldEnclosing = 0;
+// The same for the rows that carry a wrap's rules.
+let heldWraps = 0;
 const sideRows = (policy: InlineConstructPolicy): number =>
 	policy.edgeAffinity === 'joins-after' || policy.edgeAffinity === 'joins-before' ? 1 : 0;
-const enclosingRows = (policy: InlineConstructPolicy): number =>
-	policy.edgeAffinity === 'two-stop' ? 1 : 0;
 enrollTestReset(() => {
 	held.clear();
-	heldSides = heldEnclosing = 0;
+	heldSides = heldWraps = 0;
 });
 
 /** Lends a plugin mark's row to the page while one editor runs it; call the result when that
@@ -118,7 +119,7 @@ export function holdInlineConstructPolicy(
 	} else {
 		held.set(kind, { policy, editors: 1 });
 		heldSides += sideRows(policy);
-		heldEnclosing += enclosingRows(policy);
+		if (policy.wrap) heldWraps++;
 	}
 	let released = false;
 	return () => {
@@ -128,7 +129,7 @@ export function holdInlineConstructPolicy(
 		if (--entry.editors > 0) return;
 		held.delete(kind);
 		heldSides -= sideRows(entry.policy);
-		heldEnclosing -= enclosingRows(entry.policy);
+		if (entry.policy.wrap) heldWraps--;
 	};
 }
 
@@ -192,18 +193,21 @@ export function hasTwoStops(kind: AnyInlineKind): boolean {
 	return edge === 'boxed' || edge === 'two-stop';
 }
 
-/** The constructs that enclose text (`wrap`) in what `read` returns, outermost first; `read` goes
- *  unasked where no editor on the page runs one. */
-export function enclosingIn(read: () => readonly InlineNode[]): Enclosing[] {
-	if (heldEnclosing === 0) return [];
-	return [...inlineDescendants(read())].filter(
-		(node): node is Enclosing =>
-			node.content !== undefined && held.get(node.kind)?.policy.edgeAffinity === 'two-stop'
-	);
+/** An inline node that holds text between two sides (`wrap`), where that text is. */
+export type WrapNode = InlineNode & { content: ContentRange };
+
+/** The wraps in what `read` returns, outermost first; `read` goes unasked where no editor on the
+ *  page runs one. */
+export function wrapsIn(read: () => readonly InlineNode[]): WrapNode[] {
+	if (heldWraps === 0) return [];
+	return [...inlineDescendants(read())].filter((node): node is WrapNode => !!node.content);
 }
 
-/** An inline node that encloses text, where that text is. */
-export type Enclosing = InlineNode & { content: ContentRange };
+/** What an edit does around the wraps in what `read` returns, null where it holds none. */
+export function wrapRulesIn(read: () => readonly InlineNode[]): WrapRules | null {
+	const [first] = wrapsIn(read);
+	return (first && policyOf(first.kind)?.wrap) ?? null;
+}
 
 /** How Edit link edits a construct of this kind a click follows, or undefined for one it doesn't. */
 export function followEditOf(kind: AnyInlineKind): FollowEdit | undefined {

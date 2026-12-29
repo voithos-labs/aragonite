@@ -69,7 +69,8 @@ import {
 	widgetTakesTextAt
 } from './widget-adjacency';
 import type { StoredAs } from '../../../schema/stored-as';
-import { replaceRangeInLeaf, type LeafRangeEdit } from '../../../tree-operations/leaf-range';
+import { replaceRangeInLeaf } from '../../../tree-operations/leaf-range';
+import type { LeafRangeEdit } from '../../../schema/leaf-range-edit';
 import type { Reading } from '../../../schema/reading';
 import { rangeWrite, type TextWrite } from '../editable/surface-write';
 import type { ShownSourceState } from './shown-source.svelte';

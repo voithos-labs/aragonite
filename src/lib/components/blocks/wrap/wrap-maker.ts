@@ -3,16 +3,18 @@
  * construct that holds the text. The editor finds the closing side; the text edits as text, bold
  * and links in it included, and the sides hide where markers hide.
  */
-import type { EnclosingSide } from '../core/inline/scan/enclosed';
-import { checkLocalName } from './block-shapes';
-import { checkPrefix, claimReader } from './inline-maker';
+import type { EnclosingSide } from '../../../core/inline/scan/enclosed';
+import { checkLocalName } from '../../../schema/block-shapes';
+import type { InlineConstructPolicy } from '../../../schema/inline-construct-policy';
+import { checkPrefix, claimReader } from '../../../schema/inline-maker';
 import {
 	madeInline,
 	type FunctionMatcher,
 	type Inline,
 	type MarkerSide,
 	type RegexMatcher
-} from './inline-type';
+} from '../../../schema/inline-type';
+import { wrapRanges } from './wrap-ranges';
 
 /** What a wrap's piece carries as `data`: what each side's `read` returned. */
 export interface WrapData<O, C> {
@@ -70,6 +72,20 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 		claim: () => null,
 		widget: null,
 		className: spec.class ?? null,
+		row: ROW,
 		encloses: { open: side(spec.open), close: side(spec.close) }
 	});
 }
+
+// ── Internal ─────────────────────────────────────────────────────────────────
+
+// A wrap keeps its sides when its text goes, and Enter in the text leaves it with the part before
+// the caret.
+const ROW: InlineConstructPolicy = {
+	edgeAffinity: 'two-stop',
+	autoUnwrapOnEmpty: false,
+	splitBehavior: 'close-first',
+	revealable: true,
+	prose: 'all',
+	wrap: wrapRanges
+};

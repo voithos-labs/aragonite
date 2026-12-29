@@ -1,6 +1,6 @@
 import type { NodeView } from '#lib/core/node-views.js';
 import { ownTrailingLineEnding, trimTrailingLineEnding } from '#lib/core/lines.js';
-import type { LeafRangeEdit } from '#lib/tree-operations/leaf-range.js';
+import type { LeafRangeEdit } from '#lib/schema/leaf-range-edit.js';
 
 /** Whether `edit` is `[start, end)` of `node` spliced with `typed`, nothing moved or cleaned. */
 export function isPlainSplice(

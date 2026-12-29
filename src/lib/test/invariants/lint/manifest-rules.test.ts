@@ -209,7 +209,7 @@ const REWRITE_MODULES: Record<string, string> = {
 	'src/lib/core/inline/format-toggle.ts': 'the format toggle',
 	'src/lib/core/inline/live-edit/read-back.ts':
 		'what a removing rewrite’s candidate shows, read where it is stored',
-	'src/lib/tree-operations/enclosed-range.ts':
+	'src/lib/components/blocks/wrap/wrap-ranges.ts':
 		'whether a range shows text beyond what a construct encloses, which decides if it goes'
 };
 

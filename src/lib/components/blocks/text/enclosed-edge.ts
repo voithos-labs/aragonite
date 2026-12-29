@@ -9,7 +9,7 @@ import type { InlineNode } from '../../../core/nodes';
 import { ENCLOSED_ATTR } from '../../../core/inline-render';
 import { hidingScreenOf } from '../../../browser/painted';
 import type { DeleteDirection } from '../../../browser/input';
-import { enclosingIn, type Enclosing } from '../../../schema/inline-construct-policy';
+import { wrapsIn, type WrapNode } from '../../../schema/inline-construct-policy';
 import type { Reading } from '../../../schema/reading';
 import { marksEmpty } from '../../../caret/edge-affinity';
 import type { NodeView } from '../../../core/node-views';
@@ -52,7 +52,7 @@ export interface EnclosedEdge {
 }
 
 export function createEnclosedEdge(deps: EnclosedEdgeDeps): EnclosedEdge {
-	const enclosing = () => enclosingIn(deps.getInlines);
+	const enclosing = () => wrapsIn(deps.getInlines);
 
 	function edgesAt(): HiddenEdges | null {
 		const screen = hidingScreenOf(deps.getEl());
@@ -74,7 +74,7 @@ export function createEnclosedEdge(deps: EnclosedEdgeDeps): EnclosedEdge {
 	}
 
 	/** Takes an empty construct whole, an undo step of its own. */
-	function remove({ start, end }: Enclosing): void {
+	function remove({ start, end }: WrapNode): void {
 		const node = deps.getNode();
 		void deps.writeText({
 			...rangeWrite(node, cutFromLeaf(node, { start, end }, deps.storedAs())),
@@ -87,7 +87,7 @@ export function createEnclosedEdge(deps: EnclosedEdgeDeps): EnclosedEdge {
 
 	function arrived(offset: number): void {
 		const last = deps.getInlines().at(-1)?.end ?? 0;
-		const past = (each: Enclosing) =>
+		const past = (each: WrapNode) =>
 			each.end === Math.min(offset, last) && each.content.start < each.content.end;
 		if (enclosing().some(past)) deps.caretMemory.noteOutside();
 	}

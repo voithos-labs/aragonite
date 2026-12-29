@@ -97,6 +97,9 @@ const ROUTES: Record<string, Shape[]> = {
 	'range-edit/host.ts': ['typed at a caret', 'a selection deleted']
 };
 
+// The edit itself, and the wrap's part of it, which hands each piece back to it.
+const IN_LEAF_REWRITES = ['tree-operations/leaf-range.ts', 'components/blocks/wrap/wrap-ranges.ts'];
+
 const DRAWN_RANGE_EDIT = /\b(?:replaceDrawnRange|drawnRangeWrite|selectionRemov(?:al|er))\s*\(/;
 const IN_LEAF_EDIT =
 	/\b(?:replaceRangeInLeaf|replaceDrawnRange|drawnRangeWrite|selectionRemov(?:al|er))\s*\(/;
@@ -118,7 +121,7 @@ describe('G4.280 every route into the in-leaf edit keeps a reference’s destina
 	const sources = collectEditorSources(LIBRARY_ROOTS)
 		.filter((file) => IN_LEAF_EDIT.test(file.code))
 		.map((file) => ({ path: file.relPath.replace(/^src\/lib\//, ''), code: file.code }))
-		.filter((file) => file.path !== 'tree-operations/leaf-range.ts');
+		.filter((file) => !IN_LEAF_REWRITES.includes(file.path));
 
 	it('names every file that calls the in-leaf edit, with the shapes of edit it makes', () => {
 		expect(sources.map((file) => file.path).sort()).toEqual(Object.keys(ROUTES).sort());
