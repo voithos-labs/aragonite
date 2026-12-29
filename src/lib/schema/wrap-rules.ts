@@ -82,7 +82,7 @@ export interface WrapSurface {
 		sideAtKey(): CaretSide;
 		pin(offset: number): void;
 	};
-	storedAs(): StoredAs;
+	readonly storedAs: () => StoredAs;
 	writeText(write: {
 		text: string;
 		caretAfter: number;
