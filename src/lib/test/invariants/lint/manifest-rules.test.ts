@@ -581,12 +581,14 @@ const MANIFESTS: ManifestRule[] = [
 		misses: ["el.querySelectorAll('.block')", at('x.svelte', "el.querySelectorAll('.md-marker')")]
 	},
 	{
-		id: 'G4.33 the live join and split rewrites each have exactly one caller',
+		id: 'G4.33 the live join and split rewrites have the declared callers',
 		population: (file) => !LIVE_REWRITE_HOMES.includes(file.relPath),
 		matches: /(?<![\w.])(cleanLiveJoinSeam|rebalanceLiveSplit)\s*\(/,
 		declared: {
 			'src/lib/tree-operations/leaf-range.ts': 'the one caller of the join rewrite',
-			'src/lib/tree-operations/node-ops.ts': 'the one caller of the split rewrite'
+			'src/lib/tree-operations/node-ops.ts': 'the one caller of the split rewrite for a block',
+			'src/lib/components/blocks/wrap/wrap-ranges.ts':
+				'the split of a wrap’s text, a leaf of its own, before the block’s split runs past it'
 		},
 		reason: 'a second caller of a live rewrite is a second opinion on what a join or split writes',
 		hits: ['cleanLiveJoinSeam(join) ?? literal'],

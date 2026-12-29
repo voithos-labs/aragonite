@@ -79,12 +79,11 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
-// A wrap keeps its sides when its text goes, and Enter in the text leaves it with the part before
-// the caret.
+// A wrap keeps its sides when its text goes; what a split does inside it is its rules' to say.
 const ROW: InlineConstructPolicy = {
 	edgeAffinity: 'two-stop',
 	autoUnwrapOnEmpty: false,
-	splitBehavior: 'close-first',
+	splitBehavior: 'plain',
 	revealable: true,
 	prose: 'all',
 	wrap: wrapRanges

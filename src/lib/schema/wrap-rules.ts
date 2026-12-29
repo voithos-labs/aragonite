@@ -37,4 +37,12 @@ export interface WrapRules {
 	): { node: NodeView; range: ContentRange };
 	/** One end of a range across blocks, moved out of a wrap whose text it cuts through. */
 	endpoint(end: JoinEndpoint, reading: Reading, side: 'head' | 'tail'): JoinEndpoint;
+	/** A split at `offset` inside a wrap's text, moved out of it: the closing side goes to the cut and
+	 *  the text from `past` follows it. Null where no wrap's text holds the cut. */
+	cut(
+		node: NodeView,
+		offset: number,
+		past: number,
+		reading: Reading
+	): { raw: string; offset: number } | null;
 }

@@ -57,7 +57,7 @@ import {
 import { writeKeepingTaskMarker } from './list/reconcile-task';
 import { fragmentReaderAt, type FragmentReader } from './list/task-paragraph';
 import { storedAsIn } from './stored-as';
-import { joinLeaves } from './leaf-range';
+import { joinLeaves, wrapRulesOf } from './leaf-range';
 
 // ── Split ──
 
@@ -181,7 +181,14 @@ export function splitHalves(
 ): { firstRaw: string; secondRaw: string; reopened: boolean; at: number } {
 	const lineEnding = trailingLineEnding(node.raw, bodyEnding);
 	const cut = cutPastLineEnding(getBlockKindDescriptor(node.kind), node, offset);
-	const taken = cutKeepingStructure(node, cut, stores.first.reading);
+	const { reading } = stores.first;
+	const moved = wrapRulesOf(node, reading)?.cut(node, Math.min(offset, cut), cut, reading);
+	if (moved) {
+		const leaf = { ...node, raw: moved.raw };
+		const halves = splitHalves(leaf, moved.offset, owner, bodyEnding, stores);
+		return { ...halves, reopened: true, at: offset };
+	}
+	const taken = cutKeepingStructure(node, cut, reading);
 	// A cut moved past a line ending still stands at the caller's offset in the text.
 	const at = taken.at === cut ? offset : taken.at;
 	// Both halves are escaped: either can collide with the container's syntax alone (a stranded

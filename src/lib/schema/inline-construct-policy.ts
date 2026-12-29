@@ -70,11 +70,10 @@ export interface InlineConstructPolicy {
 export type InlineProseExtent = 'none' | 'content' | 'all';
 
 /** How a cut inside the construct treats it. `close-and-reopen` closes it before the cut and reopens
- *  it after (Enter, a pending mark, a live delete), `close-first` closes it before the cut and leaves
- *  the text after it plain, `plain` leaves the literal cut, and `whole` means
+ *  it after (Enter, a pending mark, a live delete), `plain` leaves the literal cut, and `whole` means
  *  no part stands alone: Enter moves the cut to its nearer edge, and a delete whose every cut
  *  unmakes it takes it whole (live-mode.md § 4.4). */
-export type SplitBehavior = 'close-and-reopen' | 'close-first' | 'whole' | 'plain';
+export type SplitBehavior = 'close-and-reopen' | 'whole' | 'plain';
 
 /** `card`: the link card edits the text and the destination, the only way in a mode that hides
  *  the URL (`docs/design/live-mode.md` § 4.6 The link card). */

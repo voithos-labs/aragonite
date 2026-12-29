@@ -8,6 +8,7 @@ import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
 import { readInline } from '#lib/core/inline/scan/index.js';
+import { inlineDescendants } from '#lib/core/inline/walk.js';
 import { CONTENT_VISIBILITY, renderedText } from '#lib/core/inline/visibility.js';
 import { toggleInlineFormat } from '#lib/core/inline/format-toggle.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
@@ -108,6 +109,8 @@ describe('a range over the text a wrap holds', () => {
 		['mid bold in the text', 'a ⟨x **ve|ry** y⟩ z', 'a ⟨x **ve**⟩', '**ry** y z'],
 		['in a bold around it', 'a **⟨ve|ry⟩ b** z', 'a **⟨ve⟩**', '**ry b** z'],
 		['at the start of the text', 'a ⟨|big⟩ dog', 'a ', '⟨big⟩ dog'],
+		['past the opener of a bold that starts the text', 'a ⟨**|big**⟩ dog', 'a ', '⟨**big**⟩ dog'],
+		['mid word in two runs round it', 'a ***⟨v|e*r*y⟩ b***', 'a ***⟨v⟩***', '***e*r*y b***'],
 		['at the end of the text', 'a ⟨big|⟩ dog', 'a ⟨big⟩', ' dog'],
 		['where there is no text', 'a ⟨|⟩ dog', 'a ⟨⟩', ' dog'],
 		['at the end of a line that ends with it', 'a ⟨big|⟩', 'a ⟨big⟩', '']
@@ -149,11 +152,17 @@ const WORDS = [
 	'⟨one⟩',
 	'⟨a **b** c⟩',
 	'⟨⟩',
-	'x⟨y⟩z'
+	'x⟨y⟩z',
+	'⟨**g**⟩'
 ];
 const line = fc
 	.array(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 5 })
 	.map((words) => words.join(' '));
+// A run in the text inside two round it, whose every cut rewrites the runs before it.
+const nestedLine = fc.oneof(
+	line,
+	line.map((words) => `***⟨c*d*e⟩ f*** ${words}`)
+);
 const source = fc
 	.array(line, { minLength: 1, maxLength: 2 })
 	.map((lines) => sides(lines.map((each) => `${each}\n`).join('\n')));
@@ -169,7 +178,8 @@ const lettersOf = (text: string) => {
 function* wrapsIn(text: string) {
 	for (const block of text.matchAll(/[^\n]+/g)) {
 		const nodes = readInline(block[0], 0, block[0].length, live.resolver, live.grammar);
-		for (const node of nodes) if (node.content) yield { at: block.index, ...node.content };
+		for (const node of inlineDescendants(nodes))
+			if (node.content) yield { at: block.index, ...node.content };
 	}
 }
 
@@ -207,9 +217,49 @@ describe('any range over wraps', () => {
 		);
 	});
 
+	// Miss-analysis: Enter had rows for one run in the text or round it, and nothing asked any place
+	// in any wrap, so a place the split couldn't balance left a side on each half.
+	it.each(['Enter', 'a paste of two blocks'])(
+		'%s in one leaves it whole on the first half',
+		(route) => {
+			fc.assert(
+				fc.property(nestedLine, fc.nat(), (words, n) => {
+					const node = paragraph(words);
+					const stops = [...node.raw.matchAll(/<alt>|<\/alt><!--.*?-->|\*+|`|[\s\S]/gu)].map(
+						(m) => m.index
+					);
+					const at = stops[n % stops.length];
+					const { firstRaw, secondRaw } = splitHalves(
+						node,
+						at,
+						undefined,
+						'\n',
+						topLevelSplit(node, live)
+					);
+					const pasted = () =>
+						editRange(
+							node.raw,
+							{ from: at, to: at },
+							{ paste: 'P\n\nQ', plain: false, holds: 'text' },
+							'live',
+							{
+								...rangeHost(live),
+								transformPaste: (text) => text
+							}
+						).source;
+					const left = route === 'Enter' ? `${firstRaw}\n${secondRaw}` : pasted();
+					expect(count(left, OPEN), JSON.stringify(left)).toBe(count(node.raw, OPEN));
+					expect([...wrapsIn(left)].length, JSON.stringify(left)).toBe(count(node.raw, OPEN));
+				}),
+				{ seed: SEED, numRuns: 300 }
+			);
+		}
+	);
+
+	// Miss-analysis: no word put a run round a wrap and more, so no delete rewrote bytes before it.
 	it('a word or line delete keeps every one', () => {
 		fc.assert(
-			fc.property(line, fc.nat(), fc.nat(), (words, a, b) => {
+			fc.property(nestedLine, fc.nat(), fc.nat(), (words, a, b) => {
 				const node = paragraph(words);
 				const stops = [...node.raw.matchAll(/<alt>|<\/alt><!--.*?-->|\*+|`|[\s\S]/gu)].map(
 					(m) => m.index

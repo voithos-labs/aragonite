@@ -74,13 +74,14 @@ Field by field:
 
 - `edgeAffinity`: which side of the delimiters a typed byte lands on (§ 4.2).
 - `autoUnwrapOnEmpty`: whether emptying the construct takes its delimiters with it (§ 4.4).
-- `splitBehavior`: what a cut inside it does, whether it's Enter (§ 4.4), a pending mark stepping out of it (§ 4.3) or a delete through it (§ 4.5). `close-and-reopen` closes it before the cut and reopens it after, `close-first` (a wrap) closes it before the cut and leaves the text after it plain, and `plain` leaves the literal cut. `whole` (an autolink, an escape) says no part of the construct stands alone: Enter moves the cut to its nearer edge, and a delete whose every cut unmakes it takes it whole. A widget no row covers (a plugin's emoji or formula, an entity, a `<br>`) moves a cut the same way.
+- `splitBehavior`: what a cut inside it does, whether it's Enter (§ 4.4), a pending mark stepping out of it (§ 4.3) or a delete through it (§ 4.5). `close-and-reopen` closes it before the cut and reopens it after, and `plain` leaves the literal cut. `whole` (an autolink, an escape) says no part of the construct stands alone: Enter moves the cut to its nearer edge, and a delete whose every cut unmakes it takes it whole. A widget no row covers (a plugin's emoji or formula, an entity, a `<br>`) moves a cut the same way.
 - `revealable`: whether preview-inline may show its markers when the caret enters.
 - `followEdit`: whether a click follows the construct, and how "Edit link" and Mod+K edit it then. A link and an autolink both say `'card'`, which opens the link card (§ 4.6). The follow path reads this too, so nothing follows that can't be edited.
 - `prose`: how much of the construct is text the author writes, which decides where a trigger like `#` may open the inline menu. All of it (bold), only its content (a link's text, not its URL), or none (a code span, an image). A kind whose row declares no `prose`, or that has no row at all, counts as all of it, unless it's an inline widget (a plugin's formula), which counts as none.
+- `wrap`: a wrap's own rules for a range, a split and the keys at its edge (`schema/wrap-rules.ts`), which its maker brings, so an app with no wrap doesn't load them.
 - `mark`: what a format chord writes for it. The delimiter run, the rank it nests at when one insertion carries several marks, the command that toggles it, and a wrap function for a kind whose delimiters depend on what they enclose (a code span sizes its backtick fence past the longest run inside it).
 
-The split rebalancer (§ 4.4) and the join cleaner (§ 4.5) are one function each for every construct, reading these rows (`core/inline/live-edit/`). Each has exactly one caller: the rebalancer's is `tree-operations/node-ops.ts`, the cleaner's `tree-operations/leaf-range.ts`.
+The split rebalancer (§ 4.4) and the join cleaner (§ 4.5) are one function each for every construct, reading these rows (`core/inline/live-edit/`). Each has one caller for a block, `tree-operations/node-ops.ts` for the rebalancer and `tree-operations/leaf-range.ts` for the cleaner. A wrap's split also calls the rebalancer, on the text inside it.
 
 Two things stay outside the table on purpose, and a lint records both with their reasons so they can't drift:
 
@@ -259,7 +260,7 @@ rebalanceLiveSplit(image, 5, 'a ![a\n', 'lt](i.png) b\n', stores); // null: a pl
 - Each half has to re-parse to one prose block that a reload of the file would keep, read where it lands: whitespace-only halves are refused, a boundary space may move outside the runs, and only terminal whitespace the screen never painted may drop. So in a to-do item, a `# **bo**` half above the cut is read behind the checkbox, where it stays text (not a heading), just as it was before the cut.
 - In a list item the second half becomes the first line of a new item, and that item takes the marker its bytes read as. `- **bo ld**` cut after `bo` writes `- **bo**` and `-  **ld**`: the space stays (live drops only what it never showed), the new item's marker is `-  `, and the tree matches a reload. Source mode does the same with `- a b` cut after `a`.
 - A `whole` kind (autolink, escape) has no interior for a cut to land in at all. Two halves of a URL are not two URLs, and half an escape is a literal backslash, so the cut moves to its nearer edge and one half takes the construct whole, every byte kept (which is what rules out the alternative, dropping the delimiter pair). A hard break is `plain`: its moved cut doesn't parse back, so there the literal cut stands.
-- Enter in a wrap's text leaves the wrap with the first half and the rest plain. At either end of the text, and in an empty one, it stays whole.
+- Enter in a wrap's text leaves the wrap with the first half and the rest plain. At either end of the text, and in an empty one, it stays whole. A paste of several blocks into the text splits it the same way.
 - A side left with no content takes the whole construct rather than a pair enclosing nothing.
 
 Then the destructive presses (`live` as in § 2; `store` says where the block keeps its bytes, see § 4.5):

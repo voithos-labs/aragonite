@@ -82,9 +82,7 @@ export function rebalanceLiveSplit(
 		assemble(bytes, seam),
 		assembleSpaceOutside(bytes, seam),
 		assembleDroppingTerminalTrivia(bytes, seam),
-		stores.behind && !chain.some((link) => link.closesFirst)
-			? assembleInChordMarkers(bytes, seam, chain)
-			: null
+		stores.behind ? assembleInChordMarkers(bytes, seam, chain) : null
 	];
 	for (const candidate of candidates) {
 		// The dropped bytes are the check's business, not the caller's: what the caller gets back
@@ -105,12 +103,12 @@ export function cutOutsideWhole(node: NodeView, offset: number, reading: Reading
 	return wholeConstructEdge(inlines, offset, node.raw, reading.grammar) ?? offset;
 }
 
-/** Where a cut at `offset` of `node` falls: outside a construct whose enclosed text it stands at an
- *  end of, and at the text start past only hidden openers, a first half with no text in it. */
+/** Where a cut at `offset` of `node` falls: outside a wrap whose text it stands at an end of, and at
+ *  the text start past only hidden openers, since the first half would hold none of the text. */
 export function cutPastHiddenOpeners(node: NodeView, offset: number, reading: Reading): number {
 	if (!reading.hidesDelimitersAtCaret() || !isProseKind(node.kind)) return offset;
 	const { start, end } = getContentRange(node);
-	// At either end of the text a construct encloses, the construct stays whole.
+	// At either end of a wrap's text the wrap stays whole.
 	const edge = wrapsIn(() =>
 		readInline(node.raw, start, end, reading.resolver, reading.grammar)
 	).find(({ content }) => offset === content.end || offset === content.start);
@@ -264,10 +262,8 @@ export function splittableChainAt(
 		if (!holds(node)) continue;
 		const content = constructContentRange(node);
 		if (!content) return null;
-		const closesFirst = splitsFirst(node);
-		if (!closesFirst && !closesAndReopens(node.kind)) return null;
+		if (!closesAndReopens(node.kind)) return null;
 		chain.push({
-			...(closesFirst && { closesFirst }),
 			kind: node.kind,
 			start: node.start,
 			end: node.end,
@@ -279,10 +275,6 @@ export function splittableChainAt(
 }
 
 // ── Candidates ───────────────────────────────────────────────────────────────
-
-/** Whether a cut in `node` leaves it with the first half, the text after the cut plain. */
-const splitsFirst = (node: InlineNode) =>
-	getInlineConstructPolicy(node.kind)?.splitBehavior === 'close-first';
 
 interface SeamParts {
 	/** Bytes before the cut, the block's own marker prefix included. */
@@ -306,19 +298,8 @@ interface RebalancedHalves {
  *  enclosing nothing. */
 function seamParts(bytes: SplitBytes, chain: readonly CutConstruct[], offset: number): SeamParts {
 	const left = closeBefore(bytes.raw, chain, offset);
-	const closed = chain.filter((link) => link.closesFirst);
-	const right = reopenAfter(
-		bytes.raw,
-		chain.filter((link) => !link.closesFirst),
-		bytes.cut
-	);
-	// The second half leaves out each closer the first half wrote.
-	let [tail, from] = ['', right.start];
-	for (const link of [...closed].reverse()) {
-		tail += bytes.raw.slice(from, link.contentEnd);
-		from = link.end;
-	}
-	tail += bytes.raw.slice(from, bytes.contentEnd);
+	const right = reopenAfter(bytes.raw, chain, bytes.cut);
+	const tail = bytes.raw.slice(right.start, bytes.contentEnd);
 	// A line ending right past the closers ends the first half, as a cut on a line ending does.
 	const ended = right.openers === '' ? (/^\r?\n/.exec(tail)?.[0] ?? '') : '';
 	return {

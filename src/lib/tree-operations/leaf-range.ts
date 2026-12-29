@@ -52,7 +52,7 @@ export function replaceRangeInLeaf(
 	store: StoredAs
 ): LeafRangeEdit {
 	return (
-		wrapsOf(node, store.reading)?.replace(node, range, typed, store, 'beyond') ??
+		wrapRulesOf(node, store.reading)?.replace(node, range, typed, store, 'beyond') ??
 		replaceAsText(node, range, typed, store)
 	);
 }
@@ -65,7 +65,7 @@ export function deleteSpanInLeaf(
 	store: StoredAs
 ): LeafRangeEdit {
 	return (
-		wrapsOf(node, store.reading)?.replace(node, range, '', store, 'never') ??
+		wrapRulesOf(node, store.reading)?.replace(node, range, '', store, 'never') ??
 		replaceDrawnRange(node, range, '', store)
 	);
 }
@@ -73,13 +73,13 @@ export function deleteSpanInLeaf(
 /** `node`'s text without `range`, every wrap whose text it covers with it. */
 export function cutFromLeaf(node: NodeView, range: ContentRange, store: StoredAs): LeafRangeEdit {
 	return (
-		wrapsOf(node, store.reading)?.replace(node, range, '', store, 'covered') ??
+		wrapRulesOf(node, store.reading)?.replace(node, range, '', store, 'covered') ??
 		replaceAsText(node, range, '', store)
 	);
 }
 
 /** The rules of the wraps in `node` where their sides are hidden, null where it holds none. */
-const wrapsOf = (node: NodeView, reading: Reading): WrapRules | null =>
+export const wrapRulesOf = (node: NodeView, reading: Reading): WrapRules | null =>
 	reading.hidesDelimitersAtCaret() ? wrapRulesIn(() => resolvedInlineContent(node, reading)) : null;
 
 /** `range` replaced with no wrap in or across it: what `replaceRangeInLeaf` does in any other leaf. */
@@ -146,7 +146,7 @@ function wholeTextInside(
 	const content = getContentRange(node);
 	if (content.start >= content.end) return null;
 	const covers = range.start <= content.start && range.end >= content.end;
-	if (!covers && !wrapsOf(node, reading)?.coversShown(node, range, reading)) return null;
+	if (!covers && !wrapRulesOf(node, reading)?.coversShown(node, range, reading)) return null;
 	let { start, end } = content;
 	// Pre-order is outermost first, so each run around the whole text steps in to the next.
 	for (const inline of inlineDescendants(resolvedInlineContent(node, reading))) {
@@ -242,7 +242,7 @@ export function bytesLeavingLeaf(
 	// A cut of the block's whole text takes every marker side in it, so the piece carries them all.
 	const { node, range } = wholeTextInside(whole, drawn, store)
 		? { node: whole, range: overContent(whole, drawn) }
-		: (wrapsOf(whole, store.reading)?.leaving(whole, drawn, store.reading, alone) ??
+		: (wrapRulesOf(whole, store.reading)?.leaving(whole, drawn, store.reading, alone) ??
 			withoutKeptSides(whole, drawn, store.reading, alone));
 	// Cut inside the text: the cleanup reads no side that starts in a heading's marker.
 	const content = getContentRange(node);
@@ -275,8 +275,8 @@ export function joinLeaves(
 	lineEnding: LineEnding
 ): Pick<CleanedJoin, 'raw' | 'seam'> {
 	const { reading } = store;
-	const from = wrapsOf(head.node, reading)?.endpoint(head, reading, 'head') ?? head;
-	const to = wrapsOf(tail.node, reading)?.endpoint(tail, reading, 'tail') ?? tail;
+	const from = wrapRulesOf(head.node, reading)?.endpoint(head, reading, 'head') ?? head;
+	const to = wrapRulesOf(tail.node, reading)?.endpoint(tail, reading, 'tail') ?? tail;
 	const writeTail = (bytes: string) => normalizeOwnRaw(to.node, bytes, lineEnding);
 	return withTyped(cleanJoin(from, to, typed, store, writeTail).joined, typed);
 }
