@@ -236,6 +236,15 @@ test.describe('what a click in the grey leaves alone', () => {
 				await expect(pictureUi(page)).toHaveCount(0);
 			});
 
+	for (const side of ['left', 'above'] as const)
+		test(`${side}: a drag that stays in the grey selects no picture`, async ({ page }) => {
+			const editor = await open(page, [SMALL, FRAMES.tall]);
+			const from = await grey(page, side);
+			await dragBetweenPoints(page, from, { x: from.x + 40, y: from.y });
+			await expect.poll(() => caretPath(editor)).toEqual([1, 1]);
+			await expect(pictureUi(page)).toHaveCount(0);
+		});
+
 	test('the caption, an arrow and a dot of the slide shown: no picture is selected', async ({
 		page
 	}) => {

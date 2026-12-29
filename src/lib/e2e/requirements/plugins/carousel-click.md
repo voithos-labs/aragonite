@@ -21,6 +21,7 @@ put a caret in the slide. Driven on `/test/plugins?seed=carousel` in live mode.
 - Reading mode: nothing is selected
 - Shift+click left or right of the picture: a range from the caret to that side
 - A drag from the grey out of the carousel, the picture selected first or not: a range
+- A drag that stays in the grey: the picture isn't selected
 - The caption, a dot and an arrow select no picture, and the `+` leaves a caret beside one alone
 
 ## Miss-analysis
