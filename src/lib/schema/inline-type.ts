@@ -5,8 +5,7 @@
  * drawing on the editor's grammar, so another editor on the page reads the same bytes without it.
  */
 import type { AnyInlineKind, InlineNode, PluginInlineKind } from '../core/nodes';
-import type { InlineHandler } from '../core/inline/scan/plugin-syntax';
-import type { EnclosingSide } from '../core/inline/scan/enclosed';
+import type { ClaimRange, InlineHandler } from '../core/inline/scan/plugin-syntax';
 import type { WidgetEntry } from '../core/inline/inline-widgets';
 import type { Mode } from '../presentation-mode';
 import type { Block, InlineType } from './doc-view';
@@ -185,7 +184,13 @@ export interface InlineMaking {
 	/** Bytes the construct reads, which the published checks parse and drive. */
 	readonly samples: readonly string[];
 	/** The node claimed at `pos` in `[pos, end)`; a widget's or a class's takes `kind`. */
-	claim(raw: string, pos: number, end: number, kind: PluginInlineKind): InlineNode | null;
+	claim(
+		raw: string,
+		pos: number,
+		end: number,
+		kind: PluginInlineKind,
+		range: ClaimRange
+	): InlineNode | null;
 	/** A widget's entry, its plugin named at install; null for the other arms. */
 	readonly widget:
 		(Omit<WidgetEntry, 'own'> & { own: Omit<NonNullable<WidgetEntry['own']>, 'plugin'> }) | null;
@@ -200,8 +205,6 @@ export interface InlineMaking {
 	readonly pairKey?: (data: unknown) => string;
 	/** The row it edits by, where its maker writes one. */
 	readonly row?: InlineConstructPolicy;
-	/** The sides of a construct that encloses text; the scan reads it, not `claim`. */
-	readonly encloses?: { readonly open: EnclosingSide; readonly close: EnclosingSide };
 }
 
 /** What `mark()` built: its run, the element its text is drawn in, and its toggle. */
@@ -233,8 +236,6 @@ export interface InstalledInline {
 	readonly mark: Omit<MarkMaking, 'toggle'> | null;
 	/** A marker side's text side; null for any other construct. */
 	readonly marker: 'after' | 'before' | null;
-	/** Whether it encloses text (`wrap`). */
-	readonly encloses?: true;
 	/** Tried after every other construct on its character (the generic `:text[]` directive). */
 	readonly fallback?: true;
 }
@@ -307,8 +308,7 @@ export function installInlines(
 					? null
 					: {
 							prefix: making.prefix,
-							recognizer: (raw, pos, end) => making.claim(raw, pos, end, kind),
-							...(making.encloses && { encloses: { kind, ...making.encloses } })
+							recognizer: (raw, pos, end, range) => making.claim(raw, pos, end, kind, range)
 						},
 				pair: making.pair,
 				after: making.after,
@@ -318,8 +318,7 @@ export function installInlines(
 				className: making.className,
 				follow: making.follow ? { run: making.follow, plugin } : null,
 				mark: mark && { marker: mark.marker, tag: mark.tag, className: mark.className },
-				marker: making.marker ?? null,
-				...(making.encloses && { encloses: true })
+				marker: making.marker ?? null
 			});
 		}
 	}

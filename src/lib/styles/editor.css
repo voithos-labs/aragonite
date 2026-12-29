@@ -838,7 +838,7 @@
 		[data-presentation^='preview-'],
 		[data-presentation='live']
 	)
-	[data-enclosed]:empty::before {
+	[data-wrap]:empty::before {
 	content: '';
 	display: inline-block;
 	width: 0.5em;
@@ -848,7 +848,7 @@
 	opacity: var(--syntax-marker-dim, 0.65);
 }
 
-:where(.editor) [data-enclosed][data-marked]::before {
+:where(.editor) [data-wrap][data-marked]::before {
 	background: var(--color-selection);
 }
 

@@ -15,7 +15,7 @@ import {
 	familyHidesText,
 	previewInlineReveal
 } from '../core/inline/visibility';
-import { ENCLOSED_ATTR } from '../core/inline-render';
+import { WRAP_ATTR } from '../core/inline-render';
 import { recordCanonicalCaretCheck } from '../perf/instruments';
 import { splitsLineEndingPair } from '../core/line-ending-pairs';
 import {
@@ -204,13 +204,13 @@ export function chromeFreeText(container: ParentNode): string {
 /** Whether the empty-construct override paints: the `data-content-empty` condition, never read off
  *  the attribute it sets. An empty construct that encloses text draws a mark of its own instead. */
 export function holdsOnlyMarkerChrome(container: ParentNode): boolean {
-	return isBareChrome(container) && !container.querySelector(`[${ENCLOSED_ATTR}]`);
+	return isBareChrome(container) && !container.querySelector(`[${WRAP_ATTR}]`);
 }
 
 /** Whether `container` shows nothing but the mark of a construct with no text in it, which leaves
  *  the caret no text to stand in. */
 export function showsOnlyEmptyEnclosed(container: ParentNode): boolean {
-	return container.querySelector(`[${ENCLOSED_ATTR}]`) !== null && isBareChrome(container);
+	return container.querySelector(`[${WRAP_ATTR}]`) !== null && isBareChrome(container);
 }
 
 function isBareChrome(container: ParentNode): boolean {

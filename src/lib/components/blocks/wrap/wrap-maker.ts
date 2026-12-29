@@ -3,7 +3,6 @@
  * construct that holds the text. The editor finds the closing side; the text edits as text, bold
  * and links in it included, and the sides hide where markers hide.
  */
-import type { EnclosingSide } from '../../../core/inline/scan/enclosed';
 import { checkLocalName } from '../../../schema/block-shapes';
 import type { InlineConstructPolicy } from '../../../schema/inline-construct-policy';
 import { checkPrefix, claimReader } from '../../../schema/inline-maker';
@@ -15,6 +14,7 @@ import {
 	type RegexMatcher
 } from '../../../schema/inline-type';
 import { wrapRanges } from './wrap-ranges';
+import { readWrap, type WrapSide } from './wrap-reader';
 
 /** What a wrap's piece carries as `data`: what each side's `read` returned. */
 export interface WrapData<O, C> {
@@ -57,10 +57,11 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 	};
 	checkPrefix(spec.open.prefix, refuse);
 	if (spec.close.prefix === '') refuse('the closing side needs a prefix to be looked for by');
-	const side = (each: MarkerSide<unknown>): EnclosingSide => ({
+	const side = (each: MarkerSide<unknown>): WrapSide => ({
 		prefix: each.prefix,
 		take: claimReader(each)
 	});
+	const sides = { open: side(spec.open), close: side(spec.close) };
 	return madeInline({
 		local: spec.name,
 		label: spec.label,
@@ -69,11 +70,10 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 		pair: false,
 		split: 'plain',
 		samples: [spec.sample ?? []].flat(),
-		claim: () => null,
+		claim: (raw, pos, end, kind, range) => readWrap(sides, raw, pos, end, kind, range),
 		widget: null,
 		className: spec.class ?? null,
-		row: ROW,
-		encloses: { open: side(spec.open), close: side(spec.close) }
+		row: ROW
 	});
 }
 

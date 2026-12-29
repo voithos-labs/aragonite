@@ -7,7 +7,7 @@
 
 import { lineEndNearest } from '../../../browser/visual-lines';
 import { CODE_CHIP } from '../../../caret/drawn-caret-measure';
-import { ENCLOSED_ATTR } from '../../../core/inline-render';
+import { WRAP_ATTR } from '../../../core/inline-render';
 
 export type ClickSide = 'fresh' | 'inside' | 'before' | 'after' | null;
 
@@ -28,7 +28,7 @@ const REACH = 8;
 /** Which side of a chip on the press's line it hit: in its box, or beside it; null away from every
  *  chip. Either only counts where the caret landed at that chip's edge. */
 function chipSide(el: HTMLElement, x: number, y: number): ClickSide {
-	for (const chip of el.querySelectorAll<HTMLElement>(`${CODE_CHIP}, [${ENCLOSED_ATTR}]`)) {
+	for (const chip of el.querySelectorAll<HTMLElement>(`${CODE_CHIP}, [${WRAP_ATTR}]`)) {
 		const box = [...chip.getClientRects()].find((r) => y >= r.top && y <= r.bottom);
 		if (!box || x < box.left - REACH || x > box.right + REACH) continue;
 		return x < box.left ? 'before' : x > box.right ? 'after' : 'inside';

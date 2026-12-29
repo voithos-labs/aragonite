@@ -6,7 +6,7 @@
 
 import type { CaretMemory } from '../../../caret/caret-memory';
 import type { InlineNode } from '../../../core/nodes';
-import { ENCLOSED_ATTR } from '../../../core/inline-render';
+import { WRAP_ATTR } from '../../../core/inline-render';
 import { hidingScreenOf } from '../../../browser/painted';
 import type { DeleteDirection } from '../../../browser/input';
 import { wrapsIn, type WrapNode } from '../../../schema/inline-construct-policy';
@@ -66,7 +66,7 @@ export function createEnclosedEdge(deps: EnclosedEdgeDeps): EnclosedEdge {
 		const caret = deps.getCaret();
 		const side = deps.caretMemory.side();
 		const holding = caret === null ? null : (edgesAt()?.enclosing(caret, side) ?? null);
-		el.querySelectorAll(`[${ENCLOSED_ATTR}]`).forEach((drawn, i) => {
+		el.querySelectorAll(`[${WRAP_ATTR}]`).forEach((drawn, i) => {
 			const holds = holding !== null && all[i]?.start === holding.start;
 			drawn.toggleAttribute(HOLDS_CARET_ATTR, holds);
 			drawn.toggleAttribute(MARKED_ATTR, holds && marksEmpty(side));

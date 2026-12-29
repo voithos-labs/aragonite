@@ -24,12 +24,11 @@ import { checkClaim, stampClaim } from './claims';
 import { backtickRuns } from './code-span';
 import type { LinkReferenceResolver } from './definitions';
 import { DelimiterStack, type Delimiter } from './emphasis';
-import { enclosedReader, type Enclosed, type EnclosingSides } from './enclosed';
 import { matchCharRef } from './entities';
 import { labelEnd, labelKey, readInlineTail, STILL_OPEN } from './link-grammar';
 import { rawHtmlReader } from './raw-html';
 import { inlineTable, type InlineTable } from './inline-table';
-import type { InlineHandler } from './plugin-syntax';
+import type { ClaimRange, InlineHandler } from './plugin-syntax';
 import { readSizeHint } from './size-hint';
 import { closeWrapper, openWrapper, token, type Token } from './token';
 
@@ -93,8 +92,8 @@ interface Readers {
 	next: (from: number) => number;
 	rawHtml: (pos: number) => number;
 	closers?: (from: number, length: number) => number;
-	/** Each enclosing construct's reader, which remembers where its sides stand. */
-	enclosed?: Map<EnclosingSides, (pos: number) => Enclosed | null>;
+	/** What the range's claims keep between them (`ClaimRange.once`). */
+	kept?: Map<object, unknown>;
 	/** The one probe the range's brackets are asked through; probes never nest. */
 	probe?: Scan;
 	/** The last question a probe answered, which a bare url and the claim after it both ask. */
@@ -127,7 +126,7 @@ function holdsLinkTail(raw: string, from: number, until: number): boolean {
 /** Whether a plugin prefix opens the same bracket a built-in link or image opens. */
 const opensBuiltinBracket = (prefix: string) => prefix[0] === '[' || prefix.startsWith('![');
 
-export class Scan {
+export class Scan implements ClaimRange {
 	readonly tokens: Token[] = [];
 	readonly shapes: Shape[] = [];
 	private readonly delimiters = new DelimiterStack();
@@ -216,8 +215,7 @@ export class Scan {
 		const claimed = this.handlerClaim(pos);
 		if (!claimed) return 0;
 		checkClaim(claimed.node, claimed.handler.prefix, pos, this.end);
-		// The text an enclosing construct holds is the editor's own reading, so nothing in it is stamped.
-		if (!claimed.handler.encloses) stampClaim(claimed.node, claimed.handler);
+		stampClaim(claimed.node, claimed.handler);
 		return this.leaf(claimed.node);
 	}
 
@@ -228,9 +226,7 @@ export class Scan {
 			// A probe reads a bracket claim as the brackets it spells, so probes never nest.
 			if (bracket && this.isProbe) continue;
 			if (pos + prefix.length > this.end || !this.raw.startsWith(prefix, pos)) continue;
-			const node = handler.encloses
-				? this.enclosed(handler.encloses, pos)
-				: handler.recognizer(this.raw, pos, this.end);
+			const node = handler.recognizer(this.raw, pos, this.end, this);
 			if (!node) continue;
 			// The editor declines for the plugin where a built-in link or image closes in its claim.
 			if (bracket && this.builtinCompletes(pos, node.end)) return null;
@@ -239,24 +235,17 @@ export class Scan {
 		return null;
 	}
 
-	/** The construct opening at `pos`, its text read as inline content of its own, so no run or
-	 *  bracket pairs across its edges. */
-	private enclosed(sides: EnclosingSides, pos: number): InlineNode | null {
-		const { raw, end, readers } = this;
-		readers.enclosed ??= new Map();
-		let reader = readers.enclosed.get(sides);
-		if (!reader) readers.enclosed.set(sides, (reader = enclosedReader(raw, end, sides)));
-		const found = reader(pos);
-		if (!found) return null;
-		const { start, end: to } = found.content;
-		const inner = new Scan(raw, start, to, this.resolver, this.grammar);
-		const read = start < to && !this.isProbe ? inner.run() : inner;
-		return {
-			kind: sides.kind,
-			start: pos,
-			...found,
-			children: buildTree(raw, read.tokens, read.shapes)
-		};
+	once<T>(key: object, make: () => T): T {
+		const kept = (this.readers.kept ??= new Map());
+		if (!kept.has(key)) kept.set(key, make());
+		return kept.get(key) as T;
+	}
+
+	inlinesOf(from: number, to: number): InlineNode[] {
+		// A probe asks only where the claim ends.
+		if (this.isProbe || from >= to) return [];
+		const { tokens, shapes } = new Scan(this.raw, from, to, this.resolver, this.grammar).run();
+		return buildTree(this.raw, tokens, shapes);
 	}
 
 	private builtinCompletes(pos: number, until: number): boolean {

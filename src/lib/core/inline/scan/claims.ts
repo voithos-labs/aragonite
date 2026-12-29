@@ -18,6 +18,8 @@ export function checkClaim(node: InlineNode, prefix: string, pos: number, end: n
 /** Marks every built-in node the handler built, so the editor's writers keep its syntax; an
  *  `inline()` construct sets its node's claim itself, its writer bound to the node's data. */
 export function stampClaim(node: InlineNode, handler: InlineHandler): void {
+	// The text a wrap holds is the editor's own reading, so nothing in it is the handler's.
+	if (node.content) return;
 	const claim = node.syntaxClaim ?? { prefix: handler.prefix };
 	for (const inline of inlineDescendants([node])) {
 		if (isBuiltinInlineKind(inline.kind)) inline.syntaxClaim = claim;
