@@ -66,20 +66,6 @@ Hmmm still have to demo. One sec. #pita
 > > Wise as you will have become, so full of experience,
 > > you’ll have understood by then what these Ithakas mean.
 
-:::carousel the road to Ithaka
-
-![Laistrygonians. they throw rocks](/demo/laistrygonians.jpg)
-
-![Cyclops. seems nice](/demo/cyclops.jpg)
-
-![Poseidon, in a mood](/demo/poseidon.jpg)
-
-![a harbor. finally](/demo/harbor.jpg)
-
-![Ithaka. worth it](/demo/ithaka.jpg)
-
-:::
-
 
 ## what is?
 who **am** i, *where* do i come from, and where am ~~i~~ going? `system reboot`. `searching...` 
@@ -275,3 +261,20 @@ xychart-beta
     y-axis "10x Engineer Units" 0 --> 1000
     line [5, 40, 160, 480, 950, 0, 0]
 ```
+
+
+## Philosophical Debate
+
+Plato means “broad” in Greek.
+
+There are recorded instances in Aristotle's notes of Plato settling debates by standing up and flexing.
+
+He was an Olympic gold medal wrestler.
+
+:::carousel how greeks argue
+
+![](/demo/plato-please.jpg)
+
+![](/demo/plato-flexing.jpg)
+
+:::

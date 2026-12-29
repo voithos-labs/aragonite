@@ -13,7 +13,7 @@ browser pulls the scroll up to fit that shorter list and never gives it back (VR
 Fixture: a hundred and fifty blocks of paragraphs, quotes and lists (the quotes and lists matter,
 each one lays out its own list as it mounts), then the swapping block last. Run in the plugins
 harness with the editor scrolling itself and again with the page box around it scrolling
-(`?scroll=host`), plus the showcase at `/` as is. Every test gets to the bottom with the mouse
+(`?scroll=host`), plus the showcase's own document up to its last diagram, in live mode. Every test gets to the bottom with the mouse
 wheel, in short steps, so every block on the way is measured. One more document ends inside a
 three-hundred-item list, with the diagram in its last item, so the blocks that mount are that
 list's own items rather than the document's.
@@ -23,10 +23,10 @@ list's own items rather than the document's.
 - The diagram's Edit button: the scroll container ends at its new bottom and the source card is
   fully in view
 - A double click on the diagram: the same. It opens the source through the Edit button's own
-  path, so it runs on the showcase only
+  path, so it runs on the showcase's document only
 - Collapsing an open details block with its toggle: the same
 - The Edit button on a diagram in the last item of a long list: the same, in both scroll modes
-- The first two on the showcase itself, which is where this was reported
+- The first two on the showcase's document, which is where this was reported
 
 ## Edge cases
 
