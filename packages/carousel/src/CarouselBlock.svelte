@@ -566,8 +566,8 @@
 		container-type: size;
 		border-radius: var(--md-image-radius);
 	}
-	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. Of a
-	   cropped one that's its box, and the picture in it may be the larger. */
+	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. A
+	   cropped one shrinks by its box: the picture inside may be zoomed past the frame. */
 	.carousel[data-layout='strip'] :global(.block-list > .block-host > [data-picture-line]) {
 		text-align: center;
 	}

@@ -17,7 +17,8 @@ export type Claim = Size | 'whole' | 'nothing' | 'loading';
 /** The cap that leaves the frame at 3:2. */
 export const UNCAPPED = 'none';
 
-// A picture 32 px tall, the smallest a key resizes one to, keeps its column of tools in the frame.
+// The column of tools beside a selected picture stays in the frame, unless the picture is under
+// 28 px tall.
 const LEAST_PX = 144;
 
 /** The CSS `max-height` of every slide, given each one's claim. While a picture loads, the frame
