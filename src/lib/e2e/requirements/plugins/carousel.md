@@ -34,7 +34,8 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 ## User interactions
 
 - A picture clicked: Finn's picture UI shows and the arrows stay hidden, even with the pointer over the frame
-- ArrowRight or ArrowDown from a selected picture to the next, a small picture and a wide one: no picture UI shows, in the strip or outside it, on any frame of the step; once the strip rests it's on the new picture
+- ArrowRight or ArrowDown from a selected picture to the next, a small picture and a wide one: no picture UI shows, in the strip or outside it, on any frame of the step, and the editor gets no sideways scrollbar; once the strip rests it's on the new picture
+  - Miss-analysis: the frames were read for a UI that shows, and a hidden one still took room past the editor's right edge, so a scrollbar came and went; only Firefox said so, as a size report loop
 - A picture selected, then a sideways swipe (a horizontal wheel) to the next slide: the picture UI goes; swiped back, it's on its picture again
 - The same swipe with the alt field open: the field keeps focus and its text, and Enter still writes it
 - On a phone (touch, no hover): no arrows; a tapped dot still steps

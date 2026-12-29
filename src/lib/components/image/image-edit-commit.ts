@@ -225,12 +225,13 @@ export function createImageEditCommitter(deps: ImageEditCommitterDeps): ImageEdi
 			const top = wRect.top - eRect.top - borderTop + editorEl.scrollTop;
 			const left = wRect.left - eRect.left - borderLeft + editorEl.scrollLeft;
 			return () => {
-				// Clipped, not hidden, so an open alt field keeps focus and what's typed in it.
+				// Clipped, not hidden, so an open alt field keeps focus and what's typed in it; and at the
+				// view's corner, since past the editor's edge even a clipped one adds a scrollbar.
 				overlayEl.style.clipPath = away ? 'inset(50%)' : '';
-				overlayEl.style.top = `${top}px`;
-				overlayEl.style.left = `${left}px`;
-				overlayEl.style.width = `${wRect.width}px`;
-				overlayEl.style.height = `${wRect.height}px`;
+				overlayEl.style.top = `${away ? editorEl.scrollTop : top}px`;
+				overlayEl.style.left = `${away ? editorEl.scrollLeft : left}px`;
+				overlayEl.style.width = `${away ? 0 : wRect.width}px`;
+				overlayEl.style.height = `${away ? 0 : wRect.height}px`;
 			};
 		};
 		const stopTracking = deps.track(measure);
