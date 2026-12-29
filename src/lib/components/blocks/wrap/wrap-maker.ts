@@ -13,6 +13,7 @@ import {
 	type MarkerSide,
 	type RegexMatcher
 } from '../../../schema/inline-type';
+import { wrapEdge } from './wrap-edge';
 import { wrapRanges } from './wrap-ranges';
 import { readWrap, type WrapSide } from './wrap-reader';
 
@@ -86,5 +87,5 @@ const ROW: InlineConstructPolicy = {
 	splitBehavior: 'plain',
 	revealable: true,
 	prose: 'all',
-	wrap: wrapRanges
+	wrap: { ...wrapRanges, edge: wrapEdge }
 };

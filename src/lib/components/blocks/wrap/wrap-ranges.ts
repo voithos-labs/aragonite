@@ -19,7 +19,7 @@ import type { WrapRules, WrapTaking } from '../../../schema/wrap-rules';
 import { replaceAsText, replaceRangeInLeaf } from '../../../tree-operations/leaf-range';
 import { storedAsText } from '../../../tree-operations/stored-as';
 
-export const wrapRanges: WrapRules = {
+export const wrapRanges: Omit<WrapRules, 'edge'> = {
 	replace(node, range, typed, store, taking) {
 		return replaceParts(node, rangeParts(node, range, store.reading, taking).parts, typed, store);
 	},

@@ -93,7 +93,9 @@ const POLICY_ARMS: Record<string, string> = {
 	'src/lib/tree-operations/leaf-range.ts': "the in-leaf range edit: a wrap's own rules for it",
 	'src/lib/components/blocks/wrap/wrap-ranges.ts':
 		"the wrap's rules: the wraps in the block a range cuts",
-	'src/lib/components/blocks/text/enclosed-edge.ts':
+	'src/lib/components/blocks/text/edge-step.ts':
+		"the edge step: the wraps in the caret's block, and their rules for a delete and the look",
+	'src/lib/components/blocks/wrap/wrap-edge.ts':
 		"the wrap's edge keys: the wraps in the caret's block",
 	'src/lib/core/inline/live-edit/close-reopen.ts':
 		'whether a cut closes and reopens a run: splitBehavior, and the marker it is written with: the mark vocabulary',

@@ -2,11 +2,11 @@
 // (G4.265), no highlight.js (G4.372) and none of `/testing`'s own code (G4.375). Vite builds a
 // page that imports the editor, through the Svelte build and the prebuilt one, in development and
 // in production: every check tag the development build carries must be gone from the production
-// one. A second page lists the highlight
-// package as installed, which loads exactly its sixteen default grammars on demand and no others; a
-// third opts into every grammar, and at least 150 of them must load outside its first load. None of
-// the three lists `directives`, so none carries the directive grammar (G4.417). Each production
-// page's first-load and total JS and its chunk count are budget rows in `size-budget.json`. Run by verify-pack.mjs after `npm run package`;
+// one. A second page lists the highlight package as installed, which loads exactly its sixteen
+// default grammars on demand and no others; a third opts into every grammar, and at least 150 of
+// them must load outside its first load. None of the three lists `directives` or a `wrap()`, so none
+// carries either's code (G4.417). Each production page's first-load and total JS and its chunk count
+// are budget rows in `size-budget.json`. Run by verify-pack.mjs after `npm run package`;
 // `node scripts/pack/verify-dev-strip.mjs [root] [--bless]`.
 import {
 	mkdirSync,
@@ -56,7 +56,7 @@ export const BLESS_COMMAND = 'node scripts/pack/verify-dev-strip.mjs --bless';
  */
 export async function verifyDevStrip(root = '.') {
 	const tags = checkTags(path.join(root, 'src/lib'));
-	const failures = directiveMarksShipped(path.join(root, 'dist'));
+	const failures = makerMarksShipped(path.join(root, 'dist'));
 	/** @type {Record<string, number>} */
 	const sizes = {};
 	const page = mkdtempSync(path.join(tmpdir(), 'dev-strip-'));
@@ -92,7 +92,7 @@ export async function verifyDevStrip(root = '.') {
 			if (route === 'svelte') failures.push(...devOnlyModules(production.outDir));
 			failures.push(...highlightJs(production.outDir, route));
 			failures.push(...testingCode(production.outDir, route));
-			failures.push(...directiveGrammar(production.code, route, 'minimal'));
+			failures.push(...makerCode(production.code, route, 'minimal'));
 		}
 		writePage(highlightPage, path.resolve(root), HIGHLIGHT_MAIN);
 		writePage(allLanguagesPage, path.resolve(root), ALL_LANGUAGES_MAIN);
@@ -107,7 +107,7 @@ export async function verifyDevStrip(root = '.') {
 				sizes[`${name}TotalGzip`] = production.gzipped;
 				sizes[`${name}Chunks`] = production.chunks;
 				const grammars = lazyGrammars(production.outDir);
-				failures.push(...directiveGrammar(production.code, route, prefix));
+				failures.push(...makerCode(production.code, route, prefix));
 				console.log(
 					`verify-dev-strip: ${route} ${label} ${production.firstLoadGzipped} B gzipped at ` +
 						`first load and ${production.gzipped} B in all over ${production.chunks} chunks ` +
@@ -177,40 +177,49 @@ function highlightJs(outDir, route) {
 			];
 }
 
-// ── The directive grammar ────────────────────────────────────────────────────
+// ── What only a plugin's maker loads ─────────────────────────────────────────
 
-/** Text only the directive grammar's views spell: its leaf's and opener line's classes and its
- *  box's element. */
-const DIRECTIVE_MARKS = ['directive-leaf', 'directive-opener-line', 'directive-block'];
+/** Text only one maker's code spells: the directive grammar's classes and its box's element, and
+ *  the attribute a wrap's edge puts on it. */
+const MAKER_MARKS = {
+	'the directive grammar': ['directive-leaf', 'directive-opener-line', 'directive-block'],
+	"a wrap's rules": ['data-holds-caret']
+};
 
 /**
  * A failure per mark the package's prebuilt build no longer spells, since a mark no build carries
- * would let {@link directiveGrammar} pass on any page.
+ * would let {@link makerCode} pass on any page.
  * @param {string} distDir
  */
-function directiveMarksShipped(distDir) {
+function makerMarksShipped(distDir) {
 	const shipped = readFileSync(path.join(distDir, 'prebuilt/plugin.js'), 'utf8');
-	return DIRECTIVE_MARKS.filter((mark) => !shipped.includes(mark)).map(
-		(mark) =>
-			`dist/prebuilt/plugin.js no longer spells "${mark}": name a string only the directive grammar carries in DIRECTIVE_MARKS`
+	return Object.entries(MAKER_MARKS).flatMap(([part, marks]) =>
+		marks
+			.filter((mark) => !shipped.includes(mark))
+			.map(
+				(mark) =>
+					`dist/prebuilt/plugin.js no longer spells "${mark}": name a string only ${part} carries in MAKER_MARKS`
+			)
 	);
 }
 
 /**
- * A failure when a production page that lists no `directives` carries the directive grammar
- * (G4.417): only a host listing it, or a colon type, pays for it. A module-level call a bundler
- * can't prove pure keeps it in every host importing `/plugin`; mark the call pure.
+ * A failure when a production page that uses no such maker carries its code (G4.417): only a host
+ * listing `directives`, a colon type or a `wrap()` pays for it. The core importing it, or a
+ * module-level call a bundler can't prove pure, keeps it in every host.
  * @param {string} code
  * @param {'svelte' | 'prebuilt'} route
  * @param {string} page
  */
-function directiveGrammar(code, route, page) {
-	const kept = DIRECTIVE_MARKS.filter((mark) => code.includes(mark));
-	return kept.length === 0
-		? []
-		: [
-				`the ${route} ${page} production page lists no \`directives\` but carries the directive grammar (${kept.join(', ')}): a module-level call in it is kept; mark the call pure`
-			];
+function makerCode(code, route, page) {
+	return Object.entries(MAKER_MARKS).flatMap(([part, marks]) => {
+		const kept = marks.filter((mark) => code.includes(mark));
+		return kept.length === 0
+			? []
+			: [
+					`the ${route} ${page} production page uses no plugin that needs it but carries ${part} (${kept.join(', ')}): the core imports it, or a module-level call in it is kept; reach it through the maker, or mark the call pure`
+				];
+	});
 }
 
 // ── The test entry ───────────────────────────────────────────────────────────

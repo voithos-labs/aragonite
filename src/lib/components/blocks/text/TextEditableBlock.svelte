@@ -39,7 +39,6 @@
 	import type { LandsRestoredCaret } from '../../../selection/restored-caret';
 	import { createEdgePolicyDispatch } from './edge-policy-dispatch';
 	import { createEdgeStep } from './edge-step';
-	import { createEnclosedEdge } from './enclosed-edge';
 	import { createTypedPlacement } from './edge-seat';
 	import {
 		takeBackOpenLine,
@@ -176,7 +175,7 @@
 
 	const edgeStep = createEdgeStep({
 		getEl: () => el ?? null,
-		getRaw: () => node.raw,
+		getNode: () => node,
 		getInlines: () => resolvedInlineContent(node, reading),
 		// On the line a pending break opened, the caret is at no construct's edge.
 		getCaret: () =>
@@ -185,18 +184,10 @@
 		reading,
 		caretMemory,
 		caretWriter,
-		stopMoved: () => enclosedEdge.show()
-	});
-	const enclosedEdge = createEnclosedEdge({
-		getEl: () => el ?? null,
-		getNode: () => node,
-		getInlines: () => resolvedInlineContent(node, reading),
-		getCaret: () => (cursor.getRawSelection() ? null : cursor.getRaw()),
 		storedAs,
-		reading,
-		caretMemory,
 		writeText: (write) => writeText(write)
 	});
+
 	const typedPlacement = createTypedPlacement({
 		getEl: () => el ?? null,
 		getNode: () => node,
@@ -422,7 +413,7 @@
 			widgetInteraction.enterWidget(widget, fromTrailingEdge),
 		isReading: () => readOnly,
 		caretWriter,
-		enclosedEdge
+		wraps: edgeStep.wraps
 	});
 
 	const textRender = createTextRender({
@@ -475,7 +466,7 @@
 	export const parkCaret = editableSurface.surface.parkCaret;
 	export function focusAtColumn(x: number, from: StickyColumnDirection): void {
 		editableSurface.surface.focusAtColumn(x, from);
-		enclosedEdge.arrivedAtColumn();
+		edgeStep.cameInAtColumn();
 	}
 	export const getCursorOffset = editableSurface.surface.getCursorOffset;
 	export const getSelectedText = editableSurface.surface.getSelectedText;
@@ -684,7 +675,7 @@
 	function landCaret(offset: number, clamp: CaretClamp): void {
 		caretStoodIn = node;
 		widgetInteraction.restoreCaret(offset, clamp);
-		if (clamp === 'reachable') enclosedEdge.arrived(offset);
+		if (clamp === 'reachable') edgeStep.cameIn(offset);
 	}
 
 	export function landRestoredCaret(offset: number): void {
@@ -748,7 +739,7 @@
 			// been in, since a fling mounts many.
 			if (editableSurface.composing() || !caretHasEntered) return;
 			constructReveal.update(true);
-			enclosedEdge.show();
+			edgeStep.wraps()?.show();
 		});
 		markKeystrokeSettle();
 	});
@@ -779,7 +770,7 @@
 			if (pendingBreak.at() !== null && !caretOnPendingBreakLine(root)) pendingBreak.end();
 			widgetInteraction.foldRevealIfSelectionEscaped();
 			constructReveal.update();
-			enclosedEdge.show();
+			edgeStep.wraps()?.show();
 		};
 		document.addEventListener('selectionchange', handler);
 		return () => document.removeEventListener('selectionchange', handler);

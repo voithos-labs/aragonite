@@ -7,6 +7,7 @@
 import type { ContentRange } from '../core/inline';
 import type { JoinEndpoint } from '../core/inline/live-edit/live-join';
 import type { NodeView } from '../core/node-views';
+import type { InlineNode } from '../core/nodes';
 import type { LeafRangeEdit } from './leaf-range-edit';
 import type { Reading } from './reading';
 import type { StoredAs } from './stored-as';
@@ -45,4 +46,49 @@ export interface WrapRules {
 		past: number,
 		reading: Reading
 	): { raw: string; offset: number } | null;
+	/** The keys and the look at the edges of the wraps in one text block, as it stands now. */
+	edge(surface: WrapSurface): WrapEdge;
+}
+
+export interface WrapEdge {
+	/** A one-character delete at `caret` facing a wrap with no text: marks it, or takes the marked
+	 *  one. False where it faces none. */
+	deleteEmpty(caret: number, direction: 'backward' | 'forward'): boolean;
+	/** Runs `remove`, a forward delete at `caret`, and keeps the caret on the side of an edge it was
+	 *  on. */
+	keepingSide<T>(caret: number, remove: () => T): T;
+	/** Puts the look on the wrap the next letter joins, and takes it off the others. */
+	show(): void;
+}
+
+/** The caret's side, as the caret memory keeps it (`caret/edge-affinity.ts :: EdgeAffinity`). */
+export type CaretSide = 'outside' | { readonly offset: number } | null;
+
+/** One text block as its wraps' edge reads and writes it (`components/blocks/text/edge-step.ts`). */
+export interface WrapSurface {
+	getEl(): HTMLElement | null;
+	getNode(): NodeView;
+	getInlines(): readonly InlineNode[];
+	/** The collapsed caret's raw offset, null for a range or no caret. */
+	getCaret(): number | null;
+	/** The offsets at the caret's place on screen and the one a letter lands at; null where the
+	 *  markers show. */
+	edges(): {
+		seatOffsets(caret: number): readonly number[];
+		typingOffset(caret: number, side: CaretSide): number;
+	} | null;
+	readonly caretMemory: {
+		side(): CaretSide;
+		sideAtKey(): CaretSide;
+		pin(offset: number): void;
+	};
+	storedAs(): StoredAs;
+	writeText(write: {
+		text: string;
+		caretAfter: number;
+		intent: 'command';
+		history: 'entry';
+		mode: 'authored';
+		source: string;
+	}): unknown;
 }

@@ -21,10 +21,8 @@ import type { ClickSide } from './click-side';
 import {
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
-	wrapsIn,
 	hasTwoStops,
-	markerSideEdge,
-	type WrapNode
+	markerSideEdge
 } from '../../../schema/inline-construct-policy';
 import type { GrammarView } from '../../../schema/block-openers';
 import type { Reading } from '../../../schema/reading';
@@ -63,16 +61,6 @@ export interface HiddenEdges {
 	/** Every stop at the caret's position, ascending: three around a construct enclosing no text, or
 	 *  where two constructs touch. Null as `chipStops`. */
 	stopsAt(caret: number): readonly number[] | null;
-	/** The construct that encloses the text a letter typed at `caret` joins. */
-	enclosing(caret: number, record: EdgeAffinity | null): WrapNode | null;
-	/** The construct enclosing no text whose edge the caret sits at, where `direction` faces it. */
-	emptyFacing(
-		caret: number,
-		record: EdgeAffinity | null,
-		direction: 'backward' | 'forward'
-	): WrapNode | null;
-	/** The stop the caret means that nothing beside it would say once a forward delete is done. */
-	stopToKeep(caret: number, record: EdgeAffinity | null): number | null;
 	/** The stop a plain arrow press moves the typing offset to, one past the current one in its
 	 *  direction, or null when the press moves the caret as usual. */
 	edgeStep(
@@ -186,17 +174,6 @@ export function hiddenEdges(
 			const empty = position?.runs.some((run) => enclosesNothing(run.node));
 			return position && empty ? outsideOffset(position, 'last') : null;
 		},
-		enclosing: (caret, record) => {
-			const at = typingOffset(caret, record);
-			const holds = ({ content }: WrapNode) => content.start <= at && at <= content.end;
-			return wrapsIn(() => inlines).findLast(holds) ?? null;
-		},
-		stopToKeep: (caret, record) => {
-			const run = stopped(caret)[0];
-			if (!run?.node.content) return null;
-			const at = typingOffset(caret, record);
-			return at === run.span.start ? null : at;
-		},
 		edgeStep: (caret, record, direction) => {
 			const stops = stopsAt(caret);
 			if (!stops) return null;
@@ -206,14 +183,6 @@ export function hiddenEdges(
 					? stops.find((offset) => offset > current)
 					: stops.findLast((offset) => offset < current);
 			return ahead ?? null;
-		},
-		emptyFacing: (caret, record, direction) => {
-			const empty = positionAt(caret)?.runs.find((run) => enclosesNothing(run.node));
-			if (!empty) return null;
-			const at = typingOffset(caret, record);
-			const { start, end } = empty.span;
-			const faces = direction === 'backward' ? at > start : at < end;
-			return faces ? (empty.node as WrapNode) : null;
 		},
 		closerByteAt: (caret, typed) => {
 			for (const each of positionAt(caret)?.runs ?? []) {

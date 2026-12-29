@@ -20,6 +20,7 @@ const EDGE_FILES = [
 	'src/lib/components/blocks/text/next-byte.ts',
 	'src/lib/caret/held-space.ts'
 ];
+const WRAP_EDGE = 'src/lib/components/blocks/wrap/wrap-edge.ts';
 const BLOCKS = [
 	'src/lib/components/blocks/text/TextEditableBlock.svelte',
 	'src/lib/components/blocks/table/TableCellBlock.svelte'
@@ -68,8 +69,7 @@ describeManifests(
 			declared: {
 				[RESOLVER]: 'places every insertion by the caret memory’s records',
 				[CHIP_STEP]: 'reads which of an edge’s stops the caret means, to step to the next',
-				'src/lib/components/blocks/text/enclosed-edge.ts':
-					'hands the record to the resolver, to show the construct the next letter joins'
+				[WRAP_EDGE]: 'hands the record to the resolver, and knows by it the wrap a delete marked'
 			},
 			reason:
 				'the side is a record only the edge resolver turns into an offset; a route reading it decides a hidden edge a second time',
@@ -79,7 +79,12 @@ describeManifests(
 		{
 			id: 'G4.150 only the edge resolver picks a boundary of a hidden edge',
 			matches: /\btypingOffset\s*\(/,
-			declared: { [RESOLVER]: 'the resolver itself, and the reads it offers the block' },
+			declared: {
+				[RESOLVER]: 'the resolver itself, and the reads it offers the block',
+				'src/lib/schema/wrap-rules.ts': 'the type of that read, as a wrap’s rules take it',
+				[WRAP_EDGE]:
+					'asks which wrap the next letter joins, to show it and to know what a delete faces'
+			},
 			reason:
 				'every insertion, the chord’s seat and the look already ask the resolver through the block’s placement; a second caller is a second copy of the rule',
 			hits: ['const at = edges.typingOffset(caret, null);'],

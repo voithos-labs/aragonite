@@ -7,7 +7,8 @@ import { createEdgeStep } from '#lib/components/blocks/text/edge-step.js';
 import { parseInline } from '#lib/core/inline/index.js';
 import { screenVisibility } from '#lib/core/inline/visibility.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
-import { fixtureReading } from '#lib/test/harness/fixture-grammar.js';
+import { makeBlockNode } from '#lib/core/nodes.js';
+import { fixtureReading, topLevelStore } from '#lib/test/harness/fixture-grammar.js';
 import {
 	disablePerfInstruments,
 	enablePerfInstruments,
@@ -149,15 +150,19 @@ describe('what an arrow press reads of the hidden runs', () => {
 		host.setAttribute('data-presentation', 'live');
 		const el = document.createElement('div');
 		host.append(el);
+		const node = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: CHIP });
 		const edge = createEdgeStep({
 			getEl: () => el,
-			getRaw: () => CHIP,
+			getNode: () => node,
+			storedAs: () => topLevelStore(node, fixtureReading()),
+			writeText: () => {},
 			getInlines: () => tree(CHIP),
 			getCaret: () => caret,
 			isReading: () => false,
 			reading: fixtureReading(),
 			caretMemory: {
 				side: () => record,
+				sideAtKey: () => record,
 				pin: () => {},
 				pinOnArrival: () => {},
 				noteOutside: () => {}

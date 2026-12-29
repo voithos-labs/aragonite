@@ -5,19 +5,23 @@
  * has no stop: the next letter takes the format of the character before the caret.
  */
 
+import type { NodeView } from '../../../core/node-views';
 import type { InlineNode } from '../../../core/nodes';
 import type { CaretMemory } from '../../../caret/caret-memory';
 import { edgeArrival, edgeStepDirection, type EdgeArrival } from '../../../caret/edge-affinity';
 import { hidingScreenOf } from '../../../browser/painted';
 import { lineEdgeOffset, type LineRead } from '../../../browser/visual-lines';
+import { wrapRulesIn, wrapsIn } from '../../../schema/inline-construct-policy';
 import type { Reading } from '../../../schema/reading';
+import type { StoredAs } from '../../../schema/stored-as';
+import type { WrapEdge } from '../../../schema/wrap-rules';
+import type { TextWrite } from '../editable/surface-write';
 import type { ClickSide } from './click-side';
 import { hiddenEdges, type HiddenEdges } from './edge-seat';
 
 export interface EdgeStepDeps {
 	getEl: () => HTMLElement | null;
-	/** The block's own bytes, in the coordinates the caret counts in. */
-	getRaw: () => string;
+	getNode: () => NodeView;
 	getInlines: () => readonly InlineNode[];
 	/** The collapsed caret's raw offset, or null for a range or no caret. */
 	getCaret: () => number | null;
@@ -25,11 +29,11 @@ export interface EdgeStepDeps {
 	isReading: () => boolean;
 	/** The reading `getInlines` was read with, so a reference link reads as one. */
 	reading: Reading;
-	caretMemory: Pick<CaretMemory, 'side' | 'pin' | 'pinOnArrival' | 'noteOutside'>;
+	caretMemory: Pick<CaretMemory, 'side' | 'sideAtKey' | 'pin' | 'pinOnArrival' | 'noteOutside'>;
 	/** The line read the line-end key lands by, the same one `caret/caret-motion.ts` lands it by. */
 	caretWriter: LineRead;
-	/** The caret's stop moved with the caret where it was, which no selection event says. */
-	stopMoved?(): void;
+	storedAs: () => StoredAs;
+	writeText(write: TextWrite): unknown;
 }
 
 export interface EdgeStep {
@@ -40,19 +44,36 @@ export interface EdgeStep {
 	hiddenRunAt(caret: number): boolean;
 	/** A click where the caret now stands meant this side of the edge there. */
 	pinClickSide(side: NonNullable<ClickSide>): void;
+	/** The caret came into the block at `offset`, past any content for the text's end: right past a
+	 *  wrap with text in it, it stands outside. */
+	cameIn(offset: number): void;
+	/** The caret came in by its column, which counts where it stands at the text's end. */
+	cameInAtColumn(): void;
+	/** The keys and the look at the edges of the block's wraps, undefined with none in it. */
+	wraps(): WrapEdge | undefined;
 }
 
 export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
+	const { caretMemory } = deps;
+	const wraps = () => wrapRulesIn(deps.getInlines)?.edge({ ...deps, edges: edgesNow });
+	const textEnd = () => deps.getInlines().at(-1)?.end ?? 0;
+
+	function cameIn(offset: number): void {
+		const at = Math.min(offset, textEnd());
+		if (!wrapsIn(deps.getInlines).some(({ end }) => end === at)) return;
+		if (edgesNow()?.stopsAt(at)?.length === 2) caretMemory.pin(at);
+	}
+
 	/** The block's hidden runs where its screen hides markers at the caret: elsewhere every
 	 *  delimiter is a byte on screen, which the arrow and a typed closer already step over. */
 	function edgesNow(): HiddenEdges | null {
 		const screen = deps.isReading() ? null : hidingScreenOf(deps.getEl());
-		return screen && hiddenEdges(deps.getInlines(), deps.getRaw(), screen, deps.reading);
+		return screen && hiddenEdges(deps.getInlines(), deps.getNode().raw, screen, deps.reading);
 	}
 
 	/** Where `arrival`'s key will land the caret, in raw offsets. */
 	function landing({ to, from }: EdgeArrival, caret: number): number | null {
-		const raw = deps.getRaw();
+		const { raw } = deps.getNode();
 		if (to === 'line') {
 			const el = deps.getEl();
 			return el && lineEdgeOffset(el, caret, from === 'right' ? 'end' : 'start', deps.caretWriter);
@@ -72,10 +93,10 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		// After the runs, so a block with no hidden markers never reads where End lands.
 		const at = edges && caret !== null ? landing(arrival!, caret) : null;
 		if (direction !== null && edges && caret !== null) {
-			const target = edges.edgeStep(caret, deps.caretMemory.side(), direction);
+			const target = edges.edgeStep(caret, caretMemory.side(), direction);
 			if (target !== null) {
-				deps.caretMemory.pin(target);
-				deps.stopMoved?.();
+				caretMemory.pin(target);
+				wraps()?.show();
 				return true;
 			}
 		}
@@ -84,7 +105,7 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		const stops = edges && at !== null ? edges.stopsAt(at) : null;
 		const lone = stops !== null && stops.length === 2;
 		const stop = arrival?.from === 'right' ? stops?.at(-1) : lone ? null : stops?.[0];
-		deps.caretMemory.pinOnArrival(e, stop ?? null);
+		caretMemory.pinOnArrival(e, stop ?? null);
 		return false;
 	}
 
@@ -94,9 +115,16 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		pinClickSide: (side) => {
 			const caret = deps.getCaret();
 			const stop = caret === null ? null : (edgesNow()?.clickStop(caret, side) ?? null);
-			if (stop !== null) deps.caretMemory.pin(stop);
-			else if (side === 'fresh') deps.caretMemory.noteOutside();
-			deps.stopMoved?.();
-		}
+			if (stop !== null) caretMemory.pin(stop);
+			else if (side === 'fresh') caretMemory.noteOutside();
+			wraps()?.show();
+		},
+		cameIn,
+		cameInAtColumn: () => {
+			const caret = deps.getCaret();
+			const stops = caret === null ? null : edgesNow()?.stopsAt(caret);
+			if (stops?.at(-1) === textEnd()) cameIn(Infinity);
+		},
+		wraps
 	};
 }

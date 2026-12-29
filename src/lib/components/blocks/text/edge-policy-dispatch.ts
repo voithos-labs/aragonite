@@ -45,7 +45,7 @@ import {
 	withOwnEnding,
 	type TextWrite
 } from '../editable/surface-write';
-import type { EnclosedEdge } from './enclosed-edge';
+import type { EdgeStep } from './edge-step';
 import type { TypedInsertWrites } from '../editable/typed-insert';
 
 /** The part of the inline-widget editing policy the built-in widget rules reuse, in the same
@@ -110,8 +110,8 @@ export interface EdgePolicyDispatchDeps {
 	isReading: () => boolean;
 	/** The editor's caret writer, which selects a decoration widget whole. */
 	caretWriter: CaretWriter;
-	/** What a delete does at the edge of a construct that encloses text. */
-	enclosedEdge: Pick<EnclosedEdge, 'deleteEmpty' | 'keepingSide'>;
+	/** What a delete does at a wrap's edge. */
+	wraps: EdgeStep['wraps'];
 }
 
 export interface EdgePolicyDispatch {
@@ -225,7 +225,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	}
 
 	/** `span` replaced by `insert` as a selection of it would be. A word or line delete differs in two
-	 *  ways: it never unwraps a broken `:::` opening row, and never takes a construct with its text. */
+	 *  ways: it never unwraps a broken `:::` opening row, and never takes a wrap with its text. */
 	function rangeEdit(
 		span: DeleteSpan,
 		insert: string,
@@ -433,7 +433,7 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 	}
 
 	const deletesEmpty = (caret: number, { unit, direction }: DeleteIntent): boolean =>
-		unit === 'character' && deps.enclosedEdge.deleteEmpty(caret, direction);
+		unit === 'character' && !!deps.wraps()?.deleteEmpty(caret, direction);
 
 	function deleteBeside(caret: number, direction: DeleteDirection): boolean {
 		const el = deps.getEl();
@@ -558,7 +558,8 @@ export function createEdgePolicyDispatch(deps: EdgePolicyDispatchDeps): EdgePoli
 
 	function deleteAtCaret(caret: number, intent: DeleteIntent): DeleteAnswer {
 		const remove = () => deleteFrom(caret, intent);
-		return intent.direction === 'forward' ? deps.enclosedEdge.keepingSide(caret, remove) : remove();
+		const wraps = intent.direction === 'forward' ? deps.wraps() : undefined;
+		return wraps ? wraps.keepingSide(caret, remove) : remove();
 	}
 
 	function deleteFrom(caret: number, intent: DeleteIntent): DeleteAnswer {

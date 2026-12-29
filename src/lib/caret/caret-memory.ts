@@ -78,7 +78,7 @@ export interface CaretMemory {
 	noteOutside(): void;
 	/** The caret means the stop at `offset` (`edge-step.ts`): the next byte lands there. Called
 	 *  instead of `noteKey` where a press moved the stop and not the caret. */
-	pin(offset: number, marked?: true): void;
+	pin(offset: number): void;
 	/** Key `e` lands the caret at a code chip's edge, where the next byte goes at `offset`; noting
 	 *  `e` records it, and the resolver reads it once the caret is there. */
 	pinOnArrival(e: CaretKey, offset: number | null): void;
@@ -255,9 +255,9 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 			arrival = null;
 			settleSide('outside');
 		},
-		pin: (offset, marked) => {
+		pin: (offset) => {
 			arrival = 'key';
-			settleSide(marked ? { offset, marked } : { offset });
+			settleSide({ offset });
 		},
 		captureColumn,
 		forget: () => {
@@ -272,7 +272,7 @@ export function createCaretMemory(deps: CaretMemoryDeps = {}): CaretMemory {
 /** Whether two sides name the same one, a pinned offset by its value. */
 function sameSide(a: EdgeAffinity | null, b: EdgeAffinity | null): boolean {
 	if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
-		return a.offset === b.offset && a.marked === b.marked;
+		return a.offset === b.offset;
 	}
 	return a === b;
 }

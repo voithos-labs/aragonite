@@ -17,13 +17,7 @@ export type EdgeAffinity = 'outside' | PinnedOffset;
  *  `outside` leaves that standing, and the resolver ignores one the caret's position doesn't hold. */
 export interface PinnedOffset {
 	readonly offset: number;
-	/** The construct there encloses no text and is marked to go: the next delete takes it. */
-	readonly marked?: true;
 }
-
-/** Whether `side` marks an empty construct, for the next delete to take. */
-export const marksEmpty = (side: EdgeAffinity | null): boolean =>
-	typeof side === 'object' && side?.marked === true;
 
 /** Which way a key steps across a code chip's border (`edge-step.ts`): only a plain ArrowLeft or
  *  ArrowRight, since Shift extends a range, Ctrl and Alt jump a word and Meta jumps the line. */
