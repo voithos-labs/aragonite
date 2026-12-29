@@ -566,17 +566,28 @@
 		container-type: size;
 		border-radius: var(--md-image-radius);
 	}
-	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. */
+	/* A picture keeps its own size, centred on the frame's wash, and a larger one shrinks to fit. Of a
+	   cropped one that's its box, and the picture in it may be the larger. */
 	.carousel[data-layout='strip'] :global(.block-list > .block-host > [data-picture-line]) {
 		text-align: center;
 	}
-	.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img),
+	.carousel[data-layout='strip']
+		:global(
+			.block-list
+				> .block-host:not(:first-child)
+				:is(.md-image-cropped, img:not(.md-image-cropped > img))
+		),
 	.carousel-waiting {
 		max-width: 100%;
 		object-fit: contain;
 	}
 	@supports (width: 1cqw) {
-		.carousel[data-layout='strip'] :global(.block-list > .block-host:not(:first-child) img),
+		.carousel[data-layout='strip']
+			:global(
+				.block-list
+					> .block-host:not(:first-child)
+					:is(.md-image-cropped, img:not(.md-image-cropped > img))
+			),
 		.carousel-waiting {
 			max-width: 100cqw;
 			max-height: 100cqh;

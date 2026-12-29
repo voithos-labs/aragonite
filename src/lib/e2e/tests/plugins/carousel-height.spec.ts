@@ -45,6 +45,34 @@ test.describe('the frame is as tall as the tallest picture as drawn, 3:2 at most
 			await expect.poll(() => frame(page)).toEqual({ heights: [height], full: true, cut: 0 });
 		});
 
+	// [row, the window's width, the picture]
+	const CROPS: [string, number, string][] = [
+		['zoomed in', 1280, pic('600x400', '|300x250@50,50,2')],
+		['in another shape than its own', 1280, pic('600x400', '|300x250@50,50,1')],
+		['wider than a phone', 390, pic('600x400', '|600x300@20,50,1.5')]
+	];
+	for (const [name, width, slide] of CROPS)
+		test(`a cropped picture, ${name}, shows what it shows on its own`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 720 });
+			await servePictures(page);
+			await openCarousel(page, `${carouselDoc([slide])}\n${slide}\n`);
+			const crops = page.locator('.md-image-cropped');
+			await waitForImagesDecoded(crops.locator('img'));
+			const [inIt, onItsOwn] = await crops.evaluateAll((boxes) =>
+				boxes.map((box) => {
+					const [outer, inner] = [box, box.querySelector('img')!].map((el) =>
+						el.getBoundingClientRect()
+					);
+					const fit = getComputedStyle(box.querySelector('img')!).objectFit;
+					const at = [inner.left - outer.left, inner.top - outer.top];
+					const sizes = [outer.width, outer.height, inner.width, inner.height];
+					return { fit, px: [...at, ...sizes].map(Math.round) };
+				})
+			);
+			expect(inIt).toEqual(onItsOwn);
+			expect(await frame(page)).toMatchObject({ cut: 0 });
+		});
+
 	test('three, fourteen and forty pictures of one size: one height, every one mounted', async ({
 		page
 	}) => {

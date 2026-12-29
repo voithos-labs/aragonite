@@ -12,6 +12,7 @@ size their address names.
 - Wide banners: their own lower height, once shrunk to the frame's width
 - At phone width: two small pictures reach 3:2, a wide one stays lower
 - A size written on a picture counts as its size, a width alone too; a cropped picture counts as its box, and a linked one as itself
+- A cropped picture, zoomed in, reshaped or wider than a phone: it shows the part it shows outside a carousel
 - Three, fourteen and forty pictures of one size: one height, every picture mounted, no spacer in the strip
 - A step: the note below holds still
 - A window made narrower: the frame follows
@@ -32,3 +33,7 @@ size their address names.
 - Text under a picture, or two pictures on one line: 3:2, since they may need the room
 - Reading mode: the same height; source mode: no frame, each picture at its own size
 - On paper: every slide stays 3:2
+
+## Regressions
+
+- A zoomed crop as tall as the frame had its lower half blank: the row for a cropped picture measured its box and never the picture inside it
