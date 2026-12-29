@@ -1328,6 +1328,7 @@
 		heldRangeInput,
 		getBlockComponent,
 		land: caretLanding.land,
+		pickClicked: caretLanding.pickClicked,
 		getScrollHost,
 		getLifetime: () => lifetimeController.signal,
 		isHostChrome,

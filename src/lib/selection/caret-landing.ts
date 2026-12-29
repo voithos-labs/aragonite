@@ -40,7 +40,7 @@ import { takenWhole } from './range-coverage';
 import { isGapSelection, type GapCaretSelection } from './gap-caret';
 import { blockNodeAt } from '../tree-operations/node-primitives';
 import type { Reading } from '../schema/reading';
-import { isSlidePicture } from '../schema/slide-picture';
+import { clickPicksPicture, isSlidePicture } from '../schema/slide-picture';
 import { isWholeBlockUnit } from '../schema/whole-block-unit';
 import type { SelectionState } from './selection-state.svelte';
 
@@ -83,6 +83,9 @@ export interface CaretLanding {
 	): Promise<SelectionRestoreOutcome>;
 	/** Mount `pos` and park a caret there without ending a live range. */
 	park(pos: CaretPosition): Promise<boolean>;
+	/** A plain click in the block at `path` selects its picture whole, as a click on the picture does,
+	 *  where the block is a slide of one. False, with nothing done, anywhere else. */
+	pickClicked(path: readonly number[]): boolean;
 	/** Runs `run` with every landing it makes putting down no caret and taking no focus: a write
 	 *  that lands after the person moved on. */
 	still<T>(run: () => Promise<T>): Promise<T>;
@@ -288,6 +291,8 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		});
 	}
 
+	const nodeAt = (path: readonly number[]) => blockNodeAt(deps.getDoc(), path);
+
 	/** Selects the picture a slide is, where a caret beside it would hardly show. */
 	function pickSlidePicture(
 		component: BlockComponent | null,
@@ -295,12 +300,16 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		offset: number,
 		{ beside }: LandOptions
 	): boolean {
-		const nodeAt = (at: readonly number[]) => blockNodeAt(deps.getDoc(), at);
 		if (beside || !isSlidePicture(nodeAt(path.slice(0, -1)), nodeAt(path), deps.reading))
 			return false;
 		return (
 			component?.enterEdgeWidget?.(entryEdge(offset).child === 'first' ? 'start' : 'end') ?? false
 		);
+	}
+
+	function pickClicked(path: readonly number[]): boolean {
+		if (!clickPicksPicture(nodeAt(path.slice(0, -1)), nodeAt(path), deps.reading)) return false;
+		return componentAt(deps.root, path)?.enterEdgeWidget?.('end') ?? false;
 	}
 
 	async function landAt(
@@ -461,6 +470,7 @@ export function createCaretLanding(deps: CaretLandingDeps): CaretLanding {
 		},
 
 		park,
+		pickClicked,
 
 		mount: (path, opts) => descendTo(deps.root, path, { ...opts, current: at(generation) }),
 		followArrival(path) {

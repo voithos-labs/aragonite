@@ -1,7 +1,8 @@
 # Feature: a caret landing on a carousel's picture
 
 A slide that is only a picture is one object, so a caret the editor or a host puts there selects the
-picture, with its picture UI. Driven on `/test/plugins?seed=carousel` in live mode.
+picture, with its picture UI. A click there has its own file (`carousel-click.md`). A caret beside the
+picture comes from Escape. Driven on `/test/plugins?seed=carousel` in live mode.
 
 ## Happy paths
 

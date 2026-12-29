@@ -58,6 +58,8 @@ export interface RootGesturesDeps {
 	getBlockComponent(path: number[]): BlockComponent | null;
 	/** How a click below the last mounted block puts the caret at the document's end. */
 	land: CaretLanding['land'];
+	/** What a click in a carousel's slide of one picture does in place of a caret. */
+	pickClicked: CaretLanding['pickClicked'];
 	getScrollHost(): UserScrollport | null;
 	getLifetime(): AbortSignal;
 	isHostChrome(node: Node | null): boolean;
@@ -162,6 +164,12 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 		return clickFollowsAt(at.block, offset, deps.reading);
 	}
 
+	/** Whether a click around `el` selected the picture its slide is. */
+	function picksPicture(el: Element | null): boolean {
+		const path = findSurfacePathForElement(el);
+		return path !== null && deps.pickClicked(path);
+	}
+
 	function blurEditingSurface(root: HTMLElement): void {
 		const active = document.activeElement;
 		if (active instanceof HTMLElement && root.contains(active) && active !== root) active.blur();
@@ -207,10 +215,16 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 			const placeOnBox = boxPlan;
 			boxPress = marginDrag = false;
 			boxPlan = null;
+			const plain = !(e.shiftKey || e.altKey || isModifiedClick(e) || deps.presses.travelled(e));
+			if (plain && picksPicture(target)) return;
 			// A double or triple click places no caret: the multi-click select painted its range.
 			if (e.detail >= 2) return;
 			if (pressed && deps.presses.travelled(e)) return;
-			if (deadSpaceCaret.handleClick(root, e)) return;
+			if (deadSpaceCaret.handleClick(root, e)) {
+				// A click level with a slide, in the margin beside the carousel, put the caret in it.
+				if (plain) picksPicture(document.activeElement);
+				return;
+			}
 			// A still click on a block's own box (a rule, a closed equation's face) places the caret
 			// there as empty space does; reading mode declines the caret and the block keeps focus.
 			if (pressed && placeOnBox && !deadSpaceCaret.isDeadSpaceTarget(root, e.target)) {
@@ -298,7 +312,8 @@ export function createRootGestures(deps: RootGesturesDeps): RootGestures {
 					deps.reading.mode() !== 'reading' && dragStartsHere(root, target)
 						? deadSpaceCaret.blockNearPress(root, x, y)
 						: null,
-				pressesSelectedWidget: (target) => pressesSelectedWidget(deps.selection, target)
+				pressesSelectedWidget: (target) => pressesSelectedWidget(deps.selection, target),
+				picksPicture
 			}),
 			onRoot(root, 'pointerdown', startMarginDrag),
 			onRoot(root, 'mousedown', handleMouseDown),
