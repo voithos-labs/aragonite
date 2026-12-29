@@ -502,7 +502,7 @@ const FAMILIES: Family[] = [
 	},
 	{
 		name: 'a second delete at a wrap with no text',
-		stores: { 'components/blocks/text/edge-step.ts': 1 },
+		stores: { 'components/blocks/wrap/wrap-edge.ts': 1 },
 		rows: [
 			{
 				shape: 'a to-do',
