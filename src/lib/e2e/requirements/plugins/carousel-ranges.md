@@ -22,10 +22,11 @@ and every picture. Driven on `/test/plugins?seed=carousel` in live mode, a 620 p
 
 - Shift+click in the frame with the caret in `After`: the whole box
 - Shift+ArrowDown from `Before`, Shift+ArrowUp and Shift+ArrowLeft from `After`: one press takes the box, the next steps past it, the strip on the second picture throughout
-- Mod+A twice in a document that holds only a carousel, and Mod+A twice with text around it: the strip stays on the second picture
+- Mod+A twice in a document that holds only a carousel, and Mod+A twice with text around it: the whole box is painted, the strip stays on the second picture, and Backspace leaves an empty line; one undo brings it back
 - A host selecting the range it read: the same range is painted
 
 ## Miss-analysis
 
 - Every range row around a carousel took both ends outside it, so none asked what an end on a slide covers
 - Every Mod+A row started on the first picture, where a strip sent to the last one was never compared with the one it showed
+- The Mod+A rows checked what a carousel alone in its document paints, title and pictures each on their own, and none pressed Backspace, which left an empty box

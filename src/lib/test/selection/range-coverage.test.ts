@@ -117,6 +117,7 @@ describe('coverRange takes a closed container whole', () => {
 });
 
 // A strip shows one child at a time, so from outside it is one object (a carousel).
+// Miss-analysis: every row with both ends inside stopped short of an edge, as no select-all does.
 describe('coverRange takes a strip whole from outside it', () => {
 	// [0] above, [1] the row ([1,0] its title, [1,1] and [1,2] its children), [2] below.
 	const DOC = 'above\n\n:::row Trip\n\none\n\ntwo\n\n:::\n\nbelow\n';
@@ -127,7 +128,10 @@ describe('coverRange takes a strip whole from outside it', () => {
 		['a child to below', point([1, 1], 2), point([2], 1), [[1]]],
 		['its title to below', point([1, 0], 0), point([2], 1), [[1]]],
 		['its title to a child', point([1, 0], 7), point([1, 2], 1), []],
-		['one child to another', point([1, 1], 1), point([1, 2], 1), []]
+		['one child to another', point([1, 1], 1), point([1, 2], 1), []],
+		['all of it, from inside', point([1, 0], 7), point([1, 2], 3), [[1]]],
+		['all but its last letter', point([1, 0], 7), point([1, 2], 2), []],
+		['all but its title', point([1, 1], 0), point([1, 2], 3), []]
 	];
 
 	beforeEach(() => void useFixturePlugins([row]));
