@@ -3,6 +3,7 @@ import { test, expect } from '../../fixtures';
 import { skipUnlessSupported } from '../../browser-engine';
 import { clickInPlace, hoverInPlace } from '../../click-in-place';
 import { desktopDrag } from '../../desktop-drag';
+import { overlayDrift } from '../blocks/image/helpers';
 import { pasteFiles, setResponses } from '../clipboard/image-paste-harness';
 import { filmed, filmFrame, frame, pic, servePictures } from './carousel-frame-helpers';
 import { carouselDoc, openCarousel, pictureUi } from './carousel-helpers';
@@ -79,8 +80,20 @@ test.describe('a write in a settled carousel', () => {
 		const editor = await openSettled(page, [SMALL, TALL], 300);
 		await editor.focusBlockAtPath([1, 2], 0);
 		await expect(pictureUi(page)).toBeVisible();
+		// One slide has no dots, so a frame with none at 300 px shrank later than the write.
+		await page.evaluate(() => {
+			const late = ((window as any).__late = [] as number[]);
+			const look = () => {
+				const slide = document.querySelector('.carousel .block-list')!.children[1];
+				const { height } = slide.getBoundingClientRect();
+				if (!document.querySelector('.carousel-dot') && height > 201) late.push(height);
+				requestAnimationFrame(look);
+			};
+			requestAnimationFrame(look);
+		});
 		await page.keyboard.press('Backspace');
 		await expect.poll(() => filmed(page)).toEqual([300, 200]);
+		expect(await page.evaluate(() => (window as any).__late)).toEqual([]);
 		await editor.undo();
 		await expect.poll(() => filmed(page)).toEqual([300, 200, 300]);
 	});
@@ -152,6 +165,20 @@ test.describe('a picture resized by its handle', () => {
 		expect(await frame(page)).toMatchObject({ heights: [150] });
 		await page.mouse.up();
 	});
+});
+
+test('a picture selected while another loads keeps its tools on it as the frame settles', async ({
+	page
+}) => {
+	const pictures = await servePictures(page);
+	pictures.hold('200x300');
+	await openSettled(page, [SMALL, TALL], 827);
+	await clickInPlace(image(page, 1));
+	await expect(pictureUi(page)).toBeVisible();
+	pictures.release('200x300');
+	await expect.poll(() => filmed(page)).toEqual([827, 300]);
+	const picture = "[data-block-path='[1,1]'] [data-image-widget]";
+	await expect.poll(() => overlayDrift(page, picture)).toBeLessThan(1);
 });
 
 test('a 32 px icon’s tools and handle, and the arrows, all stand in the frame', async ({
