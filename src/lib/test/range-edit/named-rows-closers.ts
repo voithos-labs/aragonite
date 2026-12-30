@@ -68,6 +68,12 @@ const CLOSING_LINE_ROWS: NamedRow[] = [
 		'L4 a closed details, which a range out of its summary holds whole, still goes whole',
 		'⟦<details>\n<summary>Sum</summary>\n\n***\n\nbody\n\n</details>\n\npara⟧\n\n# h\n',
 		'\n# h\n'
+	),
+	// Miss-analysis: a range ending in a title row ended in or past its text, never before an empty one.
+	...cut(
+		'L4 a cut ending before an empty summary writes its line once',
+		'⟦above\n\n<details open>\n<summary>⟧</summary>\nbody\n</details>\n',
+		'\n<details open>\n<summary></summary>\nbody\n</details>\n'
 	)
 ];
 

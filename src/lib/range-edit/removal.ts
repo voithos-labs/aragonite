@@ -688,8 +688,8 @@ function lineSideRemoved(doc: RangeDoc, leaf: LaidBlock, at: number, side: 'afte
 	const fence = doc.host.fence(node);
 	if (fence && !fence.oneLine) return null;
 	const text = fence ? { start: fence.body, end: fence.end } : getContentRange(node);
-	const lineStart = Math.max(node.raw.lastIndexOf('\n', at - 1) + 1, text.start);
-	const [cutFrom, cutTo] = side === 'after' ? [at, text.end] : [lineStart, at];
+	const textStart = Math.max(lineStart(node.raw, at), text.start);
+	const [cutFrom, cutTo] = side === 'after' ? [at, text.end] : [textStart, at];
 	// Nothing cut, or the whole text: the bytes alone, since a live write of a block's whole text
 	// takes its markers too, which lie outside the range.
 	if (cutFrom >= cutTo || (cutFrom <= text.start && cutTo >= text.end)) {
