@@ -9,6 +9,8 @@ line of the document, and shows a dimmed "Details" until something is typed ther
   `>`, with nothing between the tags and with a line between them. The caret stands on the title
   row, since the body is folded, and a typed `x` writes `<summary>x</summary>`. Source and live
   mode alike
+- the whole section typed without a stop, `<details>`, Enter, `</details>`, `Title`, Enter, `body`:
+  the title holds `Title`, the body holds `body`, and the section is open. Source and live mode alike
 - `<details open>`, Enter, `</details>` forms an open section with the caret in its body, and a
   typed `x` goes there with no summary line written. Source and live mode alike
 - an empty title row shows "Details", dimmed, for a missing summary and for `<summary></summary>`,

@@ -59,6 +59,21 @@ for (const mode of ['source', 'live'] as const) {
 		});
 	}
 
+	test(`(${mode}) a section typed without a stop keeps its title and body apart`, async ({
+		page
+	}) => {
+		await editor.setPresentationMode(mode);
+		await typeLines(page, ['<details>', '</details>']);
+		await page.keyboard.type('Title');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('body');
+		await editor.bridge.waitForSourceEquals(
+			'<details open>\n<summary>Title</summary>\n\nbody\n</details>\n'
+		);
+		await expect(page.locator('.details-toggle')).toHaveAttribute('aria-expanded', 'true');
+		expect(await capturedErrors(page)).toEqual([]);
+	});
+
 	test(`(${mode}) </details> under <details open> keeps the caret in the body`, async ({
 		page
 	}) => {
