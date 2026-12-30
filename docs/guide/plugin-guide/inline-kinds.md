@@ -261,7 +261,7 @@ const versions = wrap({
 // piece.children      → what 'big' reads as: here one text piece
 ```
 
-You match the sides, the editor finds the closing one. An opening side with no closing side after it in its block isn't a claim, and neither is one with another opening side before that, so a stray `<alt>` stays text and wraps never nest. The text between is ordinary: bold, links and the rest work in it, and no `**` pairs across an edge.
+You match the sides, the editor finds the closing one. An opening side with no closing side after it in its block isn't a claim, and neither is one with another opening side before that, so a stray `<alt>` stays text and a wrap never holds another of its own kind. The text between is ordinary: bold, links and the rest work in it, and no `**` pairs across an edge.
 
 Live mode shows the text alone, in an element with your `class`. Its edges have two sides, like a code chip's:
 

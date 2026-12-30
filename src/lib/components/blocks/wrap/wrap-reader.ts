@@ -18,7 +18,7 @@ export interface WrapSides {
 }
 
 /** The wrap opening at `pos` in `[pos, end)`, or null where no closing side follows or another
- *  opening side comes first: a wrap never nests. */
+ *  opening side comes first: a wrap never holds another of its kind. */
 export function readWrap(
 	sides: WrapSides,
 	raw: string,
