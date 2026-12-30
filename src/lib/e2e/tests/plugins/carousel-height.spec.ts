@@ -154,7 +154,7 @@ test.describe('the frame settles once', () => {
 			const hold = (e: Event) => {
 				if (e.isTrusted && e.target instanceof HTMLImageElement) e.stopImmediatePropagation();
 			};
-			window.addEventListener('load', hold, true);
+			document.addEventListener('load', hold, true);
 		});
 		const editor = await openFilmed(page);
 		await editor.loadContent(carouselDoc(DEMO));
