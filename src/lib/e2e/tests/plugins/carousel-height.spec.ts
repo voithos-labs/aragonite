@@ -146,6 +146,32 @@ test.describe('the frame settles once', () => {
 		await expect.poll(() => filmed(page)).toEqual(['3:2', 266]);
 	});
 
+	test('a picture counts from its load, not from the moment its size is known', async ({
+		page
+	}) => {
+		await servePictures(page);
+		await page.addInitScript(() => {
+			const hold = (e: Event) => {
+				if (e.isTrusted && e.target instanceof HTMLImageElement) e.stopImmediatePropagation();
+			};
+			window.addEventListener('load', hold, true);
+		});
+		const editor = await openFilmed(page);
+		await editor.loadContent(carouselDoc(DEMO));
+		await waitForImagesDecoded(page.locator('.carousel img'));
+		await page
+			.locator('.carousel img')
+			.first()
+			.evaluate((img) => {
+				img.closest('.block-host')!.classList.toggle('written-in-between');
+			});
+		expect(await filmed(page)).toEqual(['3:2']);
+		await page.locator('.carousel img').evaluateAll((pictures) => {
+			for (const picture of pictures) picture.dispatchEvent(new Event('load'));
+		});
+		await expect.poll(() => filmed(page)).toEqual(['3:2', 266]);
+	});
+
 	test('a picture that fails last settles it too', async ({ page }) => {
 		const pictures = await servePictures(page);
 		pictures.hold('gone');

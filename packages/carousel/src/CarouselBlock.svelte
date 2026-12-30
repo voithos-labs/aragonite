@@ -21,7 +21,7 @@
 	import { trimWhitespace } from '@voithos-labs/aragonite/plugin/grammar';
 	import type { SvelteBlockProps } from '@voithos-labs/aragonite/svelte';
 	import type { CarouselData } from './carousel-plugin';
-	import { claimOf, frameCap, UNCAPPED } from './frame';
+	import { claimOf, frameCap, noteLoaded, UNCAPPED } from './frame';
 	import { landsAt, pictureSteps, slideMove } from './reorder';
 	import { isEmpty, isPicture, isWithin, slideAt, slideHolding, stepTarget } from './strip';
 
@@ -282,6 +282,12 @@
 		cap = frameCap(claims, cap);
 	}
 
+	function loaded({ target }: Event) {
+		if (!(target instanceof HTMLImageElement)) return;
+		noteLoaded(target);
+		fit();
+	}
+
 	function picked() {
 		const files = [...(picker?.files ?? [])];
 		if (picker) picker.value = '';
@@ -291,14 +297,17 @@
 	onMount(() => {
 		const list = strip();
 		list.addEventListener('scroll', readScroll);
-		// The editor writes a picture's class as it loads or fails, and its style as a handle resizes
-		// it; either is heard before the next paint.
+		// A load doesn't bubble.
+		ctx.children.addEventListener('load', loaded, true);
+		// The editor writes a picture's class as it fails, and its style as a handle resizes it;
+		// either is heard before the next paint.
 		const resized = new MutationObserver(fit);
 		resized.observe(ctx.children, { subtree: true, attributeFilter: ['class', 'style'] });
 		const off = ctx.editor.on('selection', ({ selection }) => follow(selection));
 		return () => {
 			gone = true;
 			list.removeEventListener('scroll', readScroll);
+			ctx.children.removeEventListener('load', loaded, true);
 			resized.disconnect();
 			off();
 			for (const wait of waits) wait.urls.forEach((url) => URL.revokeObjectURL(url));

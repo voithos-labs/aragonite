@@ -20,6 +20,8 @@ size their address names.
 ## Settling
 
 - Two pictures still loading: 3:2 while either is, then one change of height
+- A picture's size known a moment before its load, and a class written in the slide between the two:
+  still 3:2, and the one change comes with the load
 - The last one still loading fails: the frame settles then, on the others
 - A large picture still loading: no change at all
 - Sizes written on every picture: the right height from the first paint, before any loads
@@ -37,3 +39,8 @@ size their address names.
 ## Regressions
 
 - A zoomed crop as tall as the frame had its lower half blank: the row for a cropped picture measured its box and never the picture inside it
+
+## Miss-analysis
+
+- Every settling row let a picture go from no size to loaded in one step, so none saw the frame move in
+  between, from inside a size report, which the browser calls a loop error

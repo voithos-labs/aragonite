@@ -47,15 +47,20 @@ export function claimOf(slide: Block, el: Element): Claim {
  *  before its bytes. */
 const seen = new Map<string, Size>();
 
+/** Keeps the size of `img`, at its `load`: a browser knows it a little earlier, even while it's
+ *  still reporting sizes, when the frame mustn't move. */
+export function noteLoaded(img: HTMLImageElement): void {
+	const { naturalWidth: width, naturalHeight: height } = img;
+	if (width) seen.set(img.getAttribute('src')!, { width, height });
+}
+
 /** The size a picture draws at with all the room it wants: a resize drag's, else the one written on
  *  it, else its own. */
 function drawnSize(picture: HTMLElement): Claim {
 	if (picture.matches('.md-image-broken, .md-image-blocked, .md-image-placeholder'))
 		return 'nothing';
 	const img = picture.querySelector('img')!;
-	const address = img.getAttribute('src')!;
-	if (img.naturalWidth) seen.set(address, { width: img.naturalWidth, height: img.naturalHeight });
-	const own = seen.get(address);
+	const own = seen.get(img.getAttribute('src')!);
 	// A cropped picture is as large as the box that crops it.
 	const { style } = picture.matches('.md-image-cropped') ? picture : img;
 	const [across, down] = style.aspectRatio.split('/').map(Number);
