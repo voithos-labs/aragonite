@@ -872,6 +872,7 @@ const MAKES_A_STORE = /(?<![\w$])(?<!function\s)(?:storedAsAt|storedAsIn)\s*\(|\
 const STORE_TAKERS = [
 	'cleanJoinedRaw',
 	'joinLeaves',
+	'replaceAsText',
 	'replaceRangeInLeaf',
 	'cutFromLeaf',
 	'deleteSpanInLeaf',

@@ -4,6 +4,7 @@
 // range took all the shown text and more.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import fc from 'fast-check';
+import { wrap } from '#lib/plugin.js';
 import { createEditorGrammar } from '#lib/schema/editor-grammar.js';
 import { installOwnSyntax } from '#lib/schema/own-syntax.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
@@ -23,8 +24,24 @@ import { freshOrFixedSeed } from '../../invariants/arbitraries/property-seed';
 const SEED = freshOrFixedSeed(20261229);
 const OPEN = '<alt>';
 const CLOSE = '</alt><!--1 / two -->';
-const sides = (text: string) => text.replaceAll('⟨', OPEN).replaceAll('⟩', CLOSE);
-const marks = (text: string) => text.replaceAll(OPEN, '⟨').replaceAll(CLOSE, '⟩');
+// A second plugin's, the only kind that can stand in another's text.
+const NOTE_OPEN = '{{';
+const NOTE_CLOSE = '}}#1;';
+const note = wrap({
+	name: 'note',
+	label: 'Note',
+	open: { prefix: NOTE_OPEN, match: /\{\{/, read: () => ({}) },
+	close: { prefix: '}}#', match: /\}\}#1;/, read: () => ({}) },
+	sample: 'a {{b}}#1; c'
+});
+const WRITTEN = [
+	['⟨', OPEN],
+	['⟩', CLOSE],
+	['‹', NOTE_OPEN],
+	['›', NOTE_CLOSE]
+] as const;
+const sides = (text: string) => WRITTEN.reduce((t, [mark, side]) => t.replaceAll(mark, side), text);
+const marks = (text: string) => WRITTEN.reduce((t, [mark, side]) => t.replaceAll(side, mark), text);
 
 let live: Reading;
 let release: () => void;
@@ -32,7 +49,7 @@ let release: () => void;
 beforeEach(() => {
 	const plugin = { name: 'versions', version: '1.0.0', editor: '*' as const };
 	const installed = installOwnSyntax(
-		[{ name: 'versions', plugin, contribution: { inlines: [versions] } }],
+		[{ name: 'versions', plugin, contribution: { inlines: [versions, note] } }],
 		() => {}
 	);
 	release = installed.release;
@@ -63,7 +80,9 @@ describe('a range over the text a wrap holds', () => {
 		['two whole, touching', 'a [⟨b⟩⟨c⟩] d', 'a | d'],
 		['from one into another', 'a ⟨b[b⟩ x ⟨c]c⟩ d', 'a ⟨b|⟩⟨c⟩ d'],
 		['part of a bold in the text', 'a ⟨x **b[ol]d** y⟩ z', 'a ⟨x **b|d** y⟩ z'],
-		['the text in a bold of its own', 'a **⟨[big]⟩** z', 'a **⟨|⟩** z']
+		['the text in a bold of its own', 'a **⟨[big]⟩** z', 'a **⟨|⟩** z'],
+		['part of one in another’s text', 'a ⟨x ‹b[i]g› y⟩ z', 'a ⟨x ‹b|g› y⟩ z'],
+		['across two and out of them', 'a ⟨x ‹b[ig›⟩ z] w', 'a ⟨x ‹b|›⟩ w']
 	])('removes %s', (_name, before, after) => {
 		const { raw, range } = drawn(before);
 		const node = paragraph(raw);
@@ -113,7 +132,10 @@ describe('a range over the text a wrap holds', () => {
 		['mid word in two runs round it', 'a ***⟨v|e*r*y⟩ b***', 'a ***⟨v⟩***', '***e*r*y b***'],
 		['at the end of the text', 'a ⟨big|⟩ dog', 'a ⟨big⟩', ' dog'],
 		['where there is no text', 'a ⟨|⟩ dog', 'a ⟨⟩', ' dog'],
-		['at the end of a line that ends with it', 'a ⟨big|⟩', 'a ⟨big⟩', '']
+		['at the end of a line that ends with it', 'a ⟨big|⟩', 'a ⟨big⟩', ''],
+		['in one in another’s text', 'a ⟨x ‹ve|ry› y⟩ z', 'a ⟨x ‹ve›⟩', 'ry y z'],
+		['at the start of one in another’s text', 'a ⟨x ‹|very› y⟩ z', 'a ⟨x ⟩', '‹very› y z'],
+		['at the end of one in another’s text', 'a ⟨x ‹very|› y⟩ z', 'a ⟨x ‹very›⟩', ' y z']
 	])('Enter %s leaves it with the first half', (_name, before, first, second) => {
 		const node = paragraph(before.replace('|', ''));
 		const at = sides(before.slice(0, before.indexOf('|'))).length;
@@ -153,7 +175,9 @@ const WORDS = [
 	'⟨a **b** c⟩',
 	'⟨⟩',
 	'x⟨y⟩z',
-	'⟨**g**⟩'
+	'⟨**g**⟩',
+	'⟨a ‹in› b⟩',
+	'‹⟨q⟩›'
 ];
 const line = fc
 	.array(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 5 })
@@ -168,6 +192,11 @@ const source = fc
 	.map((lines) => sides(lines.map((each) => `${each}\n`).join('\n')));
 
 const count = (text: string, part: string) => text.split(part).length - 1;
+const opens = (text: string) => count(text, OPEN) + count(text, NOTE_OPEN);
+const closes = (text: string) => count(text, CLOSE) + count(text, NOTE_CLOSE);
+/** Offsets a selection can hold: never within a side, a delimiter run or a pair of units. */
+const stopsIn = (text: string) =>
+	[...text.matchAll(/<alt>|<\/alt><!--.*?-->|\{\{|\}\}#1;|\*+|`|[\s\S]/gu)].map((m) => m.index);
 const lettersOf = (text: string) => {
 	const { resolver, grammar } = live;
 	const inlines = readInline(text, 0, text.length, resolver, grammar);
@@ -187,10 +216,7 @@ describe('any range over wraps', () => {
 	it('leaves no side without its partner, in the document or on the clipboard', () => {
 		fc.assert(
 			fc.property(source, fc.nat(), fc.nat(), fc.boolean(), (text, a, b, cut) => {
-				// Offsets a selection can hold: never within a side, a delimiter run or a pair of units.
-				const stops = [...text.matchAll(/<alt>|<\/alt><!--.*?-->|\*+|`|[\s\S]/gu)].map(
-					(m) => m.index
-				);
+				const stops = stopsIn(text);
 				const [from, to] = [a, b].map((n) => stops[n % stops.length]).sort((x, y) => x - y);
 				fc.pre(from < to);
 				const gesture = cut ? 'cut' : 'copy';
@@ -199,8 +225,8 @@ describe('any range over wraps', () => {
 					transformPaste: (pasted) => pasted
 				});
 				for (const bytes of [left, clipboard]) {
-					expect(count(bytes, OPEN), JSON.stringify(bytes)).toBe([...wrapsIn(bytes)].length);
-					expect(count(bytes, CLOSE)).toBe(count(bytes, OPEN));
+					expect(opens(bytes), JSON.stringify(bytes)).toBe([...wrapsIn(bytes)].length);
+					expect(closes(bytes)).toBe(opens(bytes));
 				}
 				if (!cut) {
 					expect(left).toBe(text);
@@ -211,23 +237,21 @@ describe('any range over wraps', () => {
 				const covered = [...wrapsIn(text)].filter(
 					({ at, start, end }) => from <= at + start && at + end <= to
 				).length;
-				expect(count(text, OPEN) - count(left, OPEN)).toBeLessThanOrEqual(covered);
+				expect(opens(text) - opens(left)).toBeLessThanOrEqual(covered);
 			}),
 			{ seed: SEED, numRuns: 400 }
 		);
 	});
 
-	// Miss-analysis: Enter had rows for one run in the text or round it, and nothing asked any place
-	// in any wrap, so a place the split couldn't balance left a side on each half.
+	// Miss-analysis: Enter had rows for one run in the text or round it, none for any place in any
+	// wrap, and no word held one wrap in another's text.
 	it.each(['Enter', 'a paste of two blocks'])(
 		'%s in one leaves it whole on the first half',
 		(route) => {
 			fc.assert(
 				fc.property(nestedLine, fc.nat(), (words, n) => {
 					const node = paragraph(words);
-					const stops = [...node.raw.matchAll(/<alt>|<\/alt><!--.*?-->|\*+|`|[\s\S]/gu)].map(
-						(m) => m.index
-					);
+					const stops = stopsIn(node.raw);
 					const at = stops[n % stops.length];
 					const { firstRaw, secondRaw } = splitHalves(
 						node,
@@ -248,8 +272,8 @@ describe('any range over wraps', () => {
 							}
 						).source;
 					const left = route === 'Enter' ? `${firstRaw}\n${secondRaw}` : pasted();
-					expect(count(left, OPEN), JSON.stringify(left)).toBe(count(node.raw, OPEN));
-					expect([...wrapsIn(left)].length, JSON.stringify(left)).toBe(count(node.raw, OPEN));
+					expect(opens(left), JSON.stringify(left)).toBe(opens(node.raw));
+					expect([...wrapsIn(left)].length, JSON.stringify(left)).toBe(opens(node.raw));
 				}),
 				{ seed: SEED, numRuns: 300 }
 			);
@@ -261,15 +285,10 @@ describe('any range over wraps', () => {
 		fc.assert(
 			fc.property(nestedLine, fc.nat(), fc.nat(), (words, a, b) => {
 				const node = paragraph(words);
-				const stops = [...node.raw.matchAll(/<alt>|<\/alt><!--.*?-->|\*+|`|[\s\S]/gu)].map(
-					(m) => m.index
-				);
+				const stops = stopsIn(node.raw);
 				const [start, end] = [a, b].map((n) => stops[n % stops.length]).sort((x, y) => x - y);
 				const { raw } = deleteSpanInLeaf(node, { start, end }, topLevelStore(node, live));
-				expect([count(raw, OPEN), count(raw, CLOSE)]).toEqual([
-					count(node.raw, OPEN),
-					count(node.raw, CLOSE)
-				]);
+				expect([opens(raw), closes(raw)]).toEqual([opens(node.raw), closes(node.raw)]);
 			}),
 			{ seed: SEED, numRuns: 400 }
 		);

@@ -16,12 +16,13 @@ import type { LeafRangeEdit } from '../../../schema/leaf-range-edit';
 import type { Reading } from '../../../schema/reading';
 import type { StoredAs } from '../../../schema/stored-as';
 import type { WrapRules, WrapTaking } from '../../../schema/wrap-rules';
-import { replaceAsText, replaceRangeInLeaf } from '../../../tree-operations/leaf-range';
+import { replaceAsText } from '../../../tree-operations/leaf-range';
 import { storedAsText } from '../../../tree-operations/stored-as';
 
 export const wrapRanges: Omit<WrapRules, 'edge'> = {
 	replace(node, range, typed, store, taking) {
-		return replaceParts(node, rangeParts(node, range, store.reading, taking).parts, typed, store);
+		const { parts } = rangeParts(node, range, store.reading, taking);
+		return replaceParts(node, parts, typed, store, taking);
 	},
 
 	coversShown(node, range, reading) {
@@ -47,7 +48,10 @@ export const wrapRanges: Omit<WrapRules, 'edge'> = {
 			cut(content.end, end);
 			cut(start, content.start);
 		}
-		return withoutKeptSides({ ...node, raw }, range, reading, alone);
+		const left = { ...node, raw };
+		// With its own sides off, a wrap's text can still hold another the range cuts.
+		if (kept.length > 0) return wrapRanges.leaving(left, range, reading, alone);
+		return withoutKeptSides(left, range, reading, alone);
 	},
 
 	endpoint({ node, offset }, reading, side) {
@@ -61,16 +65,23 @@ export const wrapRanges: Omit<WrapRules, 'edge'> = {
 		if (!part.within) return { node, offset: side === 'head' ? start : end };
 		// The text the range takes goes first, and the cut falls past what the wrap keeps.
 		const held = kept[side === 'head' ? 0 : kept.length - 1];
-		const { raw } = replaceWithin(node, part.range, part.within, '', reading);
+		const { raw } = replaceWithin(node, part.range, part.within, '', reading, 'covered');
 		const at = side === 'head' ? held.end - (node.raw.length - raw.length) : held.start;
 		return { node: { ...node, raw }, offset: at };
 	},
 
 	cut(node, offset, past, reading) {
 		const { raw } = node;
-		const held = wrapsOf(node, reading).findLast(
-			({ content }) => content.start < offset && offset < content.end
+		const wraps = wrapsOf(node, reading);
+		// At an end of a wrap's text the cut stands beside that wrap, which another's text may hold.
+		const beside = wraps.findLast(
+			({ content }) => offset === content.start || offset === content.end
 		);
+		if (beside) {
+			const at = offset === beside.content.end ? beside.end : beside.start;
+			return wrapRanges.cut(node, at, at, reading);
+		}
+		const held = wraps.findLast(({ content }) => content.start < offset && offset < content.end);
 		if (!held) return null;
 		const { start, end } = held.content;
 		const [first, second] = [raw.slice(start, offset), raw.slice(past, end)];
@@ -89,13 +100,7 @@ export const wrapRanges: Omit<WrapRules, 'edge'> = {
 		// With only hidden bytes before the cut, all the text is after it and the wrap goes with it.
 		if (halves.firstRaw === '') return { raw, offset: held.start };
 		const before = raw.slice(0, start) + halves.firstRaw + raw.slice(end, held.end);
-		const moved = {
-			raw: before + halves.secondRaw + raw.slice(held.end),
-			offset: before.length
-		};
-		return (
-			wrapRanges.cut({ ...node, raw: moved.raw }, moved.offset, moved.offset, reading) ?? moved
-		);
+		return { raw: before + halves.secondRaw + raw.slice(held.end), offset: before.length };
 	}
 };
 
@@ -167,7 +172,8 @@ function replaceParts(
 	node: NodeView,
 	parts: readonly RangePart[],
 	typed: string,
-	store: StoredAs
+	store: StoredAs,
+	taking: WrapTaking
 ): LeafRangeEdit {
 	const [first] = parts;
 	if (parts.length === 1 && !first.within) return replaceAsText(node, first.range, typed, store);
@@ -186,7 +192,7 @@ function replaceParts(
 		const text = i === 0 ? typed : '';
 		const leaf = { ...node, raw };
 		const edit = within
-			? replaceWithin(leaf, range, within, text, store.reading)
+			? replaceWithin(leaf, range, within, text, store.reading, taking)
 			: replaceAsText(leaf, range, text, store);
 		({ raw, caret } = edit);
 		maps.push(edit.mapOffset);
@@ -202,11 +208,12 @@ function replaceWithin(
 	range: ContentRange,
 	{ start: at, end: to }: ContentRange,
 	typed: string,
-	reading: Reading
+	reading: Reading,
+	taking: WrapTaking
 ): Pick<LeafRangeEdit, 'raw' | 'caret' | 'mapOffset'> {
 	const raw = node.raw.slice(at, to);
 	const inner = { start: range.start - at, end: range.end - at };
-	const edit = replaceRangeInLeaf(textLeaf(raw), inner, typed, storedAsText(reading));
+	const edit = wrapRanges.replace(textLeaf(raw), inner, typed, storedAsText(reading), taking);
 	const grew = edit.raw.length - raw.length;
 	return {
 		raw: node.raw.slice(0, at) + edit.raw + node.raw.slice(to),
