@@ -1,7 +1,7 @@
 # Feature: A details block with no summary
 
 `<details>` and `</details>` alone make a section, as they do on GitHub. Its title row stands for no
-line of the document until something is typed there.
+line of the document, and shows a dimmed "Details" until something is typed there.
 
 ## Happy paths
 
@@ -11,7 +11,13 @@ line of the document until something is typed there.
   mode alike
 - `<details open>`, Enter, `</details>` forms an open section with the caret in its body, and a
   typed `x` goes there with no summary line written. Source and live mode alike
+- an empty title row shows "Details", dimmed, for a missing summary and for `<summary></summary>`,
+  in live and reading mode, and the row is as tall as one with a title
+- the word goes when a letter is typed over it, and comes back when the title is emptied
+- the word goes as soon as an IME composes over it, before the text is committed (Chromium, which
+  can drive one)
 
 ## Miss-analysis
 
-- Every section a test typed or loaded had a `<summary>` line, so none read one without.
+- Every section a test typed or loaded had a `<summary>` line, so none read one without, and no
+  test looked at an empty summary row, whose word had stopped painting.

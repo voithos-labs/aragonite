@@ -75,9 +75,14 @@
 	.details-block :global(.details-summary) {
 		font-weight: 600;
 	}
-	.details-block :global(.details-summary:empty)::before {
-		content: 'Summary';
+	/* An empty row holds a lone <br>, gone once an IME or a key puts text there. The word a browser
+	   gives a section with no summary, out of the flow so the caret keeps its place. */
+	.details-block :global(.details-summary:has(> br))::before {
+		content: 'Details';
+		float: left;
+		height: 0;
 		color: var(--color-ui-dulled);
 		pointer-events: none;
+		user-select: none;
 	}
 </style>
