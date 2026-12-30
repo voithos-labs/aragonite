@@ -37,6 +37,10 @@ words shown, other versions of them in the closing side. Below, `⟨` and `⟩` 
 - Backspace once more marks it and takes nothing; the next takes it, and one undo brings it back.
   The same with Delete, and alone in a paragraph, a heading, an item and a quote.
 - A letter typed at a marked one goes inside.
+- Backspace in front of an empty one, or Delete past it, takes the character it faces and marks
+  nothing.
+- Delete at the closing side leaves the caret on the side it was on, so the next letter stays out or
+  in. Miss-analysis: every delete row faced the wrap, and none typed after a Delete.
 - A word delete that takes the words and the space beside them leaves an empty one.
 - Exactly the words selected: Delete and a cut leave an empty one, a letter replaces the words.
 - The words and a space selected: Delete takes the wrap.

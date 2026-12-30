@@ -208,6 +208,30 @@ test.describe('a wrap in live mode', () => {
 		await line(4).toBe('An ⟨Z⟩ empty one');
 	});
 
+	for (const [name, steps, key, after] of [
+		['Backspace in front of', 3, 'Backspace', 'An⟨⟩ empty one'],
+		['Delete past', 5, 'Delete', 'An ⟨⟩empty one']
+	] as const) {
+		test(`${name} an empty one takes the character it faces`, async ({ page }) => {
+			await from(4, steps);
+			await press(key);
+			await line(4).toBe(after);
+			await expect(page.locator(`${block('4')} [data-marked]`)).toHaveCount(0);
+		});
+	}
+
+	for (const [side, steps, after] of [
+		['past', 9, 'The ⟨big⟩Zdog.'],
+		['in', 8, 'The ⟨bigZ⟩dog.']
+	] as const) {
+		test(`Delete ${side} its closing side leaves the caret on that side`, async ({ page }) => {
+			await from(0, steps);
+			await press('Delete');
+			await page.keyboard.type('Z');
+			await line(0).toBe(after);
+		});
+	}
+
 	for (const [kind, i, path, left] of [
 		['a paragraph', 5, [5], ''],
 		['a heading', 6, [6], '# '],
