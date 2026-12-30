@@ -813,7 +813,7 @@ export function fencedReading<D extends object>(spec: FencedSpec<D>): FencedRead
 			const kept = spec.write(data) + raw.slice(was.tag, was.end);
 			// A body whose first line would read as the title needs the title line above it.
 			const now = openingOf(kept + inner);
-			return kept.endsWith('\n') && now?.end === kept.length ? kept : null;
+			return now?.end === kept.length ? kept : null;
 		}
 	};
 }
