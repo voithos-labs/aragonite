@@ -33,7 +33,8 @@ export type EngineCapability =
 	| 'nativeDrop'
 	| 'pointerAfterDrag'
 	| 'queuedKey'
-	| 'modEndScroll';
+	| 'modEndScroll'
+	| 'leftOfPicture';
 
 /** Firefox over BiDi and Playwright's WebKit each lack a few gestures; `SKIP_REASONS` says which
  *  and why. */
@@ -72,6 +73,8 @@ const SKIP_REASONS: Record<EngineCapability, string> = {
 		"Playwright's WebKit sends no pointerup when a drag ends and no pointerdown for the next press, so whatever waits on the release waits on",
 	queuedKey:
 		'Firefox over BiDi stamps a key sent while the page is busy with the time the page frees, so the key cannot be shown to have waited in the queue',
+	leftOfPicture:
+		"Firefox's hit test answers the place after a picture for a point on either side of it",
 	modEndScroll: 'WebKit scrolls nowhere by Ctrl+End, and off macOS has no other chord to the end',
 	nativeDrop:
 		"Firefox over BiDi sends no drop and Playwright's WebKit on macOS starts no drag, so a drop the page leaves to the browser never lands",

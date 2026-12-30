@@ -23,6 +23,13 @@ export function isSlidePicture(holder: MaybeNode, child: MaybeNode, reading: Rea
 	return reading.mode() !== 'source' && holdsSlidePicture(holder, child, reading);
 }
 
+/** Whether a click anywhere in `child` means its picture: a slide of one, which reading mode, with
+ *  nothing to edit, leaves unselected. */
+export function clickPicksPicture(holder: MaybeNode, child: MaybeNode, reading: Reading): boolean {
+	const drawn = isSlidePicture(holder, child, reading) && reading.mode() !== 'reading';
+	return drawn && slidePictures(holder, child, reading).length === 1;
+}
+
 /** Whether `text`, written over `child`, takes its pictures and leaves nothing. Spaces typed over a
  *  picture are text the person put there. */
 export function emptiesSlide(

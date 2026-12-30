@@ -39,7 +39,10 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
 - a swipe steps a carousel, and a swipe up from its picture scrolls the page: on the page with
   plugins, a swipe left over a carousel's picture lands square on the second one, its alt text as the
   caption, with the page still; a swipe up from that picture scrolls the page and the strip stays.
+  - A swipe the page heard as one jump is sent again, twice at most, and a third one fails the row.
   - Miss-analysis: touch over the strip ran only in emulation, which tapped a dot and never swiped.
+  - Miss-analysis: the row trusted one swipe, and a stalled Simulator sent all of it as one jump; and
+    its swipe carried the strip to about half way, where Safari snaps to either side
 - a long press in a table cell makes the editor's range: the word Safari picked in the cell
   becomes the editor's own range at the cell's path, painted with the editor's two handles and no
   native range under it, and the toolbar is the only menu, Safari's callout gone.
