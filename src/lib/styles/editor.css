@@ -831,8 +831,8 @@
 	display: inline;
 }
 
-/* A construct that encloses text (`wrap`) and holds none draws a mark, so it can be seen and pointed
-   at; a delete marks it first, and the next one takes it. */
+/* A plugin's wrap with no text in it draws a mark, so it can be seen and pointed at; a delete marks
+   it first, and the next one takes it. */
 :where(.editor):is(
 		[data-presentation='reading'],
 		[data-presentation^='preview-'],

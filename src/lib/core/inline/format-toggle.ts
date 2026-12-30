@@ -197,11 +197,11 @@ export function createInlineFormatActiveMemo(): (
 
 // ── Ranges that show the same text ──────────────────────────────────────────
 
-/** The selection grown over every mark whose content it is exactly and, `roundEnclosing`, over every
- *  construct whose enclosed text it covers: what the toggle reads in a mode where their delimiters are hidden. */
+/** The selection grown over every mark whose content it is exactly and, `roundWraps`, over every wrap
+ *  whose text it covers: what the toggle reads where their markers are hidden. */
 function widestShowingSame(
 	edit: InlineFormatEdit,
-	roundEnclosing = false
+	roundWraps = false
 ): { start: number; end: number } {
 	const { display, content, reading } = edit;
 	let start = clampToContent(edit.selection.start, content);
@@ -215,7 +215,7 @@ function widestShowingSame(
 		reading.grammar
 	);
 	for (const { start: from, end: to, content: held } of wrapsIn(() => inlines)) {
-		if (!roundEnclosing || held.start < start || end < held.end) continue;
+		if (!roundWraps || held.start < start || end < held.end) continue;
 		[start, end] = [Math.min(start, from), Math.max(end, to)];
 	}
 	for (let grew = true; grew;) {

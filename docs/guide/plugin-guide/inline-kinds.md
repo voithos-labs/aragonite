@@ -268,5 +268,5 @@ Live mode shows the text alone, in an element with your `class`. Its edges have 
 - ArrowLeft and ArrowRight cross an edge in a press of their own. Home, End and a click past the line's end land outside. The element carries `data-holds-caret` while the next letter lands inside, so tint it: nothing else on screen says so.
 - Enter in the text leaves the wrap with the part before the caret, the rest plain.
 - A selection over all the text and anything more takes the wrap. One over the text alone empties it, and so does Backspace or a word delete.
-- Empty, it stays and draws a small mark. One more Backspace marks it (`data-marked`), the next takes it.
+- Empty, it stays and draws a small mark. On a line that shows nothing else, a click anywhere types into it. One more Backspace marks it (`data-marked`), the next takes it.
 - Bold over all the text goes round the wrap. A selection ending inside one it started outside of can't be made bold.

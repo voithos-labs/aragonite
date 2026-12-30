@@ -32,7 +32,7 @@ import {
 	CONTENT_EMPTY_ATTR,
 	createCaretAnchor,
 	holdsOnlyMarkerChrome,
-	showsOnlyEmptyEnclosed
+	showsOnlyEmptyWrap
 } from '../../../browser/painted';
 import type { CaretWriter } from '../../../browser/caret-writer';
 import type { RawRange } from '../../../browser/offsets';
@@ -242,7 +242,7 @@ export function createTextRender(deps: TextRenderDeps): TextRender {
 	function ensureBr(el: HTMLElement): void {
 		const display = deps.getDisplayText();
 		// With no title a hidden name leaves the caret nothing to stand beside but the anchor.
-		const bare = deps.hidesName() ? holdsOnlyMarkerChrome(el) : showsOnlyEmptyEnclosed(el);
+		const bare = deps.hidesName() ? holdsOnlyMarkerChrome(el) : showsOnlyEmptyWrap(el);
 		if (display.endsWith('\n') || bare) {
 			return anchorEmptyLastLine(el);
 		}

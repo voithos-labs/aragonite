@@ -42,7 +42,7 @@ export function storedAsIn(
 	return storeOver(reading, () => ({ holder, index, inserted: kind }));
 }
 
-/** Text no block reads: what a construct encloses, an edit of which can't change its block. */
+/** Text no block reads: a wrap's, an edit of which can't change its block. */
 export function storedAsText(reading: Reading): StoredAs {
 	const read = (bytes: string) => fragmentReaderAt(undefined, 0, reading.grammar)(bytes);
 	return {

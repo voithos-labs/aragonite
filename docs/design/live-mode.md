@@ -142,7 +142,7 @@ It doesn't matter how the text got there. A hardware key, a soft keyboard, an au
   - a **typed closer**, outside the construct it closed;
   - a **held space** (below), inside the construct it was typed at;
   - a **chip stop**, the side of a chip's border the bar is drawn on;
-- Everything else lands on text and follows the character before the caret: a click on the text, Home, End, an arrow, a merge, a collapse. At an edge with two stops these pick one, as above.
+- Everything else lands on text and follows the character before the caret: a click on the text, Home, End, an arrow, a merge, a collapse. At an edge with two stops the keys pick one, and at a wrap's so does a merge, as above.
 - Pending marks (§ 4.3) resolve where the next letter would land, so the chord at the end of a bold turns the bold off for that letter.
 - A space can't sit right before a closer (`**two **` isn't bold, and its markers would show up again), so a space typed at a hidden closer goes past it: `a **two** `. The caret still means inside though, and the next letter takes the space back in with it, giving `a **two w**`. That's the held space (`caret/held-space.ts`), and it's what lets you type a whole bold phrase without the bold stopping after the first word.
   - A second space joins the first. A letter after it brings both in.

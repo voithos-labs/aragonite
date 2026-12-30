@@ -24,8 +24,9 @@ words shown, other versions of them in the closing side. Below, `⟨` and `⟩` 
 - ArrowLeft from the line below lands outside, and so does the line below joined on with Backspace.
 - A click in the words' box lands inside; one past the line's end, outside.
 - A click beside an empty one's mark lands on the side it hit. On a line that shows nothing else, a
-  click anywhere lands inside, since the line reads as blank. Miss-analysis: the click row used only words, whose two sides are two
-  places in the text, so no row had both sides of one at the caret.
+  click anywhere lands inside, since the line reads as blank. Miss-analysis: the click row used only
+  words, whose two sides are two places in the text, so no row had both sides at the caret, and it
+  ran on no mark in WebKit, which finds no caret place in one.
 - Enter in front, then a word: the word stays outside.
 - Enter in the words leaves the wrap with the first half; Backspace after it joins the text and
   leaves the second half outside. Undo gives each step back.

@@ -425,8 +425,7 @@ export interface InlineNode {
 	end: number;
 	text?: string;
 	children?: InlineNode[];
-	/** Where the text of a construct that encloses it stands, which `children` can't say once it's
-	 *  empty. */
+	/** Where a wrap's text stands, which `children` can't say once it's empty; on no other node. */
 	content?: { start: number; end: number };
 	url?: string;
 	title?: string;

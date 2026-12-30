@@ -17,7 +17,7 @@ import {
 	CONTENT_EMPTY_ATTR,
 	createCaretAnchor,
 	holdsOnlyMarkerChrome,
-	showsOnlyEmptyEnclosed
+	showsOnlyEmptyWrap
 } from '../../../browser/painted';
 import type { CaretWriter } from '../../../browser/caret-writer';
 import type { RawRange } from '../../../browser/offsets';
@@ -171,7 +171,7 @@ export function createCellRender(deps: CellRenderDeps): CellRender {
 			if (!hasAnchorBr) el.appendChild(document.createElement('br'));
 		}
 
-		if (showsOnlyEmptyEnclosed(el)) el.appendChild(createCaretAnchor());
+		if (showsOnlyEmptyWrap(el)) el.appendChild(createCaretAnchor());
 
 		// A cell whose whole content is an empty construct (`[](u)`) would otherwise draw
 		// nothing; the attribute is set before the restore, which uses the same traversal.

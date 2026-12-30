@@ -24,6 +24,7 @@ Open this when a word in the code or the docs doesn't parse. First the terms the
 | unshare | Copy a node before writing it, along with its spine (the chain of parents up to the root), so the undo snapshot keeps the old one. |
 | walk | Reading a block's DOM text in order, to turn a place in it into a raw offset and back. A walk offset counts characters that way, marker prefix included (`browser/offsets.ts`). |
 | windowing | Rendering only the blocks near the viewport. The unmounted ones stand behind spacers, empty divs with their height. |
+| wrap | A plugin's inline construct that holds ordinary text between two hidden sides, with data in the sides (`wrap()`). Unrelated to unwrapping a container, or to the bytes a format chord writes. |
 
 ## Words in symbol names
 

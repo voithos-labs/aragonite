@@ -202,14 +202,14 @@ export function chromeFreeText(container: ParentNode): string {
 }
 
 /** Whether the empty-construct override paints: the `data-content-empty` condition, never read off
- *  the attribute it sets. An empty construct that encloses text draws a mark of its own instead. */
+ *  the attribute it sets. An empty wrap draws a mark of its own instead. */
 export function holdsOnlyMarkerChrome(container: ParentNode): boolean {
 	return isBareChrome(container) && !container.querySelector(`[${WRAP_ATTR}]`);
 }
 
-/** Whether `container` shows nothing but the mark of a construct with no text in it, which leaves
- *  the caret no text to stand in. */
-export function showsOnlyEmptyEnclosed(container: ParentNode): boolean {
+/** Whether `container` shows nothing but the mark of an empty wrap, which leaves the caret no text
+ *  to stand in. */
+export function showsOnlyEmptyWrap(container: ParentNode): boolean {
 	return container.querySelector(`[${WRAP_ATTR}]`) !== null && isBareChrome(container);
 }
 
