@@ -184,7 +184,9 @@ export function describeLaws(
 						mode: input.mode,
 						range: { from: r.from, to: r.to }
 					};
-					for (const c of input.carets) fails.push(...ownEntry(call, host, at, c.at));
+					const where = `in ${JSON.stringify(input.source)} ${input.mode} [${r.from}, ${r.to})`;
+					for (const c of input.carets)
+						fails.push(...ownEntry(call, host, at, c.at).map((line) => `${line}\n    ${where}`));
 				}
 			}
 			expect(report(fails)).toBe('');

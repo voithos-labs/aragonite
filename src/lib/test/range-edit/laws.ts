@@ -209,6 +209,8 @@ export function ownEntry(call: Call, host: CheckHost, input: RangeInput, at: num
 	const covered = (breakAt < 0 ? source.length : breakAt) - rowFrom;
 	if ((copy.own ?? '').length > covered + 1024)
 		out.push(`L12 its own entry holds ${(copy.own ?? '').length} bytes for ${covered} covered`);
+	// A cut that changes nothing leaves its caret in the source itself, where the entry puts it back.
+	if (cut?.source === source && cut.caret.at === at) return out;
 	const there = call(source, caretRange(at), withOwn(copy), mode);
 	const plain = call(source, caretRange(at), paste(copy.clipboard), mode);
 	if (there && plain && !sameBlocks(host, there.source, plain.source))

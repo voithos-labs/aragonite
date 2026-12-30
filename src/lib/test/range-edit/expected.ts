@@ -1660,11 +1660,11 @@ function insertedOnly(
 	const literal = leaf ? host.facts(leaf.type).body === 'literal' : false;
 	const title = leaf?.text ? titleLine(read, at, leaf, lf(text), host) : null;
 	if (title !== null) {
+		if (literal) return inserted === title;
 		const lead = title.length - oneLine(lf(text)).length;
 		return (
 			inserted.startsWith(' '.repeat(lead)) &&
-			(literal ? inserted.slice(lead) : host.shows(inserted.slice(lead), mode)) ===
-				title.slice(lead)
+			host.shows(inserted.slice(lead), mode) === title.slice(lead)
 		);
 	}
 	const bare = (t: string) => t.replace(/\n$/, '');
