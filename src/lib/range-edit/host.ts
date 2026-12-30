@@ -15,7 +15,7 @@ import {
 	type LineEnding
 } from '../core/lines';
 import { makeBlockNode, metadataIfKind, type AnyBlockKind } from '../core/nodes';
-import { codecFromShape, INNER_LINE, type MarkedLines } from '../core/strip-lines';
+import { codecFromShape, INNER_LINE, READS_LINES, type MarkedLines } from '../core/strip-lines';
 import { hidesDelimitersAtCaret } from '../presentation-mode';
 import { blockFacts, type BlockFacts } from '../schema/block-facts';
 import { tryGetBlockKindDescriptor, type WriteMode } from '../schema/block-kind-descriptor';
@@ -197,6 +197,9 @@ export interface RangeHost {
 	/** The fence a block's bytes open: lines the editor's grammar opens and closes, or the body its
 	 *  kind declares (`bodyRange`) between syntax on its one line, as `$$x^2$$`; null for none. */
 	fence(node: NodeView): Fence | null;
+	/** The title line a fenced container with none takes for `title`, and where the title starts on
+	 *  it; null for a container that has one. */
+	missingTitle(node: NodeView, title: string): { line: string; start: number } | null;
 	/** Where the text of the line holding `at` starts from `at`, past the markers of the grammar's
 	 *  marked containers, in any order, spaces and tabs free between them. */
 	pastMarkers(text: string, at: number): number;
@@ -427,6 +430,10 @@ export function rangeHost(reading: Reading, current?: CurrentDocument): RangeHos
 					normalizeBodyWrite(blockNodeAt(doc, path.slice(0, depth + 1)) ?? undefined, out, ending),
 				text
 			);
+		},
+		missingTitle(node, title) {
+			const lines = tryGetBlockKindDescriptor(node.kind)?.lines;
+			return lines?.shape === 'fenced' ? lines[READS_LINES].missingTitle(node.raw, title) : null;
 		},
 		fence(node) {
 			const { raw } = node;
