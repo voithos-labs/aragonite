@@ -42,6 +42,14 @@ const under = (first: string, rest: string) => (lines: string[]) =>
 /** Each container around its body; the last leaves the body at the top level. */
 const WRAPS: Record<string, (body: string[]) => string[]> = {
 	'open details': (b) => ['<details open>', '<summary>Sum</summary>', '', ...b, '', '</details>'],
+	'open details with no summary': (b) => ['<details open>', '', ...b, '', '</details>'],
+	'open details, its summary beside the tag': (b) => [
+		'<details open><summary>Sum</summary>',
+		'',
+		...b,
+		'',
+		'</details>'
+	],
 	note: (b) => [':::note', ...b, ':::'],
 	'titled note': (b) => [':::note Title', ...b, ':::'],
 	'tip in a note': (b) => ['::::note', ':::tip', ...b, ':::', '::::'],

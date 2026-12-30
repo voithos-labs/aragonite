@@ -1384,7 +1384,7 @@ function titleLine(
 	text: string,
 	host: CheckHost
 ): string | null {
-	const owner = read.blocks.find(
+	const owner = read.blocks.findLast(
 		(b) =>
 			linesOf(b) &&
 			host.facts(b.type).titleRow?.type === row.type &&
@@ -1397,6 +1397,10 @@ function titleLine(
 		host.facts(owner.type).titleRow!.nameNeverEntered &&
 		at === row.text!.from &&
 		/\S/.test(read.source[at - 1] ?? ' ');
+	// A section with no summary holds its empty title at its tag line's end, and takes the line.
+	const tag = /<details(?: open)?>$/.exec(read.source.slice(owner.from, at));
+	if (tag?.index === 0 && flat !== '' && row.text!.from === row.text!.to)
+		return `${endingOf(read.source)}${continuationAt(read, at, host)}<summary>${flat}</summary>`;
 	return atName && flat !== '' ? ' ' + flat : flat;
 }
 

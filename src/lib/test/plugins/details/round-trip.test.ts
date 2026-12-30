@@ -94,10 +94,15 @@ describe('details kind round-trip', () => {
 		expect(read(src).children[0].kind).not.toBe(DETAILS);
 	});
 
-	it('declines when no <summary> line follows the opener', () => {
-		const src = '<details>\nBody\n</details>\n';
+	it.each([
+		['both tags on one line', '<details></details>\n'],
+		[
+			'a class on a summary beside the tag',
+			'<details><summary class="x">T</summary>\n\nx\n\n</details>\n'
+		]
+	])('declines %s, leaving it to htmlBlock', (_name, src) => {
 		expect(serialize(read(src))).toBe(src);
-		expect(read(src).children[0].kind).not.toBe(DETAILS);
+		expect(read(src).children[0].kind).toBe('htmlBlock');
 	});
 });
 

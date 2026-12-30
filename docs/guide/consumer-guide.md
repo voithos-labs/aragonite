@@ -877,7 +877,7 @@ import { spellcheck } from '@voithos-labs/aragonite-spellcheck';
 | --- | --- |
 | `admonitions` or `admonitions({ convertAlertsOnPaste? })` | `:::name` directive callouts and native GitHub alerts (`> [!NOTE]` blockquotes) render as styled boxes |
 | `carousel` | A `:::carousel Title` box of pictures, one per paragraph, shows them one at a time under its title, with arrows, dots and the alt text as a caption. Without the plugin it's the pictures stacked in a plain `:::` box |
-| `details` | A canonical `<details>` HTML block (`<details>` or `<details open>`, a `<summary>` line, a Markdown body, `</details>`) becomes an editable collapsible section whose summary is a real editable child; an opening tag spelled any other way stays a plain HTML block |
+| `details` | `<details>` or `<details open>`, a Markdown body and `</details>` on a line of its own become an editable collapsible section. The `<summary>` can sit after the tag, on the line under it, or be missing: its row then shows a dimmed "Details", and typing there writes one. An opening tag spelled any other way (a class on it, say) stays a plain HTML block |
 | `toc` or `toc({ maxDepth? })` | A `[[toc]]` line becomes a live table of contents: every heading in the document, indented by level, each entry navigating to its heading on click or on Enter from the keyboard |
 | `footnotes` | GFM footnotes: `[^label]: content` definitions render as an editable block, and `[^label]` references render as superscript numbers in first-reference order |
 | `emoji` | GitHub `:shortcode:` emoji: a bare `:name:` renders as a glyph, with the literal `:name:` still in the source |

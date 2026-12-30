@@ -36,6 +36,8 @@ const NAMED = [
 	'> [!NOTE]\n> body\n>\n> more\n',
 	':::note Title\none\n\ntwo\n:::\n\nafter\n',
 	'<details>\n<summary>S</summary>\n\nbody\n\n</details>\n',
+	'<details>\n\nbody\n\n</details>\n',
+	'<details><summary>S</summary>\nbody\n</details>\n',
 	'- > quoted in a list\n  > more\n- next\n',
 	'> - item\n>   cont\n> - two\n>\n> para\n',
 	'> one\n> two',

@@ -74,6 +74,11 @@ const CLOSING_LINE_ROWS: NamedRow[] = [
 		'L4 a cut ending before an empty summary writes its line once',
 		'⟦above\n\n<details open>\n<summary>⟧</summary>\nbody\n</details>\n',
 		'\n<details open>\n<summary></summary>\nbody\n</details>\n'
+	),
+	...cut(
+		'L4 a cut ending at the title of a section with no summary writes its tag once',
+		'⟦above\n\n<details open>⟧\nbody\n</details>\n',
+		'\n<details open>\nbody\n</details>\n'
 	)
 ];
 

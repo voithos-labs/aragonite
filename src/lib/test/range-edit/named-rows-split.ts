@@ -623,6 +623,12 @@ const PLAIN_ROWS: NamedRow[] = [
 		expect: { source: '<details>\n<summary>Ti**x**tle</summary>\n\nbody\n\n</details>\n' }
 	},
 	{
+		name: 'P and in a section with no summary, whose line it writes',
+		source: '> <details open>⟦⟧\n>\n> body\n>\n> </details>\n',
+		gesture: plain('**x**'),
+		expect: { source: '> <details open>\n> <summary>**x**</summary>\n>\n> body\n>\n> </details>\n' }
+	},
+	{
 		name: 'P an alert’s title reads Markdown, so plain text goes in escaped',
 		source: '> [!NOTE] Ti⟦⟧tle\n> body\n',
 		gesture: plain('**x**'),

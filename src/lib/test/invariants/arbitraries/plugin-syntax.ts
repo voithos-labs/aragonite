@@ -149,6 +149,24 @@ export const arbFencedBodyDoc = withDrawnLineEnding(
 		.map((blocks) => blocks.filter((b) => b.trim() !== '').join('\n'))
 );
 
+/** Documents around one details block, its summary missing, beside the tag, indented under blank
+ *  lines, or one its title row can't hold; drawn apart, so the draws above stay the same. */
+export const arbSummarySpellingDoc = fc
+	.tuple(
+		fc.constantFrom('<details>', '<details open>'),
+		fc.constantFrom(
+			'\n',
+			'<summary>Sum</summary>\n',
+			'\n\n  <summary>Sum</summary>\n',
+			'\n<summary class="x">Sum</summary>\n'
+		),
+		fc.constantFrom('\nbody\n\n', 'body\n', '\n# head\n\ntwo words\n\n'),
+		fc.constantFrom('\n', '\r\n')
+	)
+	.map(([tag, summary, body, eol]) =>
+		`above\n\n${tag}${summary}${body}</details>\n\nbelow\n`.replace(/\n/g, eol)
+	);
+
 /**
  * A GFM document with plugin block syntax mixed in. The unterminated and malformed cases carry
  * the weight: an opener that wrongly declines still has to leave the refused bytes as authored.

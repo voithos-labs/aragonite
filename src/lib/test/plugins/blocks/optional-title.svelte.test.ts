@@ -15,6 +15,7 @@ import type { EditorTestSurface } from '#lib/components/editor-root/test-surface
 import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import { blockByteOfLeaf, leafAtBlockByte } from '#lib/tree-operations/container-offsets.js';
 import { ownLinesRewritten } from '#lib/tree-operations/node-primitives.js';
+import { details } from '#packages/details/src/index.js';
 import { folds, optionalFolds } from '#lib/test/harness/fold-fixture.js';
 import {
 	destroyMountedEditors,
@@ -57,7 +58,17 @@ const FOLD: Syntax = {
 	close: '[/fold]'
 };
 
-const TYPES = [FOLD];
+const DETAILS: Syntax = {
+	name: 'details',
+	plugins: [details],
+	kind: 'details/details',
+	tag: '<details>',
+	openTag: '<details open>',
+	title: (text) => `<summary>${text}</summary>`,
+	close: '</details>'
+};
+
+const TYPES = [FOLD, DETAILS];
 
 const grammarOf = (plugins: PluginList) =>
 	listGrammar(plugins, ({ cause }) => {
