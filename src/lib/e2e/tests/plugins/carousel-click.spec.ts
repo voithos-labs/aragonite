@@ -205,6 +205,7 @@ test.describe('what a click in the grey leaves alone', () => {
 		['right', SMALL.length]
 	] as const)
 		test(`${side}: Shift+click reaches from the caret to that side`, async ({ page }) => {
+			if (side === 'left') skipUnlessSupported(page, 'leftOfPicture');
 			const editor = await open(page, [SMALL, FRAMES.tall]);
 			await editor.focusBlockAtPath([0], 2);
 			const { x, y } = await grey(page, side);
