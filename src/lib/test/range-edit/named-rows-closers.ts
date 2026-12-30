@@ -277,6 +277,23 @@ const LEFT_TITLE_ROWS: NamedRow[] = [
 	)
 ];
 
+// Miss-analysis: every range ending in a title row began in a paragraph, whose selection the editor
+// steps back out of an empty title; one from a table keeps its end there.
+const EMPTY_TITLE_ROWS: NamedRow[] = [
+	...deleted(
+		'L8 a table taken up to an empty summary lands in the summary',
+		'⟦| a |\n| - |\n\n<details open>\n<summary>⟧</summary>\nbody\n</details>\n',
+		'<details open>\n<summary></summary>\nbody\n</details>\n',
+		{ at: 24, holds: 'text' }
+	),
+	...deleted(
+		'L8 the same at a section with no summary',
+		'⟦| a |\n| - |\n\n<details open>⟧\nbody\n</details>\n',
+		'<details open>\nbody\n</details>\n',
+		{ at: 14, holds: 'text' }
+	)
+];
+
 // Miss-analysis: no row ran Delete over a block taken whole into a fenced container's body, so none
 // saw the caret stop on the opening line the removal kept, short of the text after the range.
 const TEXT_AFTER_ROWS: NamedRow[] = [
@@ -939,6 +956,7 @@ export const CLOSER_ROWS: NamedRow[] = [
 	...LEFT_TITLE_ROWS,
 	...LEFT_LINE_KEPT_ROWS,
 	...LEFT_LINE_DROP_ROWS,
+	...EMPTY_TITLE_ROWS,
 	...TEXT_AFTER_ROWS,
 	...ENTERED_ROWS,
 	...MIXED_ROWS,

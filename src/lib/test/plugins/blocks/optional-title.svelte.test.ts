@@ -6,8 +6,9 @@
 // opening one, so no row asked for another spelling.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { parse, serialize } from '#lib';
-import type { CstNode } from '#lib/core/nodes.js';
-import { displayLength } from '#lib/core/lines.js';
+import type { CstNode, PluginBlockKind } from '#lib/core/nodes.js';
+import { READS_LINES } from '#lib/core/strip-lines.js';
+import { displayLength, splitLines } from '#lib/core/lines.js';
 import { container, definePlugin, fencedLines, type Block } from '#lib/plugin.js';
 import type { PluginList } from '#lib/schema/plugin-unit.js';
 import { listGrammar } from '#lib/schema/own-syntax.js';
@@ -16,7 +17,7 @@ import { writeContainerRaw } from '#lib/schema/container-writer.js';
 import { blockByteOfLeaf, leafAtBlockByte } from '#lib/tree-operations/container-offsets.js';
 import { ownLinesRewritten } from '#lib/tree-operations/node-primitives.js';
 import { details } from '#packages/details/src/index.js';
-import { folds, optionalFolds } from '#lib/test/harness/fold-fixture.js';
+import { FOLD_LINES, folds, optionalFolds } from '#lib/test/harness/fold-fixture.js';
 import {
 	destroyMountedEditors,
 	installLayoutStubs,
@@ -303,29 +304,34 @@ describe('a title line that may be missing', () => {
 		expect(kinds('[fold]\ntitle: T')).toEqual(['folds/fold']);
 	});
 
+	/** A box whose `match` reads any line as its title. */
+	const greedy = definePlugin({
+		name: 'greedy',
+		version: '1.0.0',
+		editor: '*',
+		contributes: () => ({
+			blocks: [
+				container({
+					name: 'box',
+					label: 'Box',
+					lines: fencedLines({
+						open: /^%%%$/,
+						data: () => ({}),
+						write: () => '%%%',
+						title: { match: /^(?<text>.+)$/, write: (text) => text, optional: true },
+						close: { match: /^%%\/$/, write: () => '%%/' },
+						escape: (line) => `\\${line}`
+					}),
+					sample: '%%%\n\na\n\n%%/\n',
+					insert: { none: 'a test block type' }
+				})
+			]
+		})
+	});
+
 	// The guide asks for a `match` that reads no ordinary text; a type that ignores it stays whole.
 	it('takes the first body line where its match reads any text', async () => {
-		const greedy = container({
-			name: 'box',
-			label: 'Box',
-			lines: fencedLines({
-				open: /^%%%$/,
-				data: () => ({}),
-				write: () => '%%%',
-				title: { match: /^(?<text>.+)$/, write: (text) => text, optional: true },
-				close: { match: /^%%\/$/, write: () => '%%/' },
-				escape: (line) => `\\${line}`
-			}),
-			sample: '%%%\n\na\n\n%%/\n',
-			insert: { none: 'a test block type' }
-		});
-		const plugin = definePlugin({
-			name: 'greedy',
-			version: '1.0.0',
-			editor: '*',
-			contributes: () => ({ blocks: [greedy] })
-		});
-		const syntax = { ...FOLD, plugins: [plugin] };
+		const syntax = { ...FOLD, plugins: [greedy] };
 		const m = await mount('%%%\n\nfirst\n\nsecond\n\n%%/\n', syntax);
 		expect((m.instance.doc.blocks[0] as Block).title?.text).toBe('first');
 		await typeAt(m, [0, 1], 6, '!');
@@ -375,4 +381,28 @@ describe('a title line that may be missing', () => {
 			expect(reads(400)).toBeLessThanOrEqual(reads(200) * 2 + 10);
 		}
 	);
+
+	// The box above scans past the second one's title, a code fence, which holds its closing line.
+	it('reads a box an unclosed one above scanned past, whose title line is a code fence', () => {
+		const doc = parse('%%%\nT\n\n%%%\n```\nx\n%%/\n', { grammar: grammarOf([greedy]) });
+		expect(doc.children.at(-1)!.children?.map((child) => child.raw)).toEqual(['```\n', 'x\n']);
+	});
+
+	it('reads lines again to a later end than the one that left them unclosed', () => {
+		const lines = splitLines('[fold]\ntitle: T\n\n[fold]\ntitle: U\n\nx\n[/fold]\n');
+		const opener = FOLD_LINES[READS_LINES].opener('folds/fold' as PluginBlockKind, 0, false);
+		const consumed = (index: number, end: number) =>
+			opener.tryOpen({
+				lines,
+				index,
+				end,
+				line: lines[index],
+				leadingTrivia: '',
+				isDocumentParse: true,
+				grammar: grammarOf([folds]),
+				depth: 0
+			})?.consumed;
+		expect(consumed(0, lines.length - 1)).toBeUndefined();
+		expect(consumed(3, lines.length)).toBe(5);
+	});
 });
