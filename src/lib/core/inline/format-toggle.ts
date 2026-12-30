@@ -50,10 +50,8 @@ export function toggleInlineFormat(
 	// back as another, so the toggle reads the widest and hands back the text that shows.
 	const toggled = (selection: InlineFormatEdit['selection']) =>
 		writeToggle({ ...edit, selection }, format);
-	const around = widestShowingSame(edit, true);
-	const within = widestShowingSame(edit);
 	// Code reads a construct's sides as text, so where it can't go round one it goes inside.
-	const result = toggled(around) ?? (around.start < within.start ? toggled(within) : null);
+	const result = toggled(widestShowingSame(edit, true)) ?? toggled(widestShowingSame(edit));
 	return result && trimmedToShownText(result, edit);
 }
 
