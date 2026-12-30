@@ -71,6 +71,34 @@ test.describe('a wrap in live mode', () => {
 		await expect(inside).toHaveCount(0);
 	});
 
+	test('the element follows a key that moves the side and not the caret', async ({ page }) => {
+		const inside = page.locator(`${block('2')} .versions-set[data-holds-caret]`);
+		await from(2);
+		await press(edgeKey('lineEnd'));
+		await expect(inside).toHaveCount(0);
+		await press('ArrowLeft');
+		await expect(inside).toHaveCount(1);
+		await press(edgeKey('lineEnd'));
+		await expect(inside).toHaveCount(0);
+		await page.keyboard.type('Z');
+		await line(2).toBe('It ⟨ended.⟩Z');
+	});
+
+	test('in a table cell the element says it too', async ({ page }) => {
+		await editor.loadContent('| a |\n| --- |\n| It <alt>ended.</alt><!--1 / two --> |\n');
+		const cell = page.locator('.table-cell').nth(1);
+		const inside = cell.locator('[data-holds-caret]');
+		await cell.click();
+		await press(edgeKey('lineEnd'), 'ArrowLeft');
+		await expect(inside).toHaveCount(1);
+		await press('ArrowRight');
+		await expect(inside).toHaveCount(0);
+		await press('ArrowLeft', ...Array<string>(6).fill('Backspace'));
+		await expect(inside).toHaveCount(1);
+		await press('Backspace');
+		await expect(cell.locator('[data-marked]')).toHaveCount(1);
+	});
+
 	for (const [name, i, steps, back, after] of [
 		['before the opening side', 0, 4, 0, 'The Z⟨big⟩ dog.'],
 		['past the opening side', 0, 5, 0, 'The ⟨Zbig⟩ dog.'],

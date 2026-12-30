@@ -5,9 +5,11 @@
  * has no stop: the next letter takes the format of the character before the caret.
  */
 
+import type { CaretWriter } from '../../../browser/caret-writer';
 import type { StickyColumnDirection } from '../../../block-component';
 import type { NodeView } from '../../../core/node-views';
 import type { InlineNode } from '../../../core/nodes';
+import { rendered } from '../../../rendered';
 import type { CaretMemory } from '../../../caret/caret-memory';
 import { edgeArrival, edgeStepDirection, type EdgeArrival } from '../../../caret/edge-affinity';
 import { hidingScreenOf } from '../../../browser/painted';
@@ -35,7 +37,7 @@ export interface EdgeStepDeps {
 		'side' | 'sideAtKey' | 'pin' | 'pinOnArrival' | 'noteOutside' | 'arrivedByKey'
 	>;
 	/** The line read the line-end key lands by, the same one `caret/caret-motion.ts` lands it by. */
-	caretWriter: LineRead;
+	caretWriter: LineRead & Pick<CaretWriter, 'placeCaretAtRaw'>;
 	storedAs: () => StoredAs;
 	writeText(write: TextWrite): unknown;
 }
@@ -94,6 +96,8 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 	}
 
 	function step(e: KeyboardEvent): boolean {
+		// A key can change the side and leave the caret, which no selection event says.
+		if (wrapsIn(deps.getInlines).length > 0) void rendered().then(() => wraps()?.show());
 		const caret = deps.getCaret();
 		const direction = edgeStepDirection(e);
 		// Only an arrow or a line-edge key asks the edge anything, so a typed key reads no runs.
@@ -105,7 +109,6 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 			const target = edges.edgeStep(caret, caretMemory.side(), direction);
 			if (target !== null) {
 				caretMemory.pin(target);
-				wraps()?.show();
 				return true;
 			}
 		}
@@ -122,6 +125,13 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 		step,
 		hiddenRunAt: (caret) => (edgesNow()?.seatOffsets(caret).length ?? 0) > 0,
 		pinClickSide: (side) => {
+			if (typeof side === 'object') {
+				const el = deps.isReading() ? null : deps.getEl();
+				const at = wrapsIn(deps.getInlines)[side.emptyWrap]?.content.start;
+				if (!el || at === undefined) return;
+				deps.caretWriter.placeCaretAtRaw(el, at, { clamp: 'reachable' });
+				side = 'inside';
+			}
 			const caret = deps.getCaret();
 			const stop = caret === null ? null : (edgesNow()?.clickStop(caret, side) ?? null);
 			if (stop !== null) caretMemory.pin(stop);

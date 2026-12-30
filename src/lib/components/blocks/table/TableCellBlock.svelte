@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext, onDestroy } from 'svelte';
+	import { getContext, onDestroy, untrack } from 'svelte';
 	import type { TableContext } from '../../../action-contracts';
 	import { type BlockComponent } from '../../../block-component';
 	import { type CommandId } from '../../../schema/commands';
@@ -502,6 +502,8 @@
 			);
 			pendingCursorOffset = null;
 		}
+		// Untracked, so the caret's reads never join this effect's dependencies.
+		untrack(() => edgeStep.wraps()?.show());
 	});
 
 	$effect(() => () => cellRender.dispose());
@@ -516,6 +518,7 @@
 		const handler = () => {
 			if (editableSurface.composing()) return;
 			widgetInteraction.foldRevealIfSelectionEscaped();
+			edgeStep.wraps()?.show();
 		};
 		document.addEventListener('selectionchange', handler);
 		return () => document.removeEventListener('selectionchange', handler);

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hiddenEdges } from '#lib/components/blocks/text/edge-seat.js';
 import { createEdgeStep, type EdgeStepDeps } from '#lib/components/blocks/text/edge-step.js';
 import { parseInline, readInline } from '#lib/core/inline/index.js';
+import { testCaretWriter } from '#lib/test/harness/caret-writer.js';
 import { screenVisibility } from '#lib/core/inline/visibility.js';
 import type { EdgeAffinity } from '#lib/caret/edge-affinity.js';
 import { makeBlockNode } from '#lib/core/nodes.js';
@@ -187,7 +188,7 @@ function stepOver(source: string, caret: number, memory: Partial<EdgeStepDeps['c
 			noteOutside: () => {},
 			...memory
 		},
-		caretWriter: { focusEndsLine: () => null }
+		caretWriter: testCaretWriter
 	});
 }
 

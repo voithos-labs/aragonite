@@ -17,7 +17,6 @@ import {
 	type VisibilityContext
 } from '../../../core/inline/visibility';
 import type { ContentRange } from '../../../core/inline';
-import type { ClickSide } from './click-side';
 import {
 	getInlineConstructPolicy,
 	getInlineMarkPolicy,
@@ -57,7 +56,7 @@ export interface HiddenEdges {
 	chipStops(caret: number): { inside: number; outside: number } | null;
 	/** The stop a click on `side` of the edge at `caret` means; null where the edge has none, or
 	 *  'outside' names it. */
-	clickStop(caret: number, side: NonNullable<ClickSide>): number | null;
+	clickStop(caret: number, side: 'fresh' | 'inside' | 'before' | 'after'): number | null;
 	/** Every stop at the caret's position, ascending: three around an empty wrap, or
 	 *  where two constructs touch. Null as `chipStops`. */
 	stopsAt(caret: number): readonly number[] | null;
@@ -171,7 +170,7 @@ export function hiddenEdges(
 			const empty = position?.runs.find((run) => isEmptyWrap(run.node))?.node;
 			// A line that shows only an empty wrap reads as blank, and a click there means to fill it.
 			if (position && empty && aloneOnLine(position, raw, inlines)) return empty.content!.start;
-			if (side === 'inside') return chipStops(caret)?.inside ?? null;
+			if (side === 'inside') return empty?.content!.start ?? chipStops(caret)?.inside ?? null;
 			if (side !== 'fresh') return stopsAt(caret)?.at(side === 'before' ? 0 : -1) ?? null;
 			// Both sides of a wrap with no text are here, and the line ends past the second.
 			return position && empty ? outsideOffset(position, 'last') : null;

@@ -11,7 +11,9 @@ words shown, other versions of them in the closing side. Below, `⟨` and `⟩` 
 - In live mode both sides hide and the words show; a lone `<alt>` shows as it does without the plugin.
 - Alt+. shows the next version, the caret stays inside at the end, and one undo brings the first back.
 - The element says when the next letter lands inside, and an arrow at the edge changes that with
-  the caret in place.
+  the caret in place. So does End pressed where the caret already stands, and a table cell says the
+  same. Miss-analysis: every row moved the caret, whose own event redraws the look, and none ran in
+  a cell.
 
 ## The edge
 
