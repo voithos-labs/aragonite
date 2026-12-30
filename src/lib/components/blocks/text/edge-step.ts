@@ -69,10 +69,12 @@ export function createEdgeStep(deps: EdgeStepDeps): EdgeStep {
 	function cameIn(offset: number): void {
 		const end = textEnd();
 		const at = Math.min(offset, end);
-		const wrap = wrapsIn(deps.getInlines).find((each) => each.end === at)?.content;
-		// A wrap with no text takes the next letter; a chip minds only a key that came to the end.
-		if (wrap ? wrap.start === wrap.end : at !== end || !caretMemory.arrivedByKey()) return;
-		if (edgesNow()?.stopsAt(at)?.includes(at)) caretMemory.pin(at);
+		const wrapEnds = wrapsIn(deps.getInlines).some((each) => each.end === at);
+		if (!wrapEnds && (at !== end || !caretMemory.arrivedByKey())) return;
+		const edges = edgesNow();
+		// An empty wrap means what a click past the line's end does: outside, unless it's alone there.
+		const stop = edges?.clickStop(at, 'fresh') ?? (edges?.stopsAt(at)?.includes(at) ? at : null);
+		if (stop !== null) caretMemory.pin(stop);
 	}
 
 	/** The block's hidden runs where its screen hides markers at the caret: elsewhere every

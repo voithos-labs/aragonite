@@ -140,10 +140,12 @@ describe('what the edge reads off the render', () => {
 	});
 });
 
+/** `⟨⟩` as an empty wrap's bytes, and a lone `⟨` as its opening side. */
+const bytes = (text: string) =>
+	text.replace('⟨⟩', '<alt></alt><!--1 / two -->').replace('⟨', '<alt>');
+
 // Miss-analysis: click rows ran on words, whose two sides are two places in the text.
 describe('a click round an empty wrap', () => {
-	const WRAP = '<alt></alt><!--1 / two -->';
-
 	it.each([
 		['after it, mid line', 'An ⟨⟩ end', 'after', 'An ⟨⟩'],
 		['before it, mid line', 'An ⟨⟩ end', 'before', 'An '],
@@ -154,7 +156,6 @@ describe('a click round an empty wrap', () => {
 		['far past one alone in a bold', '**⟨⟩**', 'fresh', '**⟨']
 	] as const)('%s', (_name, line, side, before) => {
 		useFixturePlugins([versionsPlugin]);
-		const bytes = (text: string) => text.replace('⟨⟩', WRAP).replace('⟨', '<alt>');
 		const reading = fixtureReading();
 		const raw = bytes(line);
 		const inlines = readInline(raw, 0, raw.length, undefined, reading.grammar);
@@ -216,6 +217,18 @@ describe('the caret brought in from another block', () => {
 		['a key, where a mark ends the text', 'It **ends**', Infinity, true, []]
 	])('%s', (_name, source, offset, byKey, pins) => {
 		expect(pinned(source, offset, byKey)).toEqual(pins);
+	});
+
+	// Miss-analysis: every row above ends in a construct with text, so nothing held either answer.
+	it.each([
+		['a key, to a line ending in it', 'An ⟨⟩', Infinity, true, 'An ⟨⟩'],
+		['a join behind it', 'An ⟨⟩Next', 'An ⟨⟩', false, 'An ⟨⟩'],
+		['a key, to a line showing it alone', '⟨⟩', Infinity, true, '⟨'],
+		['a key, to a last line showing it alone', 'a\n⟨⟩', Infinity, true, 'a\n⟨']
+	] as const)('an empty wrap: %s', (_name, line, at, byKey, before) => {
+		useFixturePlugins([versionsPlugin]);
+		const offset = typeof at === 'string' ? bytes(at).length : at;
+		expect(pinned(bytes(line), offset, byKey)).toEqual([bytes(before).length]);
 	});
 });
 

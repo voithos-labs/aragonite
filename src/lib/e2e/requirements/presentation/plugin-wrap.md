@@ -22,6 +22,8 @@ words shown, other versions of them in the closing side. Below, `⟨` and `⟩` 
 - Home on a line that starts with one, then `# `, makes a heading in front of it.
 - End on a line that ends with one, then a sentence: the sentence stays outside.
 - ArrowLeft from the line below lands outside, and so does the line below joined on with Backspace.
+- The same with an empty one at the line's end, by ArrowUp too; alone on its line it takes the letter.
+  Miss-analysis: every arrival row ended in words.
 - A click in the words' box lands inside; one past the line's end, outside.
 - A click beside an empty one's mark lands on the side it hit. On a line that shows nothing else, a
   click anywhere lands inside, since the line reads as blank. Miss-analysis: the click row used only

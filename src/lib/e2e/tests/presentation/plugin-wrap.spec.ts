@@ -143,6 +143,23 @@ test.describe('a wrap in live mode', () => {
 		await line(2).toBe('It ⟨ended.⟩Z⟨Whole.⟩');
 	});
 
+	for (const [name, last, keys, after] of [
+		['ArrowLeft', 'An ⟨⟩', ['ArrowLeft'], 'An ⟨⟩Z'],
+		['ArrowUp', 'An ⟨⟩', [edgeKey('lineEnd'), 'ArrowUp'], 'An ⟨⟩Z'],
+		['Backspace', 'An ⟨⟩', ['Backspace'], 'An ⟨⟩ZThe line below it.'],
+		['ArrowLeft', '⟨⟩', ['ArrowLeft'], '⟨Z⟩'],
+		['ArrowUp', '⟨⟩', [edgeKey('lineEnd'), 'ArrowUp'], '⟨Z⟩']
+	] as const) {
+		test(`${name} from the line below \`${last}\``, async ({ page }) => {
+			const bytes = last.replace('⟨⟩', '<alt></alt><!--1 / two -->');
+			await editor.loadContent(`${bytes}\n\nThe line below it.\n`);
+			await from(1);
+			await press(...keys);
+			await page.keyboard.type('Z');
+			await expect.poll(async () => (await lines())[0].trimEnd()).toBe(after);
+		});
+	}
+
 	test('a click names the side it hits', async ({ page }) => {
 		const box = await textRunRect(page, 'big', { path: [0] });
 		await page.mouse.click(box.left + 1, box.top + box.height / 2);
