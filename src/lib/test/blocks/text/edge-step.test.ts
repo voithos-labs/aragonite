@@ -42,17 +42,19 @@ const CHIP = 'via `code` end';
 // A click or an arrival names a side, not an offset; the opener's inside is its far end.
 describe('a code chip’s stops, by side', () => {
 	it.each([
-		['the closer', 9, { inside: 9, outside: 10 }],
-		['the closer, from past it', 10, { inside: 9, outside: 10 }],
-		['the opener', 4, { inside: 5, outside: 4 }],
-		['the opener, from inside it', 5, { inside: 5, outside: 4 }]
-	])('at %s', (_name, caret, stops) => {
-		expect(edgesOf(CHIP).chipStops(caret)).toEqual(stops);
+		['the closer', 9, [9, 10], 9],
+		['the closer, from past it', 10, [9, 10], 9],
+		['the opener', 4, [4, 5], 5],
+		['the opener, from inside it', 5, [4, 5], 5]
+	])('at %s', (_name, caret, stops, inside) => {
+		expect(edgesOf(CHIP).stopsAt(caret)).toEqual(stops);
+		expect(edgesOf(CHIP).clickStop(caret, 'inside')).toBe(inside);
 	});
 
 	it('a mark has none', () => {
 		const BOLD = 'Some **bold** text';
-		expect(edgesOf(BOLD).chipStops(11)).toBeNull();
+		expect(edgesOf(BOLD).stopsAt(11)).toBeNull();
+		expect(edgesOf(BOLD).clickStop(11, 'inside')).toBeNull();
 	});
 });
 
@@ -85,7 +87,7 @@ describe('a chip ending its line', () => {
 	const END = 'via `scheduled`';
 
 	it('offers the offset past the closing backtick', () => {
-		expect(edgesOf(END).chipStops(14)).toEqual({ inside: 14, outside: 15 });
+		expect(edgesOf(END).stopsAt(14)).toEqual([14, 15]);
 		expect(step(END, 14, null, 'forward')).toBe(15);
 	});
 });
@@ -98,7 +100,7 @@ describe('where there is no stop', () => {
 		['a link', 'see [here](https://x.example)', 9],
 		['plain text', 'Some **bold** text', 2]
 	])('%s: the arrow moves the caret', (_name, source, caret) => {
-		expect(edgesOf(source).chipStops(caret)).toBeNull();
+		expect(edgesOf(source).stopsAt(caret)).toBeNull();
 		expect(step(source, caret, null, 'forward')).toBeNull();
 		expect(step(source, caret, null, 'backward')).toBeNull();
 	});
@@ -106,7 +108,7 @@ describe('where there is no stop', () => {
 	// A bold abutting the chip adds no stop of its own: only the border's two sides are stops.
 	it('a bold beside a chip adds none', () => {
 		const MIXED = 'a `c`**b** d';
-		expect(edgesOf(MIXED).chipStops(5)).toEqual({ inside: 4, outside: 5 });
+		expect(edgesOf(MIXED).stopsAt(5)).toEqual([4, 5]);
 	});
 });
 
@@ -128,12 +130,12 @@ describe('what the edge reads off the render', () => {
 	it('reads nothing for a caret away from every construct edge', () => {
 		const edges = edgesOf(CHIP);
 		expect(edges.typingOffset(2, null, 'x')).toBe(2);
-		expect(edges.chipStops(2)).toBeNull();
+		expect(edges.stopsAt(2)).toBeNull();
 		expect(perfSnapshot().screenReads).toBe(0);
 	});
 
 	it('reads the render at a hidden edge', () => {
-		expect(edgesOf(CHIP).chipStops(9)).toEqual({ inside: 9, outside: 10 });
+		expect(edgesOf(CHIP).stopsAt(9)).toEqual([9, 10]);
 		expect(perfSnapshot().screenReads).toBeGreaterThan(0);
 	});
 });
@@ -163,19 +165,25 @@ describe('a click round an empty wrap', () => {
 	});
 });
 
-/** The edge step of a live block holding `source`, its caret at `caret`. */
-function stepOver(source: string, caret: number, memory: Partial<EdgeStepDeps['caretMemory']>) {
+/** The edge step of a live block holding `source`, its caret at `caret`, or nowhere in it. */
+function stepOver(
+	source: string,
+	caret: number | null,
+	memory: Partial<EdgeStepDeps['caretMemory']>
+) {
 	const host = document.createElement('div');
 	host.setAttribute('data-presentation', 'live');
 	const el = document.createElement('div');
 	host.append(el);
 	const node = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: source });
+	const { grammar } = fixtureReading();
+	const inlines = readInline(source, 0, source.length, undefined, grammar);
 	return createEdgeStep({
 		getEl: () => el,
 		getNode: () => node,
 		storedAs: () => topLevelStore(node, fixtureReading()),
 		writeText: () => {},
-		getInlines: () => tree(source),
+		getInlines: () => inlines,
 		getCaret: () => caret,
 		isReading: () => false,
 		reading: fixtureReading(),
@@ -245,5 +253,15 @@ describe('what an arrow press reads of the hidden runs', () => {
 	// The press finds no stop on its own side, then asks again where the caret lands.
 	it('ArrowLeft leaving a chip’s inside stop', () => {
 		expect(pressAt(10, 'ArrowLeft', { offset: 9 })).toBe(1);
+	});
+
+	// Every mounted block hears the caret move. Miss-analysis: these rows counted a press, in a block
+	// with no wrap, and no row counted the look, which each block with one draws.
+	it('a wrap’s look reads none in a block the caret isn’t in', () => {
+		useFixturePlugins([versionsPlugin]);
+		const wraps = stepOver('a <alt>b</alt><!--1 / two --> c', null, {}).wraps();
+		expect(wraps).toBeDefined();
+		wraps!.show();
+		expect(perfSnapshot().markerRunReads).toBe(0);
 	});
 });

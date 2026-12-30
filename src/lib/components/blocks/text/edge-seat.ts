@@ -51,14 +51,11 @@ export interface HiddenEdges {
 	/** The raw offset `typed` is written at with `record` on the caret memory: the caret itself
 	 *  where no hidden edge moves it. */
 	typingOffset(caret: number, record: EdgeAffinity | null, typed?: string): number;
-	/** The two stops of the edge the caret sits at of a construct that has one on each side, or null
-	 *  where it's at no such edge or a stop doesn't take a typed letter. */
-	chipStops(caret: number): { inside: number; outside: number } | null;
 	/** The stop a click on `side` of the edge at `caret` means; null where the edge has none, or
 	 *  'outside' names it. */
 	clickStop(caret: number, side: 'fresh' | 'inside' | 'before' | 'after'): number | null;
-	/** Every stop at the caret's position, ascending: three around an empty wrap, or
-	 *  where two constructs touch. Null as `chipStops`. */
+	/** Every stop at the caret's position, ascending: two at an edge that has them, more round an empty
+	 *  wrap or where two constructs touch. Null at no such edge, or where one takes no letter. */
 	stopsAt(caret: number): readonly number[] | null;
 	/** The stop a plain arrow press moves the typing offset to, one past the current one in its
 	 *  direction, or null when the press moves the caret as usual. */
@@ -154,23 +151,20 @@ export function hiddenEdges(
 		return all.every((offset) => typingOffset(caret, { offset }) === offset) ? all : null;
 	}
 
-	function chipStops(caret: number): { inside: number; outside: number } | null {
-		if (!stopsAt(caret)) return null;
-		const [{ start, end, leading }] = stopped(caret);
-		return leading ? { inside: end, outside: start } : { inside: start, outside: end };
-	}
-
 	return {
 		seatOffsets,
 		typingOffset,
-		chipStops,
 		stopsAt,
 		clickStop: (caret, side) => {
 			const position = positionAt(caret);
 			const empty = position?.runs.find((run) => isEmptyWrap(run.node))?.node;
 			// A line that shows only an empty wrap reads as blank, and a click there means to fill it.
 			if (position && empty && aloneOnLine(position, raw, inlines)) return empty.content!.start;
-			if (side === 'inside') return empty?.content!.start ?? chipStops(caret)?.inside ?? null;
+			if (side === 'inside') {
+				if (empty) return empty.content!.start;
+				const run = stopsAt(caret) && stopped(caret)[0];
+				return run && (run.leading ? run.end : run.start);
+			}
 			if (side !== 'fresh') return stopsAt(caret)?.at(side === 'before' ? 0 : -1) ?? null;
 			// Both sides of a wrap with no text are here, and the line ends past the second.
 			return position && empty ? outsideOffset(position, 'last') : null;

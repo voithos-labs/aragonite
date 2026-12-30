@@ -21,14 +21,16 @@ const marks = new WeakMap<object, CaretSide>();
 
 export function wrapEdge(surface: WrapSurface): WrapEdge {
 	const { caretMemory } = surface;
-	const edges = surface.edges();
+	let read: ReturnType<WrapSurface['edges']> | undefined;
+	// Read on the first question: every mounted block with a wrap draws its look as the caret moves.
+	const edges = () => (read === undefined ? (read = surface.edges()) : read);
 	const isMarked = () =>
 		marks.has(caretMemory) && marks.get(caretMemory) === caretMemory.sideAtKey();
-	const letterAt = (caret: number, side: CaretSide) => edges?.typingOffset(caret, side) ?? null;
+	const letterAt = (caret: number, side: CaretSide) => edges()?.typingOffset(caret, side) ?? null;
 
 	/** The wraps with an edge where the caret stands. */
 	function wrapsAt(caret: number) {
-		const here = edges?.seatOffsets(caret) ?? [];
+		const here = edges()?.seatOffsets(caret) ?? [];
 		return wrapsIn(surface.getInlines).filter(
 			({ start, end }) => here.includes(start) || here.includes(end)
 		);
