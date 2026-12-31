@@ -66,8 +66,6 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
 
 ## Probes
 
-Reported in `result.json`; they judge nothing.
+A probe in `ios-rows.mjs`'s `probes` reports what it saw and passes or fails nothing, so it has no bullet here.
 
-- a paste event's types after a cut and a reload: whether Safari hands a page the editor's own
-  clipboard type back once the page has reloaded, read by Safari's Paste into a plain field. With it, a
-  cut wrap pasted by a key keeps its versions; without it, the words land alone.
+"A paste event's types after a cut and a reload" cuts a plugin's wrap, loads the page again and lets Safari's own Paste land in a plain field. What it decides: whether Safari hands a page the editor's clipboard type back after a reload. With it, a cut wrap pasted by a key keeps its versions; without it, the words land alone.
