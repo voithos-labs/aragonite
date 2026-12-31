@@ -13,6 +13,7 @@ import {
 	type MarkerSide,
 	type RegexMatcher
 } from '../../../schema/inline-type';
+import type { WrapCopy } from '../../../schema/wrap-rules';
 import { wrapCopy } from './wrap-copy';
 import { wrapEdge } from './wrap-edge';
 import { wrapRanges } from './wrap-ranges';
@@ -78,19 +79,19 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 		claim: (raw, pos, end, kind, range) => readWrap(sides, raw, pos, end, kind, range),
 		widget: null,
 		className: spec.class ?? null,
-		row: spec.copy === 'content' ? CONTENT_ROW : ROW
+		row: rowOf(spec.copy === 'content' ? wrapCopy : undefined)
 	});
 }
 
 // ── Internal ─────────────────────────────────────────────────────────────────
 
-// A wrap keeps its sides when its text goes; what a split does inside it is its rules' to say.
-const ROW: InlineConstructPolicy = {
+// A wrap keeps its sides when its text goes; what a split does inside it is its rules' to say. Made per
+// wrap, since a page that lists none keeps whatever a module builds as it loads.
+const rowOf = (copy?: WrapCopy): InlineConstructPolicy => ({
 	edgeAffinity: 'two-stop',
 	autoUnwrapOnEmpty: false,
 	splitBehavior: 'plain',
 	revealable: true,
 	prose: 'all',
-	wrap: { ...wrapRanges, edge: wrapEdge }
-};
-const CONTENT_ROW: InlineConstructPolicy = { ...ROW, wrap: { ...ROW.wrap!, copy: wrapCopy } };
+	wrap: { ...wrapRanges, edge: wrapEdge, copy }
+});
