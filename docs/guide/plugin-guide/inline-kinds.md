@@ -11,7 +11,7 @@ Syntax inside a paragraph is an inline construct your plugin lists in `contribut
 
 For text with something around it: `mark()` when the same short run on both sides formats it, `markerPair()` when the two sides are points of their own that may stand in two blocks, and `wrap()` when both sides stand in one block and you want the whole as one piece that holds its text.
 
-A copy hands other apps a wrap's bytes, both sides included. If your sides hold something the reader shouldn't be sent, `copy: 'content'` hands other apps the text alone, everywhere but source mode. Pasted back into the editor, the wrap comes back whole. Some pastes bring only the text, so a cut there leaves your sides behind: into a table cell, a code block or the middle of another of your wraps, "Paste as plain text", a rectangle of cells wherever it lands, and a menu's Paste after a reload or in another window, which can't read what the editor kept.
+A copy hands other apps a wrap's bytes, both sides included. If your sides hold something the reader shouldn't be sent, `copy: 'content'` hands other apps the text alone, everywhere but source mode. Pasted back into the editor, the wrap comes back whole. Some pastes bring only the text, so a cut there leaves your sides behind: into a table cell, a code block or the middle of another of your wraps, "Paste as plain text", a rectangle of cells wherever it lands, and, after a reload or in another window, a menu's Paste or any paste in Safari, which can't read what the editor kept.
 
 A construct reads only in an editor running your plugin; another editor on the page sees plain text. The editor names it after your plugin (`wiki/note`), and that name is what `piece.is` takes.
 
