@@ -18,7 +18,8 @@ import {
 	titleAt,
 	type RangeDoc
 } from './document';
-import { displayLength } from '../core/lines';
+import { displayLength, splitLines } from '../core/lines';
+import { writtenSpan } from '../core/written-span';
 import { byteAt } from './leaf-splice';
 import { lineEnd, lineStart } from './lines';
 import type { NodeView } from '../core/node-views';
@@ -61,7 +62,8 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 		if (last.own && last.from >= to)
 			closing += eol + doc.source.slice(last.from, last.to).replace(/\r?\n$/, '');
 	}
-	return opening + carriedEnds(doc, from, to, withoutMarkers(doc, shared, from, to)) + closing;
+	const taken = withoutMarkers(doc, shared, from, to);
+	return opening + writtenOver(doc, taken, carriedEnds(doc, from, to)) + closing;
 }
 
 // ── Structure lines outside the range ────────────────────────────────────────
@@ -121,47 +123,97 @@ function sharedContainer(
 	return shared;
 }
 
+/** The copy's bytes, and where each stretch of the source in them starts. */
+interface TakenBytes {
+	text: string;
+	stretches: { at: number; from: number; to: number }[];
+}
+
 /** `[from, to)` with the markers of `shared` and every container around it taken off each line
  *  after the first. */
-function withoutMarkers(doc: RangeDoc, shared: LaidBlock | null, from: number, to: number): string {
+function withoutMarkers(
+	doc: RangeDoc,
+	shared: LaidBlock | null,
+	from: number,
+	to: number
+): TakenBytes {
+	const taken: TakenBytes = { text: '', stretches: [] };
+	const take = (start: number, end: number) => {
+		taken.stretches.push({ at: taken.text.length, from: start, to: end });
+		taken.text += doc.source.slice(start, end);
+	};
 	// A top-level list's lines carry no marker of its own (its items carry theirs), so none comes off.
 	const bare = !shared || (shared.path.length === 1 && factsOf(doc, shared).lines === 'items');
-	if (bare) return doc.source.slice(from, to);
-	let out = '';
+	if (bare) {
+		take(from, to);
+		return taken;
+	}
 	let at = from;
 	for (const line of shared.linesIn!(from, to)) {
 		if (line.to <= from || line.from >= to) continue;
 		if (line.from > from) at = Math.max(at, Math.min(line.markerTo, to));
 		const end = Math.min(line.to, to);
-		if (end > at) out += doc.source.slice(at, end);
+		if (end > at) take(at, end);
 		at = end;
 	}
-	return out;
+	return taken;
 }
+
+/** Bytes `[from, to)` of a text block as a copy writes them. */
+export interface CopiedText {
+	leaf: LaidBlock;
+	from: number;
+	to: number;
+	text: string;
+}
+
+/** What a copy writes in place of the source's bytes: the text of some of its blocks in document
+ *  order, or for a range inside one block all of its text. */
+export type CopiedTexts = string | readonly CopiedText[];
 
 /** In live mode the text at either end comes through the host, so a format run the range cuts
  *  arrives closed. */
-function carriedEnds(doc: RangeDoc, from: number, to: number, bytes: string): string {
-	if (doc.mode !== 'live') return bytes;
+function carriedEnds(doc: RangeDoc, from: number, to: number): CopiedTexts {
+	if (doc.mode !== 'live') return [];
 	const start = leafAt(doc, from);
 	const end = leafAt(doc, to);
-	const carried = (at: NonNullable<typeof start>, a: number, b: number, alone: boolean) =>
-		doc.host.leaf.carried(doc.tree, at.leaf.path, a, b, doc.mode, alone);
+	const carried = (leaf: LaidBlock, a: number, b: number, alone: boolean) =>
+		doc.host.leaf.carried(doc.tree, leaf.path, a, b, doc.mode, alone);
 	if (start && end && start.leaf === end.leaf)
-		return carried(start, start.offset, end.offset, true);
-	let out = bytes;
-	// Each end's own text, where the source spells it as the block does (no marker inside it).
-	const raw = (at: NonNullable<typeof start>) => nodeAt(doc, at.leaf.path).raw;
-	if (start) {
-		const tail = raw(start).slice(start.offset, displayLength(raw(start)));
-		if (out.startsWith(tail))
-			out =
-				carried(start, start.offset, start.offset + tail.length, false) + out.slice(tail.length);
-	}
-	if (end) {
-		const head = raw(end).slice(0, end.offset);
-		if (out.endsWith(head))
-			out = out.slice(0, out.length - head.length) + carried(end, 0, end.offset, false);
+		return carried(start.leaf, start.offset, end.offset, true);
+	const texts: CopiedText[] = [];
+	const add = (leaf: LaidBlock, a: number, b: number) =>
+		texts.push({ leaf, from: a, to: b, text: carried(leaf, a, b, false) });
+	if (start) add(start.leaf, start.offset, displayLength(nodeAt(doc, start.leaf.path).raw));
+	if (end) add(end.leaf, 0, end.offset);
+	return texts;
+}
+
+/** `taken` with `texts` written over the blocks' own bytes in it. */
+function writtenOver(doc: RangeDoc, taken: TakenBytes, texts: CopiedTexts): string {
+	if (typeof texts === 'string') return texts;
+	let { text: out } = taken;
+	const placeOf = (byte: number) => {
+		const held = taken.stretches.findLast((each) => each.from <= byte) ?? taken.stretches[0];
+		return held.at + Math.max(0, Math.min(byte, held.to) - held.from);
+	};
+	for (const { leaf, from, to, text } of [...texts].reverse()) {
+		const bytes = nodeAt(doc, leaf.path).raw.slice(from, to);
+		const [was, now] = [bytes, text].map((each) => splitLines(each).map((line) => line.raw));
+		// Line by line, so the markers between them stay; all at once where a line went.
+		const pairs =
+			was.length === now.length ? was.map((line, i) => [line, now[i]]) : [[bytes, text]];
+		let end = to;
+		for (const [old, line] of pairs.reverse()) {
+			end -= old.length;
+			if (old === line) continue;
+			// The changed stretch alone: a tab in front of it can stand for spaces of the block's own.
+			const span = writtenSpan(old, line);
+			const [lo, hi] = [span.start, span.removedEnd].map((at) =>
+				placeOf(byteAt(doc, leaf, end + at))
+			);
+			out = out.slice(0, lo) + line.slice(span.start, span.end) + out.slice(hi);
+		}
 	}
 	return out;
 }
