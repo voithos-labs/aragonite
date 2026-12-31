@@ -47,6 +47,15 @@ const CALLOUT_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=admo
 const CALLOUT_ROW = [1, 0];
 // `words` in the row's bytes.
 const TITLE_WORD = [13, 18];
+// A plugin's wrap whose copy is its words, on its plugin page: `beta` shows, the closing side holds
+// the other versions. The range runs from before it into the next block.
+const SET = '<alt>beta</alt><!--1 / quiet / silent -->';
+const SETS = `alpha ${SET} gamma\n\ndelta epsilon\n\n${FILLER}\n`;
+const SETS_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=versions');
+const SET_RANGE = { anchor: { path: [0], offset: 6 }, focus: { path: [1], offset: 5 } };
+const SET_WORDS = 'beta gamma\n\ndelta';
+// A line of filler the toolbar never covers, whose word the paste goes over.
+const SET_INTO = 6;
 // A heading's one line takes no hard break, whichever line break the keyboard sends.
 const HEADING = '# heading words\n\nalpha beta\n';
 const HEADING_MID = { path: [0], offset: 9 };
@@ -168,6 +177,32 @@ export const rows = {
 		const after = lineText(await source(ctx), PASTE_INTO);
 		const reasons = after === want ? [] : [`Paste left block ${PASTE_INTO} reading ${json(after)}`];
 		return { reasons, evidence: { missed, prompt, after } };
+	},
+
+	"the toolbar's cut and paste keep every version of a plugin's wrap": async (ctx) => {
+		await ctx.fresh(SETS, SETS_URL);
+		await ctx.page.evaluate("window.__test.setPresentationMode('live')");
+		await tapCaret(ctx, SET_INTO, 'wrap-cut');
+		await ctx.device.hideKeyboard();
+		await ctx.page.evaluate(`window.__test.setSelection(${json(SET_RANGE)})`);
+		await sleep(1000);
+		if (!(await tapToolbar(ctx, 'cut', SET_INTO)))
+			return { reasons: ['the toolbar showed no Cut'], evidence: {} };
+		await sleep(1000);
+		const cut = await source(ctx);
+		const reasons = cut.includes('<alt>') ? [`Cut left ${json(cut.slice(0, 80))}`] : [];
+		// The cut joined its two blocks, so each block below them is one place up.
+		await longPress(ctx, SET_INTO - 1, 'wrap-paste');
+		if (!(await tapToolbar(ctx, 'paste', SET_INTO - 1)))
+			return { reasons: [...reasons, 'the toolbar showed no Paste'], evidence: { cut } };
+		await allowClipboardRead(ctx, 'wrap-paste', async () => (await source(ctx)).includes('gamma'));
+		await sleep(1000);
+		const pasted = await source(ctx);
+		if (!pasted.includes(`${SET} gamma\n\ndelta`)) reasons.push(`Paste left ${json(pasted)}`);
+		// The read was allowed by now, so the page can say what Android handed back.
+		const words = await ctx.page.evaluate('navigator.clipboard.readText()');
+		if (words !== SET_WORDS) reasons.push(`the clipboard holds ${json(words)}`);
+		return { reasons, evidence: { cut, pasted, words } };
 	},
 
 	'a swipe steps a carousel, and a swipe up from its picture scrolls the page': async (ctx) => {

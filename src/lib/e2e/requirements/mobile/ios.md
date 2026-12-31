@@ -61,3 +61,13 @@ on-screen keyboard. Each bullet's name before the colon is the row's key, and
   - Miss-analysis: nothing ran a pasteboard read that failed or stalled, so one such read through
     Appium ended the row; the row's own verdict only knew reads that answered. Then the move to
     `simctl` retried its reads but kept a seed write, and `simctl pbcopy` hangs inside the Simulator.
+- the toolbar's cut and paste keep every version of a plugin's wrap: the Android row of that name,
+  with the pasteboard read by `simctl` and Safari's own Paste tapped where it asks.
+
+## Probes
+
+Reported in `result.json`; they judge nothing.
+
+- a paste event's types after a cut and a reload: whether Safari hands a page the editor's own
+  clipboard type back once the page has reloaded, read by Safari's Paste into a plain field. With it, a
+  cut wrap pasted by a key keeps its versions; without it, the words land alone.

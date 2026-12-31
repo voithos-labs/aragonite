@@ -47,6 +47,10 @@ fails the row as the device's.
   first touch near it, so the second word sits well above it.
   - Miss-analysis: no phone row tapped Paste, and the desktop rows run with the clipboard
     permission already granted, so nothing met Chrome's prompt.
+- the toolbar's cut and paste keep every version of a plugin's wrap: on the `versions` page in live
+  mode, the toolbar's Cut on a range over a wrap and into the next block, then its Paste over a
+  long-pressed word, brings the wrap back with its hidden versions. The clipboard holds the words
+  shown and nothing else, byte for byte, line breaks included.
 - a swipe steps a carousel, and a swipe up from its picture scrolls the page: on the page with
   plugins, a swipe left over a carousel's picture lands square on the second one, its alt text as the
   caption, with the page still; a swipe up from that picture scrolls the page and the strip stays.

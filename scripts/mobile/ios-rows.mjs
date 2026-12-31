@@ -27,6 +27,12 @@ const PICTURES = [
 ].map(([alt, file]) => `![${alt}](/test-fixtures/photos/${file}.png)`);
 const FILLER = Array.from({ length: 24 }, (_, i) => `filler line ${i + 1}`).join('\n\n');
 const CAROUSEL = `lead line\n\n:::carousel Trip\n\n${PICTURES.join('\n\n')}\n\n:::\n\n${FILLER}\n`;
+// A plugin's wrap whose copy is its words, on its plugin page: `beta` shows, the closing side holds
+// the other versions. The range runs from before it into the next block.
+const SET = '<alt>beta</alt><!--1 / quiet / silent -->';
+const SETS = `alpha ${SET} gamma\n\ndelta epsilon\n\n${FILLER}\n`;
+const SET_RANGE = { anchor: { path: [0], offset: 6 }, focus: { path: [1], offset: 5 } };
+const SET_WORDS = 'beta gamma\n\ndelta';
 // Past a block's top edge by more than a line and well short of its middle.
 const PAST_EDGE = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -227,6 +233,26 @@ export const rows = {
 		const page = await ctx.run('return window.__copyLog');
 		const reasons = reads.at(-1)?.value === 'gamma' ? [] : [copyVerdict(reads, page)];
 		return { reasons, evidence: { pressed, before, reads, page } };
+	},
+
+	"the toolbar's cut and paste keep every version of a plugin's wrap": async (ctx) => {
+		const cut = await cutSet(ctx);
+		if (cut.reasons) return cut;
+		const reads = await pollPasteboard(ctx, SET_WORDS, PASTEBOARD_DEADLINE);
+		const reasons = [];
+		if (reads.at(-1)?.value !== SET_WORDS)
+			reasons.push(`the pasteboard never held the words: ${callTimes(reads)}`);
+		const pressed = await pressWord(ctx, 3, 'wrap-paste');
+		if (pressed.reasons) return pressed;
+		const paste = await ctx.tryFind('css selector', '[data-testid="toolbar-paste"]');
+		if (!paste) return { reasons: ['the toolbar showed no Paste'], evidence: pressed };
+		await ctx.click(paste);
+		await sleep(1500);
+		await allowPaste(ctx);
+		const text = await ctx.source();
+		if (!text.includes(`${SET} gamma\n\ndelta`))
+			reasons.push(`Paste left ${JSON.stringify(text.slice(0, 200))}`);
+		return { reasons, evidence: { reads, text: text.slice(0, 200) } };
 	}
 };
 
@@ -243,10 +269,64 @@ export const probes = {
 			selection: await ctx.run('return window.__test.getSelection()'),
 			pageEvents: log
 		};
+	},
+
+	// Whether Safari hands a page its own clipboard type back after a reload, which is what a key's
+	// paste of a cut wrap needs to keep the versions: Safari's own Paste, into a plain field.
+	"a paste event's types after a cut and a reload": async (ctx) => {
+		const cut = await cutSet(ctx);
+		if (cut.reasons) return { error: cut.reasons.join('; ') };
+		await ctx.fresh(ctx.url, SHORT);
+		await ctx.run(`const field = document.createElement('input');
+			field.id = 'paste-probe';
+			field.style = 'position:fixed;top:40%;left:10%;width:80%;height:44px;z-index:9999';
+			document.body.append(field);
+			field.addEventListener('paste', (e) => {
+				window.__pasted = Object.fromEntries([...e.clipboardData.types].map((t) => [t, e.clipboardData.getData(t)]));
+			});
+			return true;`);
+		const field = await ctx.find('css selector', '#paste-probe');
+		await ctx.click(field);
+		await sleep(1500);
+		await ctx.click(field);
+		await sleep(1500);
+		const menu = await safariMenu(ctx);
+		await ctx.screenshot('paste-probe').catch(() => {});
+		await allowPaste(ctx);
+		return { menu, pasted: await ctx.run('return window.__pasted ?? null') };
 	}
 };
 
 // ── Steps ──────────────────────────
+
+// Cuts the range over the plugin's wrap with the toolbar, on a fresh page in live mode.
+async function cutSet(ctx) {
+	await ctx.fresh(ctx.url.replace('/test/editor', '/test/plugins?seed=versions'), SETS);
+	await ctx.run("window.__test.setPresentationMode('live'); return true");
+	await ctx.click(await ctx.editable(2));
+	await sleep(1000);
+	await ctx.run(`window.__test.setSelection(${JSON.stringify(SET_RANGE)}); return true`);
+	await sleep(1200);
+	await ctx.screenshot('wrap-cut').catch(() => {});
+	const cut = await ctx.tryFind('css selector', '[data-testid="toolbar-cut"]');
+	if (!cut) return { reasons: ['the toolbar showed no Cut'] };
+	await ctx.click(cut);
+	await sleep(1500);
+	const text = await ctx.source();
+	return text.includes('<alt>') ? { reasons: [`Cut left ${text.slice(0, 80)}`] } : {};
+}
+
+// Taps Safari's Paste, its prompt over a page's read or its menu over a field, where one shows.
+async function allowPaste(ctx) {
+	await ctx.native();
+	const paste = await ctx.tryFind(
+		'-ios predicate string',
+		"label == 'Paste' AND type IN {'XCUIElementTypeMenuItem', 'XCUIElementTypeButton'}"
+	);
+	if (paste) await ctx.click(paste);
+	await ctx.web();
+	await sleep(1500);
+}
 
 // The pasteboard is read by simctl on the host, a process the row can kill at its cap and run
 // again, so a read that stalls or fails costs one retry instead of the row.
