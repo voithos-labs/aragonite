@@ -88,7 +88,8 @@ export const filmFrame = (page: Page) =>
 				film.push({ width: box.width, height: box.height });
 			requestAnimationFrame(look);
 		};
-		requestAnimationFrame(look);
+		// At once: a busy machine can hand over its next frame after the write being filmed.
+		look();
 	});
 
 /** The heights filmed so far, a few frames from now, so one on its way is in it. */
