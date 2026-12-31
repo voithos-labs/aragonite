@@ -420,13 +420,23 @@ test.describe('the wait, and a failed import', () => {
 		// With the dimmed picture hidden, what's left is behind it: one wash, or the slide showing through.
 		await page.addStyleTag({ content: 'img.carousel-waiting { visibility: hidden }' });
 		const frame = (await page.locator('.carousel-frame').boundingBox())!;
-		const pixel = (x: number, y: number) =>
-			page.screenshot({
-				clip: { x: frame.x + frame.width * x, y: frame.y + frame.height * y, width: 2, height: 2 },
-				animations: 'disabled'
-			});
-		const [middle, top] = [await pixel(0.5, 0.5), await pixel(0.5, 0.04)];
-		expect(middle.equals(top), 'the slide shown before shows through the wait').toBe(true);
+		/** The brightness in the frame's middle row, `fx` of the way across it. */
+		const shade = async (fx: number) => {
+			const [x, y] = [frame.x + frame.width * fx, frame.y + frame.height / 2].map(Math.round);
+			const clip = { x, y, width: 8, height: 8 };
+			const shot = (await page.screenshot({ clip, animations: 'disabled' })).toString('base64');
+			return page.evaluate(async (shot) => {
+				const bytes = Uint8Array.from(atob(shot), (char) => char.charCodeAt(0));
+				const pixels = await createImageBitmap(new Blob([bytes]));
+				const ink = document.createElement('canvas').getContext('2d')!;
+				ink.drawImage(pixels, 0, 0);
+				const { data } = ink.getImageData(0, 0, pixels.width, pixels.height);
+				return data.reduce((sum, value) => sum + value, 0) / data.length;
+			}, shot);
+		};
+		// Chromium dithers the wash, so two places on it can be a shade apart.
+		const apart = Math.abs((await shade(0.5)) - (await shade(0.1)));
+		expect(apart, 'the slide shown before shows through the wait').toBeLessThan(1.5);
 		await releaseImport(page);
 	});
 

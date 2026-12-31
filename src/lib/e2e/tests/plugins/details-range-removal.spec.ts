@@ -142,3 +142,21 @@ test('a selection out of an open summary keeps the details', async ({ page }) =>
 		'<details open>\n<summary>S</summary>\n\n\n</details>\n\npara\n'
 	);
 });
+
+for (const mode of ['live', 'source'] as const) {
+	for (const [name, section] of [
+		['an empty summary', '<details open>\n<summary></summary>\n\nbody\n\n</details>\n'],
+		['a section with no summary', '<details open>\n\nbody\n\n</details>\n']
+	]) {
+		test(`(${mode}) a drag from a table to ${name}, then Backspace, writes its lines once`, async ({
+			page
+		}) => {
+			await open(mode, `| a |\n| - |\n| b |\n\n${section}`);
+			await editor.dragFromTo([0, 0, 0], 0, [1, 0], 0);
+			await editor.waitForCrossBlock(true);
+
+			await page.keyboard.press('Backspace');
+			await editor.bridge.waitForSourceEquals(section);
+		});
+	}
+}

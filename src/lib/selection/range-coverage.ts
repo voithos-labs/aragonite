@@ -6,6 +6,7 @@
  */
 
 import type { DocumentView, NodeView } from '../core/node-views';
+import { getContentRange } from '../core/inline';
 import { displayLength } from '../core/lines';
 import { metadataOf } from '../core/nodes';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
@@ -94,6 +95,8 @@ export function coverRange(doc: DocumentView, a: SelectionPoint, b: SelectionPoi
 		return sealed(ordered.start, ordered.end, []);
 	}
 	const { start, end } = snapCrossBlockTableEndpoints(doc, ordered.start, ordered.end);
+	const strip = stripSpanned(doc, start, end);
+	if (strip) return sealed(start, end, [strip]);
 	const units: DocPath[] = [];
 	const startUnit = takenWhole(doc, start.path, end.path);
 	if (startUnit) units.push(startUnit);
@@ -119,6 +122,28 @@ export function takenWhole(
 			return onTitle ? docPathFrom(at) : null;
 		}
 		if (laysSideways(node) && !pathHasPrefix(other, at)) return docPathFrom(at);
+	}
+	return null;
+}
+
+/** The outermost carousel both ends stand in, when the range runs from its first text to its last. */
+function stripSpanned(
+	doc: DocumentView,
+	start: SelectionPoint,
+	end: SelectionPoint
+): DocPath | null {
+	const first = blockNodeAt(doc, start.path);
+	const last = blockNodeAt(doc, end.path);
+	if (!first || !last || countsCells(first) || countsCells(last)) return null;
+	if (start.offset > getContentRange(first).start) return null;
+	if (end.offset < getContentRange(last).end) return null;
+	for (let depth = 1; depth < start.path.length; depth++) {
+		const path = start.path.slice(0, depth);
+		if (!pathHasPrefix(end.path, path)) return null;
+		const node = blockNodeAt(doc, path);
+		if (!node || !laysSideways(node)) continue;
+		const fromFirst = start.path.slice(depth).every((index) => index === 0);
+		if (fromFirst && lastChildDescendant({ path, node }, end.path)) return docPathFrom(path);
 	}
 	return null;
 }

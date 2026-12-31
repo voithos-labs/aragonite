@@ -93,6 +93,8 @@ export interface MultiClickDeps {
 	marginBlockAt(target: EventTarget | null, clientX: number, clientY: number): NearestBlock | null;
 	/** Whether the click landed on an inline widget the editor already holds selected whole. */
 	pressesSelectedWidget(target: EventTarget | null): boolean;
+	/** Selects the picture whose slide `surface` is, which every click there means; false elsewhere. */
+	picksPicture(surface: HTMLElement): boolean;
 }
 
 /** Root listeners for the gesture. The mousedown and mouseup are cancelled so the browser paints
@@ -118,7 +120,7 @@ export function installMultiClickSelect(deps: MultiClickDeps): () => void {
 		if (!press) return;
 		// The browser's own word pick would land in the nearest text, which no single click there
 		// focuses either.
-		if (press === NO_TEXT) {
+		if (press === NO_TEXT || deps.picksPicture(press.surface)) {
 			e.preventDefault();
 			claimed = true;
 			return;

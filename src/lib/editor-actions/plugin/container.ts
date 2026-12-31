@@ -12,6 +12,7 @@ import type { ComponentProps } from 'svelte';
 // two-way conformance check below.
 import type BlockList from '../../components/BlockList.svelte';
 import type { BlockEditActions, FocusActions, MoveFocusOptions } from '../../action-contracts';
+import { docPathFrom } from '../../core/coordinate-spaces';
 import type { NodeView } from '../../core/node-views';
 import type {
 	AmbientPrefix,
@@ -193,14 +194,22 @@ export function composeExpandDoor(deps: {
 	};
 }
 
-/** While collapsed the body is unmounted, so `descendToBody` would create an invisible one. */
-export function gateDescendOnCollapse(
-	isCollapsed: (() => boolean) | undefined,
-	descend: (innerIndex: number) => Promise<boolean>
-): (innerIndex: number) => Promise<boolean> {
+/** `descend` from a collapsed container opens it first, both one undo step, so no line is made in a
+ *  body nobody sees; where it stays collapsed the caret stays on the title row. */
+export function openBeforeDescent(deps: {
+	isCollapsed: () => boolean;
+	open: () => Promise<boolean>;
+	descend: (innerIndex: number) => Promise<boolean>;
+	undoStep: (innerIndex: number, run: () => Promise<void>) => Promise<void>;
+}): (innerIndex: number) => Promise<boolean> {
 	return async (innerIndex) => {
-		if (isCollapsed?.()) return false;
-		return descend(innerIndex);
+		if (!deps.isCollapsed()) return deps.descend(innerIndex);
+		let opened = false;
+		await deps.undoStep(innerIndex, async () => {
+			opened = (await deps.open()) && !deps.isCollapsed();
+			if (opened) await deps.descend(innerIndex);
+		});
+		return opened;
 	};
 }
 
@@ -266,13 +275,21 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		drafts,
 		readingFocus,
 		composition,
-		containerChords
+		containerChords,
+		controller
 	} = getContext<EditorServices>(EDITOR_SERVICES_KEY);
 	const { theme: getTheme } = getContext<EditorPolicies>(EDITOR_POLICIES_KEY);
 	const { reading, bytes, doc: getDoc, blockElLookup } = getContext<EditorDoc>(EDITOR_DOC_KEY);
 	const getPresentationMode = reading.mode;
 
 	const collapsed = composeCollapseProbe(deps.isCollapsed, deps.getNode, getPresentationMode);
+	const openCollapsed = composeExpandDoor({
+		getNode: deps.getNode,
+		isCollapsed: collapsed,
+		getPresentationMode,
+		// Through a closure, not the `updateOwnMetadata` value: that const is declared below.
+		commit: (patch) => updateOwnMetadata(patch)
+	});
 
 	const {
 		state: listState,
@@ -292,7 +309,16 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 						defaults
 					),
 					{
-						descendToBody: gateDescendOnCollapse(collapsed, defaults.blockEdit.descendToBody),
+						descendToBody: openBeforeDescent({
+							isCollapsed: collapsed,
+							open: openCollapsed,
+							descend: defaults.blockEdit.descendToBody,
+							undoStep: (index, run) =>
+								controller.undoStep(
+									{ path: docPathFrom([...deps.getPath(), index]), offset: 0 },
+									run
+								)
+						}),
 						moveFocus: gateMoveFocusOnCollapse(
 							collapsed,
 							defaults.focus.moveFocus,
@@ -344,13 +370,7 @@ export function createContainerBlock(deps: ContainerBlockDeps): ContainerBlock {
 		refs: listState.refSlots,
 		windowing,
 		isCollapsed: collapsed,
-		// Through a closure, not the `updateOwnMetadata` value: that const is declared below.
-		openCollapsed: composeExpandDoor({
-			getNode: deps.getNode,
-			isCollapsed: collapsed,
-			getPresentationMode,
-			commit: (patch) => updateOwnMetadata(patch)
-		})
+		openCollapsed
 	};
 
 	const containerApi = createContainerBlockComponent({

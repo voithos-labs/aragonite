@@ -19,6 +19,11 @@ describe('Block.textContent', () => {
 		['unwraps inline code', '# a `code` span\n', 'a code span'],
 		['reduces a link to its text', '# see [text](http://x) here\n', 'see text here'],
 		['reduces an image to its alt', '# a ![alt](img.png) pic\n', 'a alt pic'],
+		// Miss-analysis: no row had a size in the alt, which every resize writes.
+		['leaves out a size written on an image', '![The hut|600x400](hut.jpg)\n', 'The hut'],
+		['reads a sized image with no alt as nothing', '![|237](hut.jpg)\n', ''],
+		['leaves out a size after a mark', '![The *hut*|600x400@50,50,1.5](hut.jpg)\n', 'The hut'],
+		['keeps a bar that is no size', '![a|b](hut.jpg)\n', 'a|b'],
 		['decodes an entity reference', '# fish &amp; chips\n', 'fish & chips'],
 		['shows an autolink as its url', '# go <http://x.com> now\n', 'go http://x.com now'],
 		['drops raw HTML tags, keeps their text', '# a <b>bold</b> tag\n', 'a bold tag']

@@ -18,9 +18,22 @@ export function readerText(nodes: readonly InlineNode[], raw: string, widget: Wi
 		const node = stack.pop()!;
 		const own = ownText(node, raw, widget);
 		if (own !== null) text += own;
-		else for (let i = node.children!.length - 1; i >= 0; i--) stack.push(node.children![i]);
+		else {
+			const children = readChildren(node, raw);
+			for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+		}
 	}
 	return text;
+}
+
+/** The children `node` reads as. An image's are its whole label, which may end in a size the alt
+ *  leaves out: the last of them, plain text, stops where the alt does. */
+function readChildren({ kind, children, alt }: InlineNode, raw: string): readonly InlineNode[] {
+	const size = children!.at(-1);
+	if (kind !== 'image' || !size || alt === undefined) return children!;
+	const end = children![0].start + alt.length;
+	if (end >= size.end) return children!;
+	return [...children!.slice(0, -1), { ...size, end, text: raw.slice(size.start, end) }];
 }
 
 // A node's own text, or null for one whose text is its children's.

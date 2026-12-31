@@ -23,6 +23,8 @@ const EXTRA = [
 	':::note Title\nbody\n\nmore\n:::\n\nafter\n',
 	'[^1]: a\n    b\n\n    c\n',
 	'<details>\n<summary>S</summary>\n\nHidden\n\n</details>\n',
+	'<details>\n\nHidden\n\n</details>\n',
+	'<details>\n\n  <summary>S</summary>\n\nHidden\n\n</details>\n',
 	'<details>\n<summary>S</summary>\r\nmixed\n</details>\r\n',
 	'> a\r\n> > b\r\n>\r\n> c\r\n',
 	'- [ ] task\n  more\n\n  1. n\n',

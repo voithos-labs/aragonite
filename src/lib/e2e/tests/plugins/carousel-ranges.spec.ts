@@ -235,16 +235,7 @@ test.describe('the strip stays on the picture it showed', () => {
 		});
 
 	for (const [name, source, paint] of [
-		[
-			'alone in the document',
-			`${BOX}\n`,
-			[
-				[0, 0],
-				[0, 1],
-				[0, 2],
-				[0, 3]
-			]
-		],
+		['alone in the document', `${BOX}\n`, [[0]]],
 		['with text around it', DOC, [[0], [1], [2]]]
 	] as [string, string, Path[]][])
 		test(`Mod+A twice, ${name}`, async ({ page }) => {
@@ -255,5 +246,10 @@ test.describe('the strip stays on the picture it showed', () => {
 			await expect.poll(() => painted(page)).toEqual(paint);
 			await editor.waitForRenderFlush();
 			await expectShown(page, 1);
+			await page.keyboard.press('Backspace');
+			await expect(page.locator('.carousel')).toHaveCount(0);
+			await expect.poll(() => editor.bridge.getSource()).toBe('\n');
+			await page.keyboard.press('ControlOrMeta+z');
+			await expect.poll(() => editor.bridge.getSource()).toBe(source);
 		});
 });

@@ -33,6 +33,8 @@ const SET = '<alt>beta</alt><!--1 / quiet / silent -->';
 const SETS = `alpha ${SET} gamma\n\ndelta epsilon\n\n${FILLER}\n`;
 const SET_RANGE = { anchor: { path: [0], offset: 6 }, focus: { path: [1], offset: 5 } };
 const SET_WORDS = 'beta gamma\n\ndelta';
+// The touch moves that make a swipe: the page hears about twenty of one, and four at most of a jump.
+const SWIPE_MOVES = 8;
 // Past a block's top edge by more than a line and well short of its middle.
 const PAST_EDGE = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -119,12 +121,13 @@ export const rows = {
 	'a swipe steps a carousel, and a swipe up from its picture scrolls the page': async (ctx) => {
 		await ctx.fresh(ctx.url.replace('/test/editor', '/test/plugins?seed=carousel'), CAROUSEL);
 		await ctx.run("window.__test.setPresentationMode('live'); return true");
+		await ctx.run(COUNT_MOVES);
 		await sleep(1000);
 		const at = await webToNative(ctx, 0);
 		if (!at) return { reasons: ['no native element for the line above the carousel'] };
 		const before = await ctx.run(CAROUSEL_STATE);
 		await ctx.screenshot('carousel-before').catch(() => {});
-		const swipe = async (fromX, fromY, toX, toY) => {
+		const drag = async (fromX, fromY, toX, toY) => {
 			const [from, to] = [at(fromX, fromY), at(toX, toY)];
 			await mobile(ctx, 'dragFromToForDuration', {
 				duration: 0.1,
@@ -134,15 +137,26 @@ export const rows = {
 				toY: to.y
 			});
 			await sleep(1500);
+			return ctx.run('const moves = window.__moves; window.__moves = 0; return moves');
 		};
+		// A stalled Simulator sends a whole drag as one jump, which moves nothing and no finger makes.
+		const swipe = async (...points) => {
+			for (let i = 0; i < 3; i++) if ((await drag(...points)) >= SWIPE_MOVES) return;
+			jumps.push('the Simulator sent a swipe as one jump, three times over');
+		};
+		const jumps = [];
 		const { left, width, mid } = before;
-		await swipe(left + width * 0.8, mid, left + width * 0.2, mid);
+		// Well past half the strip, short of which Safari snaps it back; the drag's first 40 px scroll nothing.
+		await swipe(left + width * 0.8, mid, left + width * 0.05, mid);
 		const sideways = await ctx.run(CAROUSEL_STATE);
 		await ctx.screenshot('carousel-swiped').catch(() => {});
 		await swipe(left + width / 2, mid, left + width / 2, mid - 160);
 		const up = await ctx.run(CAROUSEL_STATE);
 		await ctx.screenshot('carousel-page-swiped').catch(() => {});
-		return { reasons: carouselReasons(before, sideways, up), evidence: { before, sideways, up } };
+		return {
+			reasons: [...jumps, ...carouselReasons(before, sideways, up)],
+			evidence: { before, sideways, up }
+		};
 	},
 
 	"a long press in a table cell makes the editor's range": async (ctx) => {
@@ -524,6 +538,11 @@ const CAROUSEL_STATE = `
 		page: document.querySelector('.editor').scrollTop + window.scrollY,
 		caption: document.querySelector('.carousel-caption')?.textContent.trim() ?? null
 	};`;
+
+const COUNT_MOVES = `
+	window.__moves = 0;
+	window.addEventListener('touchmove', () => window.__moves++, { capture: true, passive: true });
+	return true;`;
 
 // A sideways swipe lands square on the second picture; one up from it moves the page alone.
 function carouselReasons(before, sideways, up) {

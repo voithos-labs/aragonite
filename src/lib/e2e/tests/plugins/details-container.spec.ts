@@ -105,27 +105,25 @@ test.describe('plugin container: <details> collapsible', () => {
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 
-	test('M3: Enter in a collapsed summary-only details creates nothing and pushes no undo entry', async ({
+	test('Enter in a collapsed summary-only details opens it on a new line, one undo step', async ({
 		page
 	}) => {
 		await editor.loadContent(SUMMARY_ONLY);
-		expect((await readDetails(page, 0)).childCount).toBe(1); // summary only, no body
-
 		await editor.focusBlockAtPath([0, 0], 3); // end of "Sum"
 		await editor.typeText('X');
 		await editor.bridge.waitForSourceContains('<summary>SumX</summary>');
 
-		await editor.pressDeclined('Enter');
-		// The check consumed Enter: no body block was created, and the caret stays in the summary.
-		expect((await readDetails(page, 0)).childCount).toBe(1);
-		expect(await activeBlockPath(page)).toEqual([0, 0]);
+		await page.keyboard.press('Enter');
+		await editor.bridge.waitForSourceEquals(
+			'<details open>\n<summary>SumX</summary>\n\n</details>\n'
+		);
+		await expect.poll(() => activeBlockPath(page)).toEqual([0, 1]);
 
-		// Enter pushed no undo entry: the one undo reverts the 'X' typing, not a block that was
-		// never created, which would leave the 'X' behind.
 		await editor.undo();
-		await editor.bridge.waitForSourceContains('<summary>Sum</summary>');
-		expect((await readDetails(page, 0)).childCount).toBe(1);
-		expect(await editor.bridge.getSource()).toBe(SUMMARY_ONLY);
+		await editor.bridge.waitForSourceEquals(SUMMARY_ONLY.replace('Sum', 'SumX'));
+		await expect.poll(() => activeBlockPath(page)).toEqual([0, 0]);
+		await editor.undo();
+		await editor.bridge.waitForSourceEquals(SUMMARY_ONLY);
 		expect(await capturedErrors(page)).toEqual([]);
 	});
 

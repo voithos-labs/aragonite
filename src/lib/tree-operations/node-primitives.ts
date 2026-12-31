@@ -16,6 +16,7 @@ import {
 	type LineEnding
 } from '../core/lines';
 import { concatChildren } from '../core/serializer';
+import { READS_LINES } from '../core/strip-lines';
 import {
 	isReservedChromeChild,
 	reservedChromeKindOf,
@@ -191,6 +192,8 @@ export function ownLinesRewritten(node: NodeView, raw: string, grammar: GrammarV
 	const end = lastLineStart(raw);
 	if (!container || start < 0 || end < start || raw.slice(0, start) !== node.raw.slice(0, start))
 		return raw;
+	// A title line the edit wrote above the body is no part of it, though the bytes before it stand.
+	if (titleLineOf(node, raw) !== titleLineOf(node, node.raw)) return raw;
 	const body = makeBlockNode({ kind: 'paragraph', leadingTrivia: '', raw: raw.slice(start, end) });
 	const copy = {
 		...node,
@@ -201,6 +204,12 @@ export function ownLinesRewritten(node: NodeView, raw: string, grammar: GrammarV
 	if (node.metadata) copy.metadata = { ...node.metadata } as CstNode['metadata'];
 	writeContainerRaw(copy, grammar);
 	return copy.raw;
+}
+
+/** The line `raw` holds its title row on, as a fenced container of `node`'s kind reads it. */
+function titleLineOf(node: NodeView, raw: string): number | undefined {
+	const lines = tryGetBlockKindDescriptor(node.kind)?.lines;
+	return lines?.shape === 'fenced' ? lines[READS_LINES].titleAt(raw)?.line : undefined;
 }
 
 /** Where the last line of `raw` starts, its line ending aside. */

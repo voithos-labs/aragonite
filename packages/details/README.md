@@ -16,7 +16,7 @@ The butler did it.
 Note:
 
 - The body is ordinary Markdown, and `<details open>` starts the section open.
-- `<details>` and `</details>` each go alone on their line, with the `<summary>…</summary>` line right after the opener. Anything else (a class on the opening tag, a summary over two lines, no closing tag) stays a plain HTML block.
+- `<details>` and `</details>` each start their own line. The `<summary>…</summary>` goes right after the opener or on a line under it, or you can leave it out. One the title can't hold (a class on it, or spread over a few lines) shows up as HTML in the body. A class on the `<details>` tag keeps the whole thing a plain HTML block.
 
 ## Install
 

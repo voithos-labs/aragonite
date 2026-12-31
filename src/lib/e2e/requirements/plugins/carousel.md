@@ -6,7 +6,7 @@ middle one has no alt), a `:::note` beside it for scale, then `After`.
 
 ## Happy paths
 
-- At rest: the title line with three dots (the first current), the first picture in a 3:2 frame, its alt "The ridge" as the caption, and no arrows
+- At rest: the title line with three dots (the first current), the first picture in the frame, its alt "The ridge" as the caption, and no arrows
 - The pointer over it, or the caret on its title line: the next arrow shows, the previous one stays hidden at the first picture
 - The next arrow: the strip steps to the second picture, the second dot is current, the caption names picture 2 of 3, the note below holds still and a caret in `After` stays there
 

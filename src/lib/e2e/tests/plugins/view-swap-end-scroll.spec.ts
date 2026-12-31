@@ -5,11 +5,12 @@ import { MermaidPage } from './mermaid-helpers';
 import { multiClick } from '../../multi-click';
 import { clickInPlace } from '../../click-in-place';
 import { END_SLACK, wheelToBottom } from './end-scroll-helpers';
+import { SHOWCASE_MD } from '../../showcase-document';
 
 /**
  * A block that swaps to a shorter view at the end of a windowed document costs the reader only the
  * height it lost (requirements/plugins/view-swap-end-scroll.md). Every swap, in both scroll modes
- * and on the showcase itself, ends with the scroll container at its bottom and the block in view.
+ * and on the showcase's document, ends with the scroll container at its bottom and the block in view.
  */
 
 const TALL_DIAGRAM = [
@@ -188,10 +189,14 @@ test.describe('a view swap at the end of a windowed document keeps the reader at
 	}
 
 	// The showcase is where it was reported: its own document, live mode, the editor scrolling.
+	// The document stops at its last diagram, since the swap has to be what ends it.
+	const toDiagram = SHOWCASE_MD.slice(0, SHOWCASE_MD.lastIndexOf('```') + 3);
 	for (const swap of [EDIT_BUTTON, DIAGRAM_DOUBLE_CLICK]) {
-		test(`${swap.name} on the showcase`, async ({ page }) => {
+		test(`${swap.name} on the showcase's document`, async ({ page }) => {
 			const editor = new MermaidPage(page);
-			await gotoReady(page, '/');
+			await gotoReady(page, '/test/plugins?seed=mermaid&scroll=self');
+			await editor.setPresentationMode('live');
+			await editor.loadContent(`${toDiagram}\n`);
 			await swapAtTheEnd(page, '.editor', swap, () => editor.waitForRenderFlush());
 		});
 	}

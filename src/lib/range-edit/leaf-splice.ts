@@ -12,7 +12,7 @@ import type { Joined, LeafWrite } from './host';
 import type { LaidBlock } from './layout';
 import { openedApart } from './apart';
 import { isCell, lineOf, nodeAt, parentOf, titleOwner, type RangeDoc } from './document';
-import { lineEnd, lineRest } from './lines';
+import { lineEnd, lineRest, lineStart } from './lines';
 import { continuation } from './markers';
 
 /** New bytes for the whole document and the caret's byte in them. */
@@ -49,7 +49,7 @@ export function byteAt(doc: RangeDoc, leaf: LaidBlock, at: number): number {
  *  and, on its first line, the block's own opening (a heading's `# `, a title row's `:::note `). */
 export function lineTextStart(doc: RangeDoc, leaf: LaidBlock, at: number): number {
 	const raw = nodeAt(doc, leaf.path).raw;
-	return Math.max(byteAt(doc, leaf, raw.lastIndexOf('\n', at - 1) + 1), leaf.text!.from);
+	return Math.max(byteAt(doc, leaf, lineStart(raw, at)), leaf.text!.from);
 }
 
 /** `text` over `[from, to)` of a text block's bytes, as the block's own write puts it there. */

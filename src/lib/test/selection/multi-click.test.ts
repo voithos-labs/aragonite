@@ -97,7 +97,8 @@ describe('installMultiClickSelect: the press the block level declines', () => {
 			getBlockElByPath: () => null,
 			getScrollContainer: () => root,
 			marginBlockAt: () => null,
-			pressesSelectedWidget: () => widgetSelected
+			pressesSelectedWidget: () => widgetSelected,
+			picksPicture: () => false
 		});
 		const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 3 });
 		widget.dispatchEvent(press);

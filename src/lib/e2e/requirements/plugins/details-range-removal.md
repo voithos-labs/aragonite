@@ -25,8 +25,13 @@ Shift+ArrowRight, which ends it at the start of `para`.
 - A selection out of an open summary keeps the details: the selected text and the body go
 - A selection from a paragraph to the start of an open details' first block takes the summary's
   text and keeps its tags and the details: the summary is the one block it holds whole
+- A drag from a table down to an empty summary, then Backspace: the table goes and the section keeps
+  one `<summary>` line. The same at a section with no summary keeps one `<details open>` line. Source
+  and live mode alike
 
 ## Miss-analysis
 
 - The copy and the delete read their bytes from one place, so the range laws, which compare the
   two, agreed with a range that was wrong for both. No row selected out of a closed summary.
+- Every selection that ended in a summary began in a paragraph, and the editor steps that one back
+  out of an empty summary. One from a table keeps its end there, so the doubled line went unseen.

@@ -46,13 +46,18 @@ function calling(host: CheckHost, fails: string[]): Call {
 const report = (lines: string[]) =>
 	lines.length === 0 ? '' : `${lines.slice(0, 20).join('\n')}\n(${lines.length} in all)`;
 
-/** Every law over `draw`'s inputs, read once inside the first test that needs them. */
+/** Every law over `draw`'s inputs, read once inside the first test that needs them, but those
+ *  `without` names (`L5`). */
 export function describeLaws(
 	title: string,
 	documents: number,
-	draw: (grammar: GrammarView) => LawInput[]
+	draw: (grammar: GrammarView) => LawInput[],
+	without: readonly string[] = []
 ): void {
 	describe(title, { timeout: documents * 400 }, () => {
+		const holds = (name: string, run: () => void) => {
+			if (!without.some((skipped) => name.startsWith(`${skipped}:`))) it(name, run);
+		};
 		let inputs: LawInput[] = [];
 		let host: CheckHost;
 		const setUp = () => {
@@ -101,10 +106,10 @@ export function describeLaws(
 			return report(fails);
 		}
 
-		it('L1 and L2: a copy and a cut write one clipboard, and a copy changes nothing', () => {
+		holds('L1 and L2: a copy and a cut write one clipboard, and a copy changes nothing', () => {
 			expect(overRanges((call, i) => copyLaws(call, i))).toBe('');
 		});
-		it('L3: a cut pasted back at its caret gives the source back', () => {
+		holds('L3: a cut pasted back at its caret gives the source back', () => {
 			expect(
 				overRanges((call, i) => {
 					const lines = cutPasteBack(call, host, i);
@@ -114,19 +119,25 @@ export function describeLaws(
 				})
 			).toBe('');
 		});
-		it('L4: Backspace and Delete leave what a cut leaves, and keep the bytes outside the range', () => {
-			expect(
-				overRanges((call, i) => {
-					const kept = keepsOutside(call, host, i);
-					const known = kept.length > 0 && knownResidue(host, i.source, i.range, 'L4');
-					return [...deleteLaws(call, i), ...(known ? [] : kept)];
-				})
-			).toBe('');
-		});
-		it('L5: a paste, a key, a composition or a command over a range removes as its rule says', () => {
-			expect(overRanges((call, i, text) => replaceLaws(call, host, i, text))).toBe('');
-		});
-		it('L6: a drop moves what a cut takes to where a paste there puts it', () => {
+		holds(
+			'L4: Backspace and Delete leave what a cut leaves, and keep the bytes outside the range',
+			() => {
+				expect(
+					overRanges((call, i) => {
+						const kept = keepsOutside(call, host, i);
+						const known = kept.length > 0 && knownResidue(host, i.source, i.range, 'L4');
+						return [...deleteLaws(call, i), ...(known ? [] : kept)];
+					})
+				).toBe('');
+			}
+		);
+		holds(
+			'L5: a paste, a key, a composition or a command over a range removes as its rule says',
+			() => {
+				expect(overRanges((call, i, text) => replaceLaws(call, host, i, text))).toBe('');
+			}
+		);
+		holds('L6: a drop moves what a cut takes to where a paste there puts it', () => {
 			setUp();
 			const fails: string[] = [];
 			const call = calling(host, fails);
@@ -145,10 +156,10 @@ export function describeLaws(
 			}
 			expect(report(fails)).toBe('');
 		});
-		it('L9: a paste at a caret puts its bytes there', () => {
+		holds('L9: a paste at a caret puts its bytes there', () => {
 			expect(atCarets((call, i) => undeclared(i, 'L9', pasteAtCaret(call, host, i)))).toBe('');
 		});
-		it('L9: a paste at the caret a cut left puts its bytes there', () => {
+		holds('L9: a paste at the caret a cut left puts its bytes there', () => {
 			expect(
 				overRanges((call, i, text) => {
 					const lines = pasteAtCutCaret(call, host, i, text);
@@ -156,13 +167,13 @@ export function describeLaws(
 				})
 			).toBe('');
 		});
-		it('L10: a copy carries the markers of the containers it enters or leaves', () => {
+		holds('L10: a copy carries the markers of the containers it enters or leaves', () => {
 			expect(overRanges((call, i) => copyMarkers(call, host, i))).toBe('');
 		});
-		it('L11: Paste as plain text never converts', () => {
+		holds('L11: Paste as plain text never converts', () => {
 			expect(atCarets((call, i) => undeclared(i, 'L11', plainPaste(call, host, i)))).toBe('');
 		});
-		it('L12: with its own entry a cut pasted back is exact', () => {
+		holds('L12: with its own entry a cut pasted back is exact', () => {
 			setUp();
 			const fails: string[] = [];
 			const call = calling(host, fails);
@@ -173,7 +184,9 @@ export function describeLaws(
 						mode: input.mode,
 						range: { from: r.from, to: r.to }
 					};
-					for (const c of input.carets) fails.push(...ownEntry(call, host, at, c.at));
+					const where = `in ${JSON.stringify(input.source)} ${input.mode} [${r.from}, ${r.to})`;
+					for (const c of input.carets)
+						fails.push(...ownEntry(call, host, at, c.at).map((line) => `${line}\n    ${where}`));
 				}
 			}
 			expect(report(fails)).toBe('');

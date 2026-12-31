@@ -486,8 +486,17 @@ function pairLines(
 	const paired: ({ line: number; at: number } | null)[] = [];
 	const carrier: number[] = [];
 	let next = 0;
+	const { title } = reader;
 	for (let r = 0; r < raw.length; r++) {
-		const at = next < bodyLines.length ? textColumn(raw[r], bodyLines[next], reader) : null;
+		// The title row is the body's first line, and no line above its own carries any.
+		const at =
+			title && r <= title.line
+				? r === title.line
+					? title.column
+					: null
+				: next < bodyLines.length
+					? textColumn(raw[r], bodyLines[next], reader)
+					: null;
 		paired.push(at === null ? null : { line: next, at });
 		if (at !== null) carrier[next++] = r;
 	}
@@ -600,10 +609,10 @@ function cellStarts(node: NodeView): BodyMap {
 }
 
 /** How a container's lines carry its children: whether the first `width` characters of `line`
- *  are a marker of the container's and no more, and where a title line's title starts. */
+ *  are a marker of the container's and no more, and where its title row's text starts. */
 interface LineReader {
 	isMarker(line: string, width: number): boolean;
-	titleColumn(line: string): number | null;
+	title: { line: number; column: number } | null;
 }
 
 /** A marker run alone on a line, for a kind that states no line shape: quote markers, a list
@@ -615,10 +624,8 @@ function lineReaderOf(node: NodeView): LineReader {
 	const shape = tryGetBlockKindDescriptor(node.kind)?.lines;
 	const own =
 		shape?.shape === 'marked' ? shape.reads : shape?.shape === 'indented' ? shape.open : null;
-	const titleColumn =
-		shape?.shape === 'fenced' ? (line: string) => shape[READS_LINES].titleColumn(line) : () => null;
-	if (!own)
-		return { isMarker: (line, width) => MARKER_ONLY.test(line.slice(0, width)), titleColumn };
+	const title = shape?.shape === 'fenced' ? shape[READS_LINES].titleAt(node.raw) : null;
+	if (!own) return { isMarker: (line, width) => MARKER_ONLY.test(line.slice(0, width)), title };
 	return {
 		isMarker(line, width) {
 			// A lazy line carries no marker, and an indented line only its indent.
@@ -626,20 +633,19 @@ function lineReaderOf(node: NodeView): LineReader {
 			const read = own.exec(line);
 			return read?.index === 0 && read[0].length === width;
 		},
-		titleColumn
+		title
 	};
 }
 
 /** Where `body`'s text starts in raw line `raw`, or null when the line carries none of it: its
- *  tail behind a marker, its text behind a marker a tab was cut in, or a title line's title. */
-function textColumn(raw: ParsedLine, body: ParsedLine, reader: LineReader): number | null {
+ *  tail behind a marker, or its text behind a marker a tab was cut in. */
+function textColumn(raw: ParsedLine, body: ParsedLine, { isMarker }: LineReader): number | null {
 	const { text } = body;
-	const { isMarker } = reader;
 	const behind = raw.text.length - text.length;
 	if (isBlankText(text)) {
-		// A blank body line's spaces sit at the end of its marker; a title with no text, in its tags.
+		// A blank body line's spaces sit at the end of its marker.
 		const width = raw.text.endsWith(text) ? behind : raw.text.length;
-		return isMarker(raw.text, width) ? width : titleIn(raw.text, text, reader);
+		return isMarker(raw.text, width) ? width : null;
 	}
 	if (raw.text.endsWith(text) && isMarker(raw.text, behind)) return behind;
 	const content = text.trimStart();
@@ -648,12 +654,7 @@ function textColumn(raw: ParsedLine, body: ParsedLine, reader: LineReader): numb
 		// Negative where the cut tab stands for more spaces than the marker left behind.
 		return width - (text.length - content.length);
 	}
-	return titleIn(raw.text, text, reader);
-}
-
-function titleIn(line: string, text: string, reader: LineReader): number | null {
-	const at = reader.titleColumn(line);
-	return at !== null && line.startsWith(text, at) && at + text.length <= line.length ? at : null;
+	return null;
 }
 
 /** The index of the line `offset` falls on; an offset on a line's ending counts as that line. */

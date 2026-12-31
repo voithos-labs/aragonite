@@ -258,11 +258,11 @@ const NAMED_ROWS: [name: string, source: string, edit: string, kind: string, byt
 		'- a\n\n  b\n  '
 	],
 	[
-		'a details block’s tag lines take its opening line’s ending',
+		'a details block keeps its tag lines as written, a mixed line ending too',
 		'<details>\n<summary>T</summary>\r\n\nx\n\n</details>\n',
 		'unchanged',
 		'details/details',
-		'<details>\n<summary>T</summary>\n\nx\n\n</details>\n'
+		'<details>\n<summary>T</summary>\r\n\nx\n\n</details>\n'
 	]
 ];
 

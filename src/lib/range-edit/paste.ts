@@ -979,6 +979,15 @@ function intoTitle(
 	const flat = oneLine(text).text;
 	const title = plain ? plainText(doc, row, flat) : flat;
 	const line = (joinsName(doc, owner, row, from) && title !== '' ? ' ' : '') + title;
+	// A row no line of the container holds takes one under the opening line.
+	const own = title === '' ? null : doc.host.missingTitle(nodeAt(doc, owner.path), title);
+	if (own) {
+		const head = doc.source.slice(0, from) + doc.ending + continuation(doc, from);
+		return {
+			source: head + own.line + doc.source.slice(to),
+			caret: head.length + own.start + title.length
+		};
+	}
 	return {
 		source: doc.source.slice(0, from) + line + doc.source.slice(to),
 		caret: from + line.length

@@ -68,6 +68,17 @@ const CLOSING_LINE_ROWS: NamedRow[] = [
 		'L4 a closed details, which a range out of its summary holds whole, still goes whole',
 		'⟦<details>\n<summary>Sum</summary>\n\n***\n\nbody\n\n</details>\n\npara⟧\n\n# h\n',
 		'\n# h\n'
+	),
+	// Miss-analysis: a range ending in a title row ended in or past its text, never before an empty one.
+	...cut(
+		'L4 a cut ending before an empty summary writes its line once',
+		'⟦above\n\n<details open>\n<summary>⟧</summary>\nbody\n</details>\n',
+		'\n<details open>\n<summary></summary>\nbody\n</details>\n'
+	),
+	...cut(
+		'L4 a cut ending at the title of a section with no summary writes its tag once',
+		'⟦above\n\n<details open>⟧\nbody\n</details>\n',
+		'\n<details open>\nbody\n</details>\n'
 	)
 ];
 
@@ -263,6 +274,23 @@ const LEFT_TITLE_ROWS: NamedRow[] = [
 		'> :::note\n> ⟦***\n>\n> body\n> :::\n\npara⟧\n\n# h\n',
 		'> :::note\n> :::\n\n# h\n',
 		{ at: 19, holds: 'text' }
+	)
+];
+
+// Miss-analysis: every range ending in a title row began in a paragraph, whose selection the editor
+// steps back out of an empty title; one from a table keeps its end there.
+const EMPTY_TITLE_ROWS: NamedRow[] = [
+	...deleted(
+		'L8 a table taken up to an empty summary lands in the summary',
+		'⟦| a |\n| - |\n\n<details open>\n<summary>⟧</summary>\nbody\n</details>\n',
+		'<details open>\n<summary></summary>\nbody\n</details>\n',
+		{ at: 24, holds: 'text' }
+	),
+	...deleted(
+		'L8 the same at a section with no summary',
+		'⟦| a |\n| - |\n\n<details open>⟧\nbody\n</details>\n',
+		'<details open>\nbody\n</details>\n',
+		{ at: 14, holds: 'text' }
 	)
 ];
 
@@ -928,6 +956,7 @@ export const CLOSER_ROWS: NamedRow[] = [
 	...LEFT_TITLE_ROWS,
 	...LEFT_LINE_KEPT_ROWS,
 	...LEFT_LINE_DROP_ROWS,
+	...EMPTY_TITLE_ROWS,
 	...TEXT_AFTER_ROWS,
 	...ENTERED_ROWS,
 	...MIXED_ROWS,

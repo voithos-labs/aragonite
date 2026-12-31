@@ -36,7 +36,8 @@ no focus.
   lands on the widget's trailing edge and the editor's own caret paints there, the same
   answer a click inside the block at that point gives. The point is clamped into the
   block's box, so the block answers it as it answers a click, and the painted caret is
-  asserted as well as the landing offset.
+  asserted as well as the landing offset. Level with a carousel's slide of one picture, the
+  click selects the picture instead (`plugins/carousel-click.md`).
 
 ## Edge cases
 

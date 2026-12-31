@@ -1,9 +1,9 @@
 /**
- * `<details>` sections: a `<details>` or `<details open>` line, a `<summary>` line under it, a
- * Markdown body and `</details>`, drawn as a section whose body folds away under its summary.
- * Only those spellings open and close one. A tag line a browser also reads (`</DETAILS>`,
- * `<details >`) is body text here, and the editor escapes one written into a body that it or a
- * browser would leave unpaired.
+ * `<details>` sections: a `<details>` or `<details open>` tag, a one-line `<summary>` beside it or
+ * under it or none, a Markdown body and `</details>`, drawn as a section whose body folds away
+ * under its summary. Only those tags open and close one. A tag line a browser also reads
+ * (`</DETAILS>`, `<details >`) is body text here, and the editor escapes one written into a body
+ * that it or a browser would leave unpaired. A `<summary` line in another spelling is body text too.
  */
 
 import { builtin, container, definePlugin, fencedLines } from '@voithos-labs/aragonite/plugin';
@@ -38,7 +38,8 @@ export const details = definePlugin({
 					data: (match) => ({ open: match[1] !== undefined }),
 					write: (data) => (data.open ? '<details open>' : '<details>'),
 					title: {
-						match: /^<summary>(?<text>.*)<\/summary>$/,
+						match: /^[ \t]*<summary>(?<text>.*)<\/summary>[ \t]*$/,
+						optional: true,
 						write: (title) => `<summary>${title}</summary>`,
 						label: 'Summary',
 						className: 'details-summary'

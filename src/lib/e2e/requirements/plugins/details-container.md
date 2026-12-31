@@ -22,7 +22,7 @@ body child really does unmount. These checks read behavior: the tree read by pat
   its hidden body, and ArrowRight collapses the range to its end, inside that body. The caret lands
   at the end of the title row instead and the details stays closed, so a typed `x` follows `Sum`
   and the bytes gain no `open`
-- M3, nothing is created invisibly: Enter in a collapsed, summary-only details does nothing. The caret stays, no node is created, and no undo entry is pushed, so an earlier text edit still undoes in one step
+- Enter in a collapsed details' summary opens it and goes into the body. With only a summary, it adds the empty line the caret stands on; one Ctrl+Z takes back the line and the opening together, with the caret in the summary, and a second one takes back the text typed before
 - arrow walk across a collapsed details: ArrowUp entering from the paragraph below puts the caret on the summary rather than doing nothing on the clamped-out last child
 - sideways walk into a collapsed details: ArrowLeft at the start of the paragraph below goes through `focus(CURSOR_END)` toward the unmounted last child and has to clamp to the summary rather than do nothing on the missing reference
 - vertical exit from a collapsed summary: ArrowDown in the collapsed summary passes the clamped-out body and lands on the paragraph below rather than stopping dead on the unmounted reference
@@ -44,6 +44,8 @@ body child really does unmount. These checks read behavior: the tree read by pat
 
 ## Miss-analysis
 
+- Enter in a collapsed summary: the row held that nothing happens, so no check typed a title and then
+  the body, which is how a section with no `open` is written.
 - The caret-into-a-closed-body case: every existing check reached a hidden body through a
   navigation (the outline, search), whose walk kept opening it, so no check covered the walks
   an edit's caret or a restore takes.

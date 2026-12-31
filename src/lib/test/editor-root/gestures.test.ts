@@ -162,6 +162,7 @@ function harness(opts: { mode?: PresentationMode; linkClick?: LinkClick } = {}) 
 		getBlockElByPath: (path) => [linkText, strayText, widgetText][path[0] - 2] ?? nearest,
 		getBlockComponent: () => component,
 		land: async () => 'placed',
+		pickClicked: () => false,
 		getScrollHost: () => root,
 		getLifetime: () => new AbortController().signal,
 		isHostChrome: (node) => !!node && header.contains(node),

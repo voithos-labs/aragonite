@@ -27,7 +27,7 @@ import {
 	type LineEnding,
 	type ParsedLine
 } from '../core/lines';
-import { joinRaw, parseContainerBody, type ContainerBodyWrap } from '../core/parser';
+import { isBlankLine, joinRaw, parseContainerBody, type ContainerBodyWrap } from '../core/parser';
 import {
 	fenceAnatomy,
 	fenceReading,
@@ -619,6 +619,9 @@ export interface FencedSpec<D extends object> {
 export interface FencedTitle {
 	match: RegExp;
 	write(title: string): string;
+	/** The title may also be missing, follow the opening line's text, or stand under blank lines, so
+	 *  `match` must not read ordinary text: the body's first line would be the title. */
+	optional?: true;
 	/** What a screen reader and the block menu call the row; default "Title". */
 	label?: string;
 	/** The class on the row's text element; default `title-row`. */
@@ -637,8 +640,15 @@ export interface FencedReading<D extends object> {
 	readonly bodyWrite: WriteRule;
 	/** The closing line written for `data`. */
 	closer(data: D): string;
-	/** Where the title starts on `line`, which reads as the title line; null on any other line. */
-	titleColumn(line: string): number | null;
+	/** The line of `raw` the title is on and where it starts there: the opening line's end where the
+	 *  lines hold no title; null for a shape with no title. */
+	titleAt(raw: string): { line: number; column: number } | null;
+	/** The title line for `title` and where the title starts on it, for a `raw` that holds no title
+	 *  line; null for one that does. */
+	missingTitle(raw: string, title: string): { line: string; start: number } | null;
+	/** `raw`'s own opening lines with `data` on their tag, where they read as `title` above `inner`;
+	 *  null where the lines have to be written afresh. */
+	keptOpening(raw: string, data: D, title: string, inner: string): string | null;
 }
 
 // The body sits between the shape's own lines, each taking the blank line beside it.
@@ -648,19 +658,26 @@ export function fencedReading<D extends object>(spec: FencedSpec<D>): FencedRead
 	const openAt = matchAtStart(spec.open);
 	const closeAt = matchAtStart(spec.close.match);
 	const titleOf = spec.title ? titleReader(spec.title.match) : null;
+	const optional = spec.title?.optional ?? false;
 	const escape = spec.escape ?? ((line: string) => line);
 
-	const opening = (text: string): D | null => {
+	/** A line that opens a section: the tag `write` spells for its data and, where the title may
+	 *  follow it there, the title. */
+	const opening = (text: string): { data: D; tag: number; title: Title | null } | null => {
 		const match = openAt(text);
 		const data = match && spec.data(match);
-		return data && spec.write(data) === text ? data : null;
+		if (!data) return null;
+		const tag = spec.write(data);
+		if (tag === text) return { data, tag: tag.length, title: null };
+		const title = optional && text.startsWith(tag) ? titleOf!(text.slice(tag.length)) : null;
+		return title && { data, tag: tag.length, title };
 	};
 	// Only `write`'s spellings open and close a section; a body write also pairs every line
 	// `open` and `close.match` read, as a browser does, and escapes what pairs with nothing.
 	const written: Pairing = {
 		opens: (text) => {
-			const data = opening(text);
-			return data && spec.close.write(data);
+			const open = opening(text);
+			return open && spec.close.write(open.data);
 		},
 		closes: (text, closer) => text === closer
 	};
@@ -669,24 +686,61 @@ export function fencedReading<D extends object>(spec: FencedSpec<D>): FencedRead
 		closes: (text) => closeAt(text) !== null
 	};
 
-	/** How lines read from `from`: the data, the title, where the body starts and the line closing it
-	 *  (-1 while none does, or while the title line is still to come). */
-	const readLines = (lines: readonly { text: string }[], from = 0, end = lines.length) => {
-		const data = opening(lines[from].text);
-		if (!data) return null;
-		const closer = spec.close.write(data);
-		const read = (title: string, body: number, closing: number) =>
-			({ data, title, body, closing, closer }) as const;
-		const closingFrom = (body: number) => pairedClosing(lines, body, end, closer, written);
-		if (!titleOf) return read('', from + 1, closingFrom(from + 1));
-		const row = lines[from + 1];
+	/** A section's lines above its body, from `from`: the title (null where no line holds one), the
+	 *  line and column its row is at, and the line the body starts at; null where they open none. */
+	const readOpening = (lines: readonly { text: string }[], from: number, end: number) => {
+		const open = opening(lines[from].text);
+		if (!open) return null;
+		const { data, tag } = open;
+		const none = { data, tag, title: null, line: from, column: lines[from].text.length };
+		if (open.title) {
+			const column = tag + open.title.start;
+			return { ...none, title: open.title.text, column, body: from + 1 };
+		}
+		let row = from + 1;
+		if (optional) while (row < end && isBlankLine(lines[row].text)) row++;
+		const title = titleOf && row < end ? titleOf(lines[row].text) : null;
+		if (title) return { ...none, title: title.text, line: row, column: title.start, body: row + 1 };
 		// The title line is still to come while the opening line stands alone.
-		if (row === undefined || (row.text === '' && from + 2 === end)) return read('', from + 1, -1);
-		const title = titleOf(row.text);
-		if (title === null) return null;
-		return read(title.text, from + 2, closingFrom(from + 2));
+		const alone = row === end || (lines[row].text === '' && row + 1 === end);
+		return !titleOf || optional || alone ? { ...none, body: from + 1 } : null;
+	};
+
+	/** How lines read from `from`: their opening, and the line closing it (-1 while none does, or
+	 *  while the title line is still to come). */
+	const readLines = (lines: readonly { text: string }[], from = 0, end = lines.length) => {
+		const open = readOpening(lines, from, end);
+		if (!open) return null;
+		const closer = spec.close.write(open.data);
+		const waits = titleOf !== null && !optional && open.title === null;
+		if (waits || knownUnclosed(lines, from, open.body, end))
+			return { ...open, closer, closing: -1 };
+		const { closing, unclosed } = pairedClosing(lines, open.body, end, closer, written);
+		if (closing === -1) unclosedIn.set(lines, { end, openers: new Set(unclosed) });
+		return { ...open, closer, closing };
+	};
+	// The lines a scan to the end left unclosed, so a document of many isn't scanned once for each.
+	const unclosedIn = new WeakMap<object, { end: number; openers: Set<number> }>();
+	const knownUnclosed = (
+		lines: readonly { text: string }[],
+		from: number,
+		body: number,
+		end: number
+	): boolean => {
+		const known = unclosedIn.get(lines);
+		if (known?.end !== end || !known.openers.has(from)) return false;
+		// The scan above read the title line as body, which changes nothing where it pairs with none.
+		return lines
+			.slice(from + 1, body)
+			.every(({ text }) => !matchFenceOpen(text) && !written.opens(text) && !closeAt(text));
 	};
 	const readRaw = (raw: string) => readLines(displayLines(raw));
+	/** `raw`'s opening, read off its first lines alone, and where it ends in `raw`. */
+	const openingOf = (raw: string) => {
+		const lines = splitLines(OPENING_LINES.exec(raw)![0]);
+		const read = lines.length > 0 ? readOpening(lines, 0, lines.length) : null;
+		return read && { ...read, end: lines[read.body - 1].end };
+	};
 
 	// A body line stands under the section `ctx` writes into, so its closer closes that section.
 	const strays = (lines: readonly { text: string }[], ctx: WriteContext) =>
@@ -712,7 +766,7 @@ export function fencedReading<D extends object>(spec: FencedSpec<D>): FencedRead
 					grammar: ctx.grammar
 				});
 				const row = titleOf
-					? [titleRow(kind, read.title, ctx.lines[read.body - 1].lineEnding)]
+					? [titleRow(kind, read.title ?? '', ctx.lines[read.body - 1].lineEnding)]
 					: [];
 				const node = makeBlockNode({
 					kind,
@@ -742,7 +796,25 @@ export function fencedReading<D extends object>(spec: FencedSpec<D>): FencedRead
 			mapOffset: (raw, offset, ctx) => escapeStrays(raw, offset, ctx).caret
 		},
 		closer: (data) => spec.close.write(data),
-		titleColumn: (line) => titleOf?.(line)?.start ?? null
+		titleAt(raw) {
+			const read = titleOf && openingOf(raw);
+			return read && { line: read.line, column: read.column };
+		},
+		missingTitle(raw, title) {
+			const read = optional ? openingOf(raw) : null;
+			if (read?.title !== null) return null;
+			const line = spec.title!.write(title);
+			return { line, start: titleOf!(line)?.start ?? 0 };
+		},
+		keptOpening(raw, data, title, inner) {
+			if (!optional) return null;
+			const was = openingOf(raw);
+			if (!was || (was.title ?? '') !== title) return null;
+			const kept = spec.write(data) + raw.slice(was.tag, was.end);
+			// A body whose first line would read as the title needs the title line above it.
+			const now = openingOf(kept + inner);
+			return now?.end === kept.length ? kept : null;
+		}
 	};
 }
 
@@ -753,9 +825,18 @@ interface Pairing {
 	closes(text: string, closer: string): boolean;
 }
 
+/** A title and where it starts on its line. */
+interface Title {
+	text: string;
+	start: number;
+}
+
+// The opening line, the blank lines under it and the line under those.
+const OPENING_LINES = /^[^\n]*\n?(?:[ \t]*\r?\n)*[^\n]*\n?/;
+
 /** The title a line holds and where it starts, read whole by `match`, its `text` group the title;
  *  null for a line that isn't the title line. */
-function titleReader(match: RegExp): (line: string) => { text: string; start: number } | null {
+function titleReader(match: RegExp): (line: string) => Title | null {
 	if (!/\(\?<text>/.test(match.source)) {
 		throw new Error(`fencedLines: title.match ${match} needs a \`text\` group, the title it reads`);
 	}
@@ -797,27 +878,33 @@ function visitShapeLines(
 	}
 }
 
-/** The line closing a section whose body starts at `from` and which waits on `closer`, or -1; a
- *  nested section's closing line doesn't end the outer one. */
+/** The line closing a section whose body starts at `from` and which waits on `closer`, or -1, and
+ *  then the lines opening the nested ones left unclosed; a nested closing line ends no outer one. */
 function pairedClosing(
 	lines: readonly { text: string }[],
 	from: number,
 	end: number,
 	closer: string,
 	pairing: Pairing
-): number {
+): { closing: number; unclosed: number[] } {
 	const waiting = [closer];
+	const unclosed: number[] = [];
 	let closing = -1;
 	visitShapeLines(lines, from, end, (i, text) => {
-		if (pairing.closes(text, waiting.at(-1)!)) waiting.pop();
-		else {
+		if (pairing.closes(text, waiting.at(-1)!)) {
+			waiting.pop();
+			unclosed.pop();
+		} else {
 			const opens = pairing.opens(text);
-			if (opens !== null) waiting.push(opens);
+			if (opens !== null) {
+				waiting.push(opens);
+				unclosed.push(i);
+			}
 		}
 		if (waiting.length === 0) closing = i;
 		return closing !== -1;
 	});
-	return closing;
+	return { closing, unclosed };
 }
 
 /** The lines under a section waiting on `closer` that pair with nothing by any of `pairings`, each
