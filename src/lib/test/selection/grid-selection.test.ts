@@ -5,6 +5,7 @@ import type { CellSelectionPoint } from '../../selection/primitives';
 import type { Document } from '../../core/nodes';
 import { coverRange, rangeCoverage, type GridCoverage } from '../../selection/range-coverage';
 import { asDocPath } from '../../core/coordinate-spaces';
+import { fixtureReading } from '../harness/fixture-grammar';
 
 // A document whose block at [0] is a table, so a cross-block selection with the same path on
 // both ends reads as custom-rendered. `cells` is a row-major grid of cell raws.
@@ -39,8 +40,6 @@ function tableRectSelection(doc: Document, anchorIdx: number, focusIdx: number) 
 	return sel;
 }
 
-const asIs = (text: string) => text;
-
 describe('gridClipboard', () => {
 	// A 3x2 grid: an uneven shape catches a row-and-column mix-up in the index decoding,
 	// since a swap would address column 2 of a two-column table and change the payload.
@@ -58,7 +57,7 @@ describe('gridClipboard', () => {
 		return gridClipboard(
 			doc,
 			rangeCoverage(doc, coverRange(doc, sel.anchor!, sel.focus!)).grid!,
-			asIs
+			fixtureReading()
 		);
 	};
 
@@ -80,6 +79,6 @@ describe('gridClipboard', () => {
 			path: asDocPath([0]),
 			rect: { top: 1, left: 1, rows: 1, cols: 1 }
 		};
-		expect(gridClipboard(doc, grid, asIs)).toBeNull();
+		expect(gridClipboard(doc, grid, fixtureReading())).toBeNull();
 	});
 });

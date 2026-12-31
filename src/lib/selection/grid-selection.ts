@@ -4,6 +4,8 @@
  */
 
 import type { DocumentView } from '../core/node-views';
+import { wrapCopy } from '../schema/inline-construct-policy';
+import type { Reading } from '../schema/reading';
 import { isBlockNode, nodeAt } from '../tree-operations/node-primitives';
 import { copyRectangleAsSubTable } from '../tree-operations/sub-table-copy';
 import { gridToHtmlTable, rectangleGrid } from '../tree-operations/table-grid-clipboard';
@@ -14,12 +16,11 @@ export interface GridClipboard {
 	html: string;
 }
 
-/** Null for a single cell, whose copy is its own text; `words` is how other apps take the text of
- *  the table and of a cell. */
+/** Null for a single cell, whose copy is its own text. */
 export function gridClipboard(
 	doc: DocumentView,
 	grid: GridCoverage,
-	words: (text: string) => string
+	reading: Reading
 ): GridClipboard | null {
 	const { top, left, rows, cols } = grid.rect;
 	if (rows * cols === 1) return null;
@@ -27,8 +28,14 @@ export function gridClipboard(
 	if (!table || !isBlockNode(table)) return null;
 	const from = { rowIdx: top, colIdx: left };
 	const to = { rowIdx: top + rows - 1, colIdx: left + cols - 1 };
+	const text = copyRectangleAsSubTable(table, from, to);
+	const cells = rectangleGrid(table, from, to);
+	const copy = reading.mode() === 'source' ? undefined : wrapCopy();
+	if (!copy) return { text, html: gridToHtmlTable(cells) };
+	// A cell is a line of text, which read as a document of its own could be another block.
+	const words = (cell: string) => copy.words(cell, reading);
 	return {
-		text: words(copyRectangleAsSubTable(table, from, to)),
-		html: gridToHtmlTable(rectangleGrid(table, from, to).map((row) => row.map(words)))
+		text: copy.block(text, reading).text,
+		html: gridToHtmlTable(cells.map((row) => row.map(words)))
 	};
 }

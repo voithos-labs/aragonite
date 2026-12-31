@@ -137,16 +137,24 @@ describe('the text a copy writes', () => {
 		expect(write.own).toMatch(/^\d+ /);
 	});
 
-	it('of a block whole and of cells says the words too', () => {
+	it('of a block whole says the words too', () => {
 		const live = readIn('live');
 		const block = wrapCopy()!.block(sides('> ⟨a\n> b⟩ c'), live);
 		expect(block.text).toBe('> a\n> b c');
 		expect(marks(pasted(block).text)).toBe('> ⟨a\n> b⟩ c');
-		const doc = parseFixture(sides('| ⟨a⟩ | b |\n| --- | --- |\n'), live);
+	});
+
+	// Miss-analysis: the one cell row held a cell that reads the same as a document of its own.
+	it.each([
+		['words', '⟨a⟩'],
+		['a cell that opens like an HTML block', '<div> ⟨a⟩']
+	])('of cells says the words, for %s', (_name, cell) => {
+		const doc = parseFixture(sides(`| ${cell} | b |\n| --- | --- |\n`), readIn('live'));
 		const { grid } = rangeCoverage(doc, coverRange(doc, cellPoint([0], 0), cellPoint([0], 1)));
-		const cells = gridClipboard(doc, grid!, (text) => wrapCopy()!.block(text, live).text)!;
-		expect(cells.text).toContain('| a | b |');
-		expect(cells.html).not.toContain('alt');
+		const cells = gridClipboard(doc, grid!, readIn('live'))!;
+		expect(cells.text).toContain('a | b |');
+		expect(cells.text + cells.html).not.toContain('two');
+		expect(gridClipboard(doc, grid!, readIn('source'))!.html).toContain('two');
 	});
 });
 
