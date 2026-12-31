@@ -1,11 +1,11 @@
 /**
  * Every write the editor makes to the system clipboard, and its reads outside a paste event. A copy
- * puts plain Markdown on the clipboard for every other app, and beside it the editor's own entry,
- * as a type of its own and as an in-memory copy matched by that text (a paste reads it back). A copy
- * of one picture then puts the picture beside its Markdown where the engine takes it, and the menu's
- * "Copy image" puts the picture alone. A refused call (a webview without clipboard access, a denied
- * permission) changes nothing, and so does a copy with no text in it, as a browser's copy over a
- * caret does.
+ * puts plain Markdown on the clipboard for every other app, less the hidden sides a plugin's wrap
+ * keeps to the editor, and beside it the editor's own entry, as a type of its own and as an in-memory
+ * copy matched by that text (a paste reads it back). A copy of one picture then puts the picture
+ * beside its Markdown where the engine takes it, and the menu's "Copy image" puts the picture
+ * alone. A refused call (a webview without clipboard access, a denied permission) changes nothing,
+ * and so does a copy with no text in it, as a browser's copy over a caret does.
  */
 
 import { rendered } from '../rendered';
