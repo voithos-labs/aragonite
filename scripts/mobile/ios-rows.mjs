@@ -139,9 +139,17 @@ export const rows = {
 			await sleep(1500);
 			return ctx.run('const moves = window.__moves; window.__moves = 0; return moves');
 		};
-		// A stalled Simulator sends a whole drag as one jump, which moves nothing and no finger makes.
+		// A stalled Simulator sends a whole drag as one jump, which moves nothing and no finger makes. A
+		// slow one reports few moves for a swipe that did scroll, which mustn't be sent twice.
+		const place = async () => {
+			const { scrolled, page } = await ctx.run(CAROUSEL_STATE);
+			return `${scrolled} ${page}`;
+		};
 		const swipe = async (...points) => {
-			for (let i = 0; i < 3; i++) if ((await drag(...points)) >= SWIPE_MOVES) return;
+			for (let i = 0; i < 3; i++) {
+				const was = await place();
+				if ((await drag(...points)) >= SWIPE_MOVES || (await place()) !== was) return;
+			}
 			jumps.push('the Simulator sent a swipe as one jump, three times over');
 		};
 		const jumps = [];
@@ -256,6 +264,9 @@ export const rows = {
 		const reasons = [];
 		if (reads.at(-1)?.value !== SET_WORDS)
 			reasons.push(`the pasteboard never held the words: ${callTimes(reads)}`);
+		// With the editor focused, a long press on iOS moves the caret and picks no word.
+		await ctx.run('document.activeElement?.blur(); return true');
+		await sleep(1000);
 		const pressed = await pressWord(ctx, 3, 'wrap-paste');
 		if (pressed.reasons) return pressed;
 		const paste = await ctx.tryFind('css selector', '[data-testid="toolbar-paste"]');
