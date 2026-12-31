@@ -12,7 +12,12 @@ import type { NodeView } from '../../core/node-views';
 import { pictureImageCount } from '../../core/inline/picture';
 import type { InlineReading } from '../../core/inline/inline-cache';
 import type { Icon } from '../../menu-icons';
-import { copyBlockToClipboard, readClipboard, type ClipboardRead } from '../../browser/clipboard';
+import {
+	copyBlockToClipboard,
+	readClipboard,
+	type ClipboardRead,
+	type ClipboardWrite
+} from '../../browser/clipboard';
 import { codeBlockActions } from '../blocks/code/code-context-actions';
 
 export interface BlockActionContext {
@@ -23,6 +28,8 @@ export interface BlockActionContext {
 	/** Replaces the block's bytes as one undo step, every line break in the document's ending;
 	 *  false, writing nothing, if the block changed since its row was picked. */
 	replaceRaw(raw: string): Promise<boolean>;
+	/** What copying a block whose bytes are `raw` writes. */
+	copyOf(raw: string): ClipboardWrite;
 	/** The document's line ending, for a line rebuilt from the block's own bytes. */
 	lineEnding: LineEnding;
 	/** A clipboard read's text as the paste rewrites of the plugins this editor lists leave it. */
@@ -73,8 +80,8 @@ function everyBlockRows(node: NodeView, noun: string): BlockContextAction[] {
 			id: 'block.copy',
 			label: `Copy ${noun}`,
 			icon: 'copy',
-			run: async () => {
-				await copyBlockToClipboard({ text: node.raw });
+			run: async (ctx) => {
+				await copyBlockToClipboard(ctx.copyOf(node.raw));
 			}
 		},
 		{

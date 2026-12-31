@@ -39,6 +39,8 @@ function tableRectSelection(doc: Document, anchorIdx: number, focusIdx: number) 
 	return sel;
 }
 
+const asIs = (text: string) => text;
+
 describe('gridClipboard', () => {
 	// A 3x2 grid: an uneven shape catches a row-and-column mix-up in the index decoding,
 	// since a swap would address column 2 of a two-column table and change the payload.
@@ -53,7 +55,11 @@ describe('gridClipboard', () => {
 
 	const payload = (anchor: number, focus: number) => {
 		const sel = tableRectSelection(doc, anchor, focus);
-		return gridClipboard(doc, rangeCoverage(doc, coverRange(doc, sel.anchor!, sel.focus!)).grid!);
+		return gridClipboard(
+			doc,
+			rangeCoverage(doc, coverRange(doc, sel.anchor!, sel.focus!)).grid!,
+			asIs
+		);
 	};
 
 	it('builds the GFM sub-table for the full-grid rectangle', () => {
@@ -74,6 +80,6 @@ describe('gridClipboard', () => {
 			path: asDocPath([0]),
 			rect: { top: 1, left: 1, rows: 1, cols: 1 }
 		};
-		expect(gridClipboard(doc, grid)).toBeNull();
+		expect(gridClipboard(doc, grid, asIs)).toBeNull();
 	});
 });

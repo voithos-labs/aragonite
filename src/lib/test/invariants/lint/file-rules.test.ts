@@ -1936,6 +1936,8 @@ const LEAF_RANGE_RULES: FileRule[] = [
 			'src/lib/tree-operations/leaf-range.ts': 'the in-leaf range replace itself',
 			'src/lib/components/blocks/wrap/wrap-ranges.ts':
 				'the range replace’s parts put back round a wrap’s sides, each written by it',
+			'src/lib/components/blocks/wrap/wrap-copy.ts':
+				'whole sides taken off text on its way to the clipboard or into a cell, which cuts through none',
 			'src/lib/core/inline/live-edit/live-join.ts':
 				'the join cleanup, which the range replace calls',
 			'src/lib/tree-operations/structural-suffix.ts': "a split's two halves, which remove nothing",

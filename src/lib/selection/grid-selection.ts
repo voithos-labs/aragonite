@@ -14,8 +14,13 @@ export interface GridClipboard {
 	html: string;
 }
 
-/** Null for a single cell, whose copy is its own text. */
-export function gridClipboard(doc: DocumentView, grid: GridCoverage): GridClipboard | null {
+/** Null for a single cell, whose copy is its own text; `words` is how other apps take the text of
+ *  the table and of a cell. */
+export function gridClipboard(
+	doc: DocumentView,
+	grid: GridCoverage,
+	words: (text: string) => string
+): GridClipboard | null {
 	const { top, left, rows, cols } = grid.rect;
 	if (rows * cols === 1) return null;
 	const table = nodeAt(doc, grid.path);
@@ -23,7 +28,7 @@ export function gridClipboard(doc: DocumentView, grid: GridCoverage): GridClipbo
 	const from = { rowIdx: top, colIdx: left };
 	const to = { rowIdx: top + rows - 1, colIdx: left + cols - 1 };
 	return {
-		text: copyRectangleAsSubTable(table, from, to),
-		html: gridToHtmlTable(rectangleGrid(table, from, to))
+		text: words(copyRectangleAsSubTable(table, from, to)),
+		html: gridToHtmlTable(rectangleGrid(table, from, to).map((row) => row.map(words)))
 	};
 }

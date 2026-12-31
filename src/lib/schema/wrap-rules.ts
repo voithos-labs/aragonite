@@ -8,6 +8,7 @@ import type { ContentRange } from '../core/inline';
 import type { JoinEndpoint } from '../core/inline/live-edit/live-join';
 import type { NodeView } from '../core/node-views';
 import type { InlineNode } from '../core/nodes';
+import type { RangeRead } from '../selection/range-bytes';
 import type { LeafRangeEdit } from './leaf-range-edit';
 import type { Reading } from './reading';
 import type { StoredAs } from './stored-as';
@@ -48,6 +49,32 @@ export interface WrapRules {
 	): { raw: string; offset: number } | null;
 	/** The keys and the look at the edges of the wraps in one text block, as it stands now. */
 	edge(surface: WrapSurface): WrapEdge;
+	/** Carried by a wrap that hands other apps its content; absent from one that copies its bytes. */
+	copy?: WrapCopy;
+}
+
+/** A copy's text, and the editor's own entry beside it. */
+export interface Copied {
+	text: string;
+	own?: string;
+}
+
+/** What a paste brings, `shown` the clipboard's text where `text` is the Markdown kept beside it. */
+interface Pasted extends Copied {
+	readonly plain: boolean;
+	readonly shown?: string;
+}
+
+/** How a wrap that hands other apps its content copies, and how a paste gets its sides back. */
+export interface WrapCopy {
+	/** `copied`, the bytes of the range `read` holds, as the clipboard takes them. */
+	range(copied: Copied, read: RangeRead, reading: Reading): Copied;
+	/** The copy of a stretch of Markdown whole. */
+	block(markdown: string, reading: Reading): Copied;
+	/** A stretch of a block's text without the sides, in any mode. */
+	words(text: string, reading: Reading): string;
+	/** `clip` with the Markdown its entry kept, where that says what its text says. */
+	paste<Clip extends Pasted>(clip: Clip, reading: Reading): Clip;
 }
 
 export interface WrapEdge {

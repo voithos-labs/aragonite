@@ -35,7 +35,12 @@ import {
 } from '../menu/default-context-actions';
 import { isProseLeaf } from '../../schema/page-role';
 import { pictureImages } from '../../core/inline/picture';
-import { copyBlockToClipboard, writeClipboardPayload } from '../../browser/clipboard';
+import {
+	copyBlockToClipboard,
+	writeClipboardPayload,
+	type ClipboardWrite
+} from '../../browser/clipboard';
+import { wrapCopy } from '../../schema/inline-construct-policy';
 import { pictureFieldsOf } from '../image/picture-copy';
 import { copyablePicture, pictureCopyRows, type PictureRow } from '../menu/picture-rows';
 import { widgetNodeIn } from '../blocks/text/widget-adjacency';
@@ -48,7 +53,7 @@ import type { EditorContributions } from '../../schema/editor-contributions';
 import { makingOf } from '../../schema/block-type';
 import { holdsSelection, selectionCoversPoint } from '../../selection/held-selection';
 import type { SelectionState } from '../../selection/selection-state.svelte';
-import { documentLineEnding } from '../../core/lines';
+import { documentLineEnding, trimTrailingLineEnding } from '../../core/lines';
 import { stampWrites, type DocumentStamps } from '../../editor-actions/commit/document-stamp';
 import { assertInvariant } from '@voithos-labs/aragonite/dev-checks';
 import { checkMenuOverSelection } from '../../invariants/menu-over-selection';
@@ -294,6 +299,9 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		});
 	}
 
+	const copyOf = (raw: string): ClipboardWrite =>
+		wrapCopy()?.block(trimTrailingLineEnding(raw), deps.reading) ?? { text: raw };
+
 	/** A picture block's copy rows in place of its Copy row; none for any other block. */
 	function pictureBlockRows(node: NodeView, host: HTMLElement): PictureRow[] | undefined {
 		const images = pictureImages(node, deps.reading);
@@ -301,7 +309,7 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 		// One PNG holds one picture, so several copy as Markdown alone.
 		const img = host.querySelector<HTMLImageElement>('[data-image-widget] img');
 		const picture = images.length === 1 ? copyablePicture(pictureFieldsOf(images[0]), img) : null;
-		return pictureCopyRows(picture, () => copyBlockToClipboard({ text: node.raw }));
+		return pictureCopyRows(picture, () => copyBlockToClipboard(copyOf(node.raw)));
 	}
 
 	/** Move up and Move down for the block at `path`, disabled where nothing would move. */
@@ -429,7 +437,9 @@ export function createRootMenus(deps: RootMenusDeps): RootMenus {
 						held?.release();
 						return !closed() && !!at && (await deps.blockEdit.replaceRaw(at.anchor.path[0], raw));
 					},
-					transformPaste: (clip) => {
+					copyOf,
+					transformPaste: (pasted) => {
+						const clip = wrapCopy()?.paste(pasted, deps.reading) ?? pasted;
 						const { grammar } = deps.reading;
 						const read = () => readBlocks(clip.text, { grammar, scope: 'document' });
 						return rewrittenClip(deps.reading, deps.activation, clip, read);

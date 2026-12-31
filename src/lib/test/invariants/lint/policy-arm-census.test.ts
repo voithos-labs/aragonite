@@ -95,6 +95,8 @@ const POLICY_ARMS: Record<string, string> = {
 		"the wrap's rules: the wraps in the block a range cuts",
 	'src/lib/components/blocks/text/edge-step.ts':
 		"the edge step: the wraps in the caret's block, and their rules for a delete and the look",
+	'src/lib/components/blocks/wrap/wrap-copy.ts':
+		"the wrap's copy: the wraps in each block a copy takes, and which of them copy as their content",
 	'src/lib/components/blocks/wrap/wrap-edge.ts':
 		"the wrap's edge keys: the wraps in the caret's block",
 	'src/lib/core/inline/live-edit/close-reopen.ts':

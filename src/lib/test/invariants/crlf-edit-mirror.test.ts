@@ -238,6 +238,7 @@ async function dissolveBlock(doc: Document, index: number): Promise<string> {
 		deleteBlock: async () => {},
 		replaceRaw: async (raw) => (written.push(raw), true),
 		transformPaste: (clip) => clip.text,
+		copyOf: (text) => ({ text }),
 		lineEnding: documentLineEnding(doc)
 	});
 	return written.join('');

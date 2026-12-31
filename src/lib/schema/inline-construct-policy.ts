@@ -12,7 +12,7 @@ import type { AnyCommandId } from './command-id';
 import { isBuiltinCommandId } from './commands';
 import { createPluginRegistry } from './plugin-registry';
 import { enrollTestReset } from './registry-reset';
-import type { WrapRules } from './wrap-rules';
+import type { WrapCopy, WrapRules } from './wrap-rules';
 import { devChecksOn, devWarn } from '@voithos-labs/aragonite/dev-checks';
 
 // ── Policy rows ─────────────────────────────────────────────────────────────
@@ -206,6 +206,12 @@ export function wrapsIn(read: () => readonly InlineNode[]): WrapNode[] {
 export function wrapRulesIn(read: () => readonly InlineNode[]): WrapRules | null {
 	const [first] = wrapsIn(read);
 	return (first && policyOf(first.kind)?.wrap) ?? null;
+}
+
+/** The copy rules of the wraps that hand other apps their content; undefined where no editor on the
+ *  page runs one. */
+export function wrapCopy(): WrapCopy | undefined {
+	for (const { policy } of held.values()) if (policy.wrap?.copy) return policy.wrap.copy;
 }
 
 /** How Edit link edits a construct of this kind a click follows, or undefined for one it doesn't. */

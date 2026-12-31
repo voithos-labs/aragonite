@@ -10,6 +10,7 @@ import type { Reading } from '../schema/reading';
 import type { ClipboardWrite } from '../browser/clipboard';
 import type { RawRange } from '../browser/offsets';
 import { copyRange } from '../range-edit/edit-range';
+import { wrapCopy } from '../schema/inline-construct-policy';
 import { rangeHost, type Mode } from '../range-edit/host';
 import { endsOf, rangeBytes, rangeRead, type DocumentBytes } from './range-bytes';
 import { coverRange, rangeCoverage, type RangeCoverage } from './range-coverage';
@@ -25,7 +26,8 @@ export function rangeClipboard(
 	if (!read) return null;
 	const mode: Mode = hidesDelimitersAtCaret(reading.mode()) ? 'live' : 'source';
 	const { clipboard, own } = copyRange(read.source, read.range, mode, rangeHost(reading, read));
-	return { text: clipboard, own };
+	const copied = { text: clipboard, own };
+	return wrapCopy()?.range(copied, read, reading) ?? copied;
 }
 
 /** The copy of `range` of the text block at `path`. */

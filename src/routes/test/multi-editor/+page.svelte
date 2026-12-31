@@ -1,10 +1,17 @@
 <script lang="ts">
 	import { Editor } from '#lib/svelte.js';
+	import { page } from '$app/state';
 	import { trackParityDocument } from '../../parity-documents.svelte';
+	import { versionsPlugin } from '../plugins/versions/versions-plugin';
 
-	// A signal that the page is ready after hydration: once both instances are bound, their mount
-	// effects have run, the document-level keydown listeners included, so no shortcut arrives
-	// before an editor is listening.
+	const versions = page.url.searchParams.has('versions');
+	const shared = versions ? { plugins: [versionsPlugin], presentationMode: 'live' as const } : {};
+	const alpha = versions
+		? 'The <alt>big</alt><!--1 / quiet / silent --> dog.'
+		: '# One\n\nAlpha paragraph';
+
+	// Ready once both are bound: their mount effects have run, the document's keydown listeners
+	// included, so no shortcut arrives before an editor is listening.
 	let left = $state<ReturnType<typeof Editor>>();
 	let right = $state<ReturnType<typeof Editor>>();
 
@@ -26,14 +33,15 @@
 	<!-- The left editor's picture import waits for `__releaseImport`, so a spec can act meanwhile. -->
 	<Editor
 		bind:this={left}
-		source={'# One\n\nAlpha paragraph\n'}
+		source={`${alpha}\n`}
+		{...shared}
 		onPasteImage={() =>
 			new Promise<string>((resolve) => {
 				(window as unknown as { __releaseImport?: () => void }).__releaseImport = () =>
 					resolve('![[held.png]]');
 			})}
 	/>
-	<Editor bind:this={right} source={'# Two\n\nBeta paragraph\n'} />
+	<Editor bind:this={right} source={'# Two\n\nBeta paragraph\n'} {...shared} />
 </div>
 
 <style>

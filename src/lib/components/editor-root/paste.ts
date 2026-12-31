@@ -57,6 +57,7 @@ import { holdsSlidePicture } from '../../schema/slide-picture';
 import { getContentRange } from '../../core/inline';
 import { createImagePasteArm, type ImageAnswer } from '../paste-image-arm';
 import type { ImportOutcome, ImportTicket } from '../../schema/plugin-unit';
+import { wrapCopy } from '../../schema/inline-construct-policy';
 import type { PluginAsking } from '../../schema/plugin-asking';
 import {
 	takesAsChildren,
@@ -223,7 +224,11 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 
 	/** The clip as the whole-paste rewrites leave it, read before anything reads where it lands. */
 	const rewritten = (clip: PastedClip) =>
-		wholeRewritten(clip, ctx.activePlugins, ctx.reading.grammar);
+		wholeRewritten(
+			wrapCopy()?.paste(clip, ctx.reading) ?? clip,
+			ctx.activePlugins,
+			ctx.reading.grammar
+		);
 
 	/** The clip as it lands at `holder`: text pasted into a literal body is code, which no whole-paste
 	 *  rewrite reads; the core asks the rest only where the paste lands as blocks. */
@@ -576,7 +581,7 @@ export function createRootPaste(deps: RootPasteDeps): RootPaste {
 		try {
 			await answer.settled;
 			// A draft takes the text as written; the document changes when its source hides.
-			if (answer.draft) return (answer.draft(clip.text), true);
+			if (answer.draft) return (answer.draft(clip.shown ?? clip.text), true);
 			const ends = read?.();
 			if (!ends) return false;
 			const child = !clip.plain && childOfPaste(ends, clip.text);

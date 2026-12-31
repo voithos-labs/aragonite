@@ -382,6 +382,8 @@ const RULES: FileRule[] = [
 				'its function matchers read document text; it reads no source',
 			'src/lib/e2e/tests/presentation/plugin-wrap.spec.ts':
 				'shortens a construct’s sides (`<!--`) in the document it reads; it reads no source',
+			'src/lib/test/plugins/inline/wrap-copy.test.ts':
+				'matches a construct’s sides (`<!--`) in drawn documents; it reads no source',
 			'src/lib/test/plugins/inline/wrap-ranges.property.test.ts':
 				'counts a construct’s sides (`<!--`) in drawn documents; it reads no source',
 			'src/lib/test/range-laws/shapes.ts':

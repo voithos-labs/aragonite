@@ -23,6 +23,8 @@ export interface PastedClip {
 	readonly text: string;
 	readonly plain: boolean;
 	readonly own?: string;
+	/** The clipboard's text, where `text` is the fuller Markdown the editor kept beside it. */
+	readonly shown?: string;
 	/** Which of the plugins' paste rewrites read it: every one, `'blocks'` once the whole-paste
 	 *  rewrites are past (read, or withheld from a literal body), or none for a program's insert. */
 	readonly asksRewrites: boolean | 'blocks';

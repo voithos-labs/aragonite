@@ -41,7 +41,9 @@ const CORE_HOSTS: Record<string, string> = {
 	'src/lib/selection/cross-block/range-removal.ts': 'over a `rangeRead`',
 	'src/lib/selection/cross-block/range-paste.ts':
 		'over a `placeRead`, or the bytes a removal answered over a `rangeRead` leaves',
-	'src/lib/selection/range-clipboard.ts': 'over a `rangeRead`'
+	'src/lib/selection/range-clipboard.ts': 'over a `rangeRead`',
+	'src/lib/components/blocks/wrap/wrap-copy.ts':
+		'the same copy’s `rangeRead` again, and Markdown on its way in or out, which is no document of the editor’s'
 };
 
 /** Each file that takes a position off the kept starts, and what holds the bytes made from one:

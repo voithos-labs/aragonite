@@ -13,12 +13,15 @@ import {
 	noteEditorDrag,
 	readDropEvent,
 	writeTransfer,
-	type ClipboardRead
+	type ClipboardRead,
+	type ClipboardWrite,
+	type EditorDrag
 } from '../browser/clipboard';
 import { blockRangeClipboard, rangeClipboard } from './range-clipboard';
 import type { RangeCoverage } from './range-coverage';
 import type { DropPoint } from './dead-space-caret';
 import { rawOffsetAt } from '../browser/offsets';
+import { normalizeLineEndings } from '../core/lines';
 import { blockContentElAt, drawnWithoutText } from '../caret/block-el-lookup';
 import { caretRectAtRaw } from '../browser/visual-lines';
 import { blockNodeAt } from '../tree-operations/node-primitives';
@@ -87,6 +90,10 @@ type DragStash = DraggedRange | typeof DECLINED;
 
 /** A drag's end lets go of the range it held, so writes stop being recorded for it. */
 const release = (stash: DragStash | null) => void (stash !== DECLINED && stash?.release());
+
+/** What each drag wrote, for a drop in another editor: WebKit hands a drop none of the page's own
+ *  types. */
+const dragCopies = new WeakMap<EditorDrag, ClipboardWrite>();
 
 // ── Public entry ───────────────────────────────────────────────────────────
 
@@ -184,7 +191,11 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		const at = deps.dropPointAt(e.clientX, e.clientY);
 		if (onDrawnBlock(at)) return;
 		e.preventDefault();
-		const clip = readDropEvent(e);
+		const read = readDropEvent(e);
+		const from = editorDragInFlight();
+		const dragged = from && dragCopies.get(from);
+		const same = dragged && normalizeLineEndings(dragged.text) === read.text;
+		const clip = same ? { ...read, own: dragged.own } : read;
 		if (!at) return;
 		// Another editor's selection moves unless a copy key is held: that editor takes it out, and
 		// the drag in flight ends here, so its own end leaves the range held for the removal.
@@ -217,7 +228,9 @@ export function installSelectionDrop(deps: SelectionDropDeps): () => void {
 		// Reading mode writes nothing, so another editor's drop of its range is a copy.
 		const dragged = source === DECLINED || deps.isReadOnly() ? null : source;
 		const remove = dragged ? remover(dragged) : undefined;
-		noteEditorDrag({ root: deps.editorRoot, remove }, e);
+		const drag: EditorDrag = { root: deps.editorRoot, remove };
+		if (write) dragCopies.set(drag, write);
+		noteEditorDrag(drag, e);
 		// A `dragend` comes to the node the drag started on, even one unmounted mid-drag, which the
 		// page's own listener below never hears.
 		e.target?.addEventListener('dragend', onDragEnd, { once: true });

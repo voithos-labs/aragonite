@@ -13,6 +13,7 @@ import {
 	type MarkerSide,
 	type RegexMatcher
 } from '../../../schema/inline-type';
+import { wrapCopy } from './wrap-copy';
 import { wrapEdge } from './wrap-edge';
 import { wrapRanges } from './wrap-ranges';
 import { readWrap, type WrapSide } from './wrap-reader';
@@ -34,6 +35,9 @@ export interface WrapSpec<O, C> {
 	close: MarkerSide<C>;
 	/** Styles the element the text is drawn in. */
 	class?: string;
+	/** What a copy hands other apps: `'whole'`, the default, its bytes with both sides, or `'content'`,
+	 *  the text alone, everywhere but source mode. The editor keeps both sides either way. */
+	copy?: 'whole' | 'content';
 	/** Bytes the wrap reads, for the published checks. */
 	sample: string | readonly string[];
 }
@@ -74,7 +78,7 @@ export function wrap<O, C>(spec: WrapSpec<O, C>): Inline<WrapData<O, C>> {
 		claim: (raw, pos, end, kind, range) => readWrap(sides, raw, pos, end, kind, range),
 		widget: null,
 		className: spec.class ?? null,
-		row: ROW
+		row: spec.copy === 'content' ? CONTENT_ROW : ROW
 	});
 }
 
@@ -89,3 +93,4 @@ const ROW: InlineConstructPolicy = {
 	prose: 'all',
 	wrap: { ...wrapRanges, edge: wrapEdge }
 };
+const CONTENT_ROW: InlineConstructPolicy = { ...ROW, wrap: { ...ROW.wrap!, copy: wrapCopy } };

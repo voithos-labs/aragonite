@@ -8,6 +8,7 @@ export const versions = wrap({
 	name: 'set',
 	label: 'Versions',
 	class: 'versions-set',
+	copy: 'content',
 	open: { prefix: '<alt>', match: /<alt>/, read: () => ({}) },
 	close: { prefix: '</alt><!--', match: /<\/alt><!--(\d+) \/ (.*?) -->/, read },
 	sample: 'a <alt>one</alt><!--1 / two --> b'

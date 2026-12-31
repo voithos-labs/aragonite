@@ -18,14 +18,21 @@ import {
 	titleAt,
 	type RangeDoc
 } from './document';
-import { displayLength, splitLines } from '../core/lines';
+import { displayLength, displayLines } from '../core/lines';
 import { writtenSpan } from '../core/written-span';
 import { byteAt } from './leaf-splice';
 import { lineEnd, lineStart } from './lines';
 import type { NodeView } from '../core/node-views';
 import { openingOf } from './markers';
 
-export function copyOf(doc: RangeDoc, from: number, to: number): string {
+/** The Markdown a copy of `[from, to)` writes; `texts` stands in for the bytes of the blocks it names,
+ *  the ends as `carriedEnds` cuts them unless given. */
+export function copyOf(
+	doc: RangeDoc,
+	from: number,
+	to: number,
+	texts: CopiedTexts = carriedEnds(doc, from, to)
+): string {
 	const live = doc.mode === 'live';
 	// A title row copies its own text, or, when the range leaves it, the container it titles holding
 	// the part of the title the range covers.
@@ -63,7 +70,7 @@ export function copyOf(doc: RangeDoc, from: number, to: number): string {
 			closing += eol + doc.source.slice(last.from, last.to).replace(/\r?\n$/, '');
 	}
 	const taken = withoutMarkers(doc, shared, from, to);
-	return opening + writtenOver(doc, taken, carriedEnds(doc, from, to)) + closing;
+	return opening + writtenOver(doc, taken, texts) + closing;
 }
 
 // ── Structure lines outside the range ────────────────────────────────────────
@@ -124,7 +131,7 @@ function sharedContainer(
 }
 
 /** The copy's bytes, and where each stretch of the source in them starts. */
-interface TakenBytes {
+export interface TakenBytes {
 	text: string;
 	stretches: { at: number; from: number; to: number }[];
 }
@@ -173,7 +180,7 @@ export type CopiedTexts = string | readonly CopiedText[];
 
 /** In live mode the text at either end comes through the host, so a format run the range cuts
  *  arrives closed. */
-function carriedEnds(doc: RangeDoc, from: number, to: number): CopiedTexts {
+export function carriedEnds(doc: RangeDoc, from: number, to: number): CopiedTexts {
 	if (doc.mode !== 'live') return [];
 	const start = leafAt(doc, from);
 	const end = leafAt(doc, to);
@@ -190,7 +197,7 @@ function carriedEnds(doc: RangeDoc, from: number, to: number): CopiedTexts {
 }
 
 /** `taken` with `texts` written over the blocks' own bytes in it. */
-function writtenOver(doc: RangeDoc, taken: TakenBytes, texts: CopiedTexts): string {
+export function writtenOver(doc: RangeDoc, taken: TakenBytes, texts: CopiedTexts): string {
 	if (typeof texts === 'string') return texts;
 	let { text: out } = taken;
 	const placeOf = (byte: number) => {
@@ -199,7 +206,9 @@ function writtenOver(doc: RangeDoc, taken: TakenBytes, texts: CopiedTexts): stri
 	};
 	for (const { leaf, from, to, text } of [...texts].reverse()) {
 		const bytes = nodeAt(doc, leaf.path).raw.slice(from, to);
-		const [was, now] = [bytes, text].map((each) => splitLines(each).map((line) => line.raw));
+		const [was, now] = [bytes, text].map((each) =>
+			displayLines(each).map((line) => line.text + line.ending)
+		);
 		// Line by line, so the markers between them stay; all at once where a line went.
 		const pairs =
 			was.length === now.length ? was.map((line, i) => [line, now[i]]) : [[bytes, text]];

@@ -39,6 +39,7 @@ function context(node: NodeView): BlockActionContext & { deleted: number; replac
 		deleteBlock: async () => void ctx.deleted++,
 		replaceRaw: async (raw: string) => (ctx.replaced.push(raw), true),
 		transformPaste: (clip: { text: string }) => clip.text,
+		copyOf: (text: string) => ({ text }),
 		lineEnding: '\n' as const
 	};
 	return ctx;
