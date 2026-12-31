@@ -101,6 +101,12 @@ describe('the text a copy writes', () => {
 			'⟨a⟩\n\n```\n⟨b⟩\n```\n\nc'
 		],
 		[
+			'the tags in a code block a line of text alone would read as a wrap',
+			'⟦⟨a⟩\n\n~~~\n⟨b⟩\n~~~\n\nc⟧\n',
+			'a\n\n~~~\n⟨b⟩\n~~~\n\nc',
+			'⟨a⟩\n\n~~~\n⟨b⟩\n~~~\n\nc'
+		],
+		[
 			'a whole table',
 			'⟦a\n\n| ⟨b⟩ |\n| --- |\n| c |\n\nd⟧\n',
 			'a\n\n| b |\n| --- |\n| c |\n\nd',
@@ -147,10 +153,22 @@ describe('the text a copy writes', () => {
 describe('the Markdown a paste takes back', () => {
 	const write = () => copied('The ⟦⟨big⟩ dog⟧.\n');
 
-	it('stands where only the line endings changed', () => {
-		const two = copied('⟦a ⟨b⟩\n\nc⟧\r\n');
-		const crlf = { ...two, text: two.text.replace(/\n/g, '\r\n') };
-		expect(marks(pasted(crlf).text)).toBe('a ⟨b⟩\n\nc');
+	// Miss-analysis: the row changed the text's line endings alone, never the entry's.
+	it.each([
+		['a document of LF', '\n'],
+		['a document of CRLF', '\r\n']
+	])('stands where only the line endings changed, in %s', (_name, ending) => {
+		const two = copied('⟦a ⟨b⟩\n\nc⟧\n'.replaceAll('\n', ending));
+		const as = (text: string, to: string) => text.replace(/\r?\n/g, to);
+		for (const [text, own] of [
+			['\r\n', null],
+			['\n', '\n'],
+			['\n', '\r\n'],
+			['\r\n', '\r\n']
+		] as const) {
+			const changed = { text: as(two.text, text), own: own ? as(two.own!, own) : two.own };
+			expect(marks(pasted(changed).text)).toBe('a ⟨b⟩\n\nc');
+		}
 	});
 
 	it('gives way to a text that changed, and to a forged entry', () => {

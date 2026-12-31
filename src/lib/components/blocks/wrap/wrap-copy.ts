@@ -39,11 +39,13 @@ export const wrapCopy: WrapCopy = {
 	words: (text, reading) => withoutSides(text, reading, copiesContent),
 
 	paste(clip, reading) {
-		const head = clip.own === undefined ? null : /^(\d+)\n/.exec(clip.own);
+		// An engine may rewrite the entry's line endings too, so its length counts them as LF.
+		const own = normalizeLineEndings(clip.own ?? '');
+		const head = /^(\d+)\n/.exec(own);
 		if (!head) return clip;
 		const start = head[0].length;
 		const end = start + Number(head[1]);
-		const markdown = normalizeLineEndings(clip.own!.slice(start, end));
+		const markdown = own.slice(start, end);
 		const rest = { ...clip, own: clip.own!.slice(end) };
 		// Cut out of one block, the Markdown can read as another kind alone; its text reads the same.
 		const says = [wrapCopy.words(markdown, reading), shownOf(markdown, reading)];
@@ -72,10 +74,11 @@ export function withoutSides(
 // ── Internal ─────────────────────────────────────────────────────────────────
 
 /** `copied` saying `text`, its Markdown kept in the entry where the text says less. */
-const keeping = (copied: Copied, text: string): Copied =>
-	text === copied.text
-		? copied
-		: { ...copied, text, own: `${copied.text.length}\n${copied.text}${copied.own ?? ''}` };
+function keeping(copied: Copied, text: string): Copied {
+	if (text === copied.text) return copied;
+	const markdown = normalizeLineEndings(copied.text);
+	return { ...copied, text, own: `${markdown.length}\n${markdown}${copied.own ?? ''}` };
+}
 
 const copiesContent = ({ kind }: WrapNode) => !!getInlineConstructPolicy(kind)?.wrap?.copy;
 
