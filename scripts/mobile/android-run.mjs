@@ -23,10 +23,11 @@ ctx.fresh = async (source, url = HARNESS_URL) => {
 			return fallback;
 		});
 	for (let attempt = 1; attempt <= 2; attempt++) {
+		// The page being left answers until the new one arrives, and would take the document instead.
+		await ask('window.__left = true');
 		await ask(`location.assign(${JSON.stringify(url)})`);
-		await sleep(1000);
 		for (let i = 0; i < 120; i++) {
-			if (await ask('!!window.__test', false)) break;
+			if (await ask('!window.__left && !!window.__test', false)) break;
 			await sleep(500);
 		}
 		await ask(`window.__test.setSource(${JSON.stringify(source)})`);

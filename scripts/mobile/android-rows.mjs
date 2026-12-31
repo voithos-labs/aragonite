@@ -54,6 +54,19 @@ const SETS = `alpha ${SET} gamma\n\ndelta epsilon\n\n${FILLER}\n`;
 const SETS_URL = HARNESS_URL.replace('/test/editor', '/test/plugins?seed=versions');
 const SET_RANGE = { anchor: { path: [0], offset: 6 }, focus: { path: [1], offset: 5 } };
 const SET_WORDS = 'beta gamma\n\ndelta';
+// Keeps the text the toolbar's own read brings the page, since a second read needs a focus the page
+// has lost to the keyboard or the prompt by then.
+const KEEP_WORDS = `(() => {
+	const { clipboard } = navigator;
+	const read = clipboard.read.bind(clipboard);
+	clipboard.read = async () => {
+		const items = await read();
+		for (const item of items)
+			if (item.types.includes('text/plain'))
+				window.__words = await (await item.getType('text/plain')).text();
+		return items;
+	};
+})()`;
 // A line of filler the toolbar never covers, whose word the paste goes over.
 const SET_INTO = 6;
 // A heading's one line takes no hard break, whichever line break the keyboard sends.
@@ -191,6 +204,7 @@ export const rows = {
 		await sleep(1000);
 		const cut = await source(ctx);
 		const reasons = cut.includes('<alt>') ? [`Cut left ${json(cut.slice(0, 80))}`] : [];
+		await ctx.page.evaluate(KEEP_WORDS);
 		// The cut joined its two blocks, so each block below them is one place up.
 		await longPress(ctx, SET_INTO - 1, 'wrap-paste');
 		if (!(await tapToolbar(ctx, 'paste', SET_INTO - 1)))
@@ -199,8 +213,7 @@ export const rows = {
 		await sleep(1000);
 		const pasted = await source(ctx);
 		if (!pasted.includes(`${SET} gamma\n\ndelta`)) reasons.push(`Paste left ${json(pasted)}`);
-		// The read was allowed by now, so the page can say what Android handed back.
-		const words = await ctx.page.evaluate('navigator.clipboard.readText()');
+		const words = await ctx.page.evaluate('window.__words ?? null');
 		if (words !== SET_WORDS) reasons.push(`the clipboard holds ${json(words)}`);
 		return { reasons, evidence: { cut, pasted, words } };
 	},

@@ -283,31 +283,6 @@ export const probes = {
 			selection: await ctx.run('return window.__test.getSelection()'),
 			pageEvents: log
 		};
-	},
-
-	// Whether Safari hands a page its own clipboard type back after a reload, which is what a key's
-	// paste of a cut wrap needs to keep the versions: Safari's own Paste, into a plain field.
-	"a paste event's types after a cut and a reload": async (ctx) => {
-		const cut = await cutSet(ctx);
-		if (cut.reasons) return { error: cut.reasons.join('; ') };
-		await ctx.fresh(ctx.url, SHORT);
-		await ctx.run(`const field = document.createElement('input');
-			field.id = 'paste-probe';
-			field.style = 'position:fixed;top:40%;left:10%;width:80%;height:44px;z-index:9999';
-			document.body.append(field);
-			field.addEventListener('paste', (e) => {
-				window.__pasted = Object.fromEntries([...e.clipboardData.types].map((t) => [t, e.clipboardData.getData(t)]));
-			});
-			return true;`);
-		const field = await ctx.find('css selector', '#paste-probe');
-		await ctx.click(field);
-		await sleep(1500);
-		await ctx.click(field);
-		await sleep(1500);
-		const menu = await safariMenu(ctx);
-		await ctx.screenshot('paste-probe').catch(() => {});
-		await allowPaste(ctx);
-		return { menu, pasted: await ctx.run('return window.__pasted ?? null') };
 	}
 };
 

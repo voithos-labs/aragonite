@@ -134,16 +134,18 @@ const screenshot = async (name) =>
 		Buffer.from(await call('GET', s('/screenshot')), 'base64')
 	);
 
+const ARRIVED = 'return !window.__left && !!window.__test';
 // A new page load, then the document: every row starts from a page no earlier row touched. A seed
 // that didn't take is tried once more on a new load, then fails the row with that as its reason.
 async function fresh(url, text) {
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		await web();
+		// The page being left answers until the new one arrives, and would take the document instead.
+		await run('window.__left = true; return true').catch(() => {});
 		await call('POST', s('/url'), { url });
 		await dismissSafariTip();
 		await web();
-		for (let i = 0; i < 120 && !(await run('return !!window.__test').catch(() => false)); i++)
-			await sleep(500);
+		for (let i = 0; i < 120 && !(await run(ARRIVED).catch(() => false)); i++) await sleep(500);
 		await run('window.__test.setSource(arguments[0]); return true', text).catch(() => {});
 		for (let i = 0; i < 40; i++) {
 			if ((await source().catch(() => null)) === text) return;
