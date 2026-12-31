@@ -279,7 +279,10 @@ function installClipboardStore(): void {
 	const record = (e: ClipboardEvent) => {
 		if (e.defaultPrevented) {
 			const data = e.clipboardData;
-			w.__e2eClipboard = Object.fromEntries((data?.types ?? []).map((t) => [t, data!.getData(t)]));
+			const types = data?.types ?? [];
+			// Cancelled with nothing written, every engine leaves the clipboard as it was.
+			if (types.length > 0)
+				w.__e2eClipboard = Object.fromEntries(types.map((t) => [t, data!.getData(t)]));
 			return;
 		}
 		// An event nobody prevented copies the selection after the listeners, as the browser does,
