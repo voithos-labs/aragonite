@@ -161,6 +161,17 @@ test.describe('a wrap that copies as its words', () => {
 		await expect.poll(source).toMatch(/\| ceebig ?big \|/);
 	});
 
+	test('pasted in a code block it is the words', async ({ page }) => {
+		await editor.loadContent(`${DOC.split('\n')[0]}\n\n\`\`\`\ncode\n\`\`\`\n`);
+		await selectWords();
+		await press('ControlOrMeta+c');
+		const code = await textRunCenter(page, 'code');
+		await page.mouse.click(code.x, code.y);
+		await press(edgeKey('lineEnd'));
+		await editor.paste();
+		await expect.poll(source).toContain('\ncodebig \n');
+	});
+
 	test('an empty one alone is neither copied nor cut', async () => {
 		const empty = '<alt></alt><!--1 / two -->\n\nBelow it.\n';
 		await editor.loadContent(empty);

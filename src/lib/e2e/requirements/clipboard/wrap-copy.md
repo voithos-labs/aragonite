@@ -18,7 +18,8 @@ and the editor keeps the other versions beside them. Below, `⟨` and `⟩` are 
 
 - Pasted between another wrap's words it comes in as its words. At the end of them, or in an empty one,
   it lands whole beside it.
-- Pasted in a table cell, or put there by `insertMarkdown`, it is its words.
+- Pasted in a table cell, or put there by `insertMarkdown`, it is its words. So it is in a code block.
+  Miss-analysis: every landing row was prose, so nothing asked a place that takes text as written.
 
 ## Edge cases
 
