@@ -122,7 +122,7 @@ function linkedOver(ctx: PasteContext, span: BlockSpan, clip: RewrittenClip): Re
 /** `clip` as the kind of the text block at `path` takes text in. */
 function takenBy(ctx: PasteContext, path: readonly number[], clip: RewrittenClip): RewrittenClip {
 	const node = blockNodeAt(ctx.getDoc(), path);
-	const text = node && getPasteSurface(node.kind)?.pastedText?.(clip.text);
+	const text = node && getPasteSurface(node.kind)?.pastedText?.(clip.text, ctx.reading);
 	return text === undefined || text === null ? clip : { ...clip, text };
 }
 

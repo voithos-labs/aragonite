@@ -18,10 +18,13 @@ import type { StoredAs } from '../../../schema/stored-as';
 import type { WrapRules, WrapTaking } from '../../../schema/wrap-rules';
 import { replaceAsText } from '../../../tree-operations/leaf-range';
 import { storedAsText } from '../../../tree-operations/stored-as';
+import { withoutSides } from './wrap-copy';
 
 export const wrapRanges: Omit<WrapRules, 'edge'> = {
 	replace(node, range, typed, store, taking) {
 		const { parts } = rangeParts(node, range, store.reading, taking);
+		// One letter holds no wrap, so a typed key reads nothing for it.
+		if (typed.length > 1) [parts[0], typed] = landing(node, parts[0], typed, store.reading);
 		return replaceParts(node, parts, typed, store, taking);
 	},
 
@@ -165,6 +168,29 @@ function rangeParts(
 	}
 	add(at, end);
 	return { parts, kept };
+}
+
+/** Where `typed` goes in for `part`, and what of it: a wrap holds no other of its kind, so one landing
+ *  among its words comes in as words, and one at either end of them stands beside it. */
+function landing(
+	node: NodeView,
+	part: RangePart,
+	typed: string,
+	reading: Reading
+): [RangePart, string] {
+	const { start, end } = part.range;
+	for (const each of wrapsOf(node, reading)) {
+		const { content } = each;
+		if (start < content.start || content.end < end || (start < end && !part.within)) continue;
+		const words = withoutSides(typed, reading, ({ kind }) => kind === each.kind);
+		if (words === typed) continue;
+		if (start === end && (start === content.start || start === content.end)) {
+			const beside = start === content.start ? each.start : each.end;
+			return [{ range: { start: beside, end: beside } }, typed];
+		}
+		typed = words;
+	}
+	return [part, typed];
 }
 
 /** Each of `parts` replaced on its own, last first, `typed` in the first. */

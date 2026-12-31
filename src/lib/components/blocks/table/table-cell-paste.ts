@@ -13,6 +13,8 @@ import { landClipboardBlocks, landedAfter } from '../../../tree-operations/paste
 import { documentLineEnding, trimWhitespace, withLineEnding } from '../../../core/lines';
 import type { ClipPasteInput, PasteSurface } from '../../../tree-operations/paste-surfaces';
 import { isBlankParagraph, readBlocks } from '../../../core/parser';
+import { wrapCopy } from '../../../schema/inline-construct-policy';
+import type { Reading } from '../../../schema/reading';
 import { pasteTableGrid } from '../../../editor-actions/table-context';
 import { normalizeClipboardForBody } from '../../../tree-operations/paste/body-write';
 import { escapeMarkdownLiteral } from '../../../tree-operations/paste/markdown-literal';
@@ -24,7 +26,7 @@ import { parseClipboardGrid, tileGridTo } from '../../../tree-operations/table-g
 export const tableCellPasteSurface: PasteSurface = {
 	kind: 'tableCell',
 	onClipPaste: async (input) => (await pasteGridInto(input)) || pasteBlocksAround(input),
-	pastedText: trimWhitespace
+	pastedText: (text, reading) => trimWhitespace(cellWords(text, reading))
 };
 
 // ── A grid, then blocks ────────────────────────────────────────────────────
@@ -33,7 +35,8 @@ export const tableCellPasteSurface: PasteSurface = {
  *  the table. Plain text is escaped first, as the cell's own text would be. */
 async function pasteGridInto(input: ClipPasteInput): Promise<boolean> {
 	const { targetPath, clip, cells } = input;
-	const grid = parseClipboardGrid(clip.plain ? escapeMarkdownLiteral(clip.text) : clip.text);
+	const text = clip.plain ? escapeMarkdownLiteral(clip.text) : clip.text;
+	const grid = parseClipboardGrid(cellWords(text, input.reading));
 	const tablePath = targetPath.slice(0, -2);
 	const table = blockNodeAt(input.doc, tablePath);
 	const rowsState = table && input.controller.resolveState(table);
@@ -77,6 +80,9 @@ function contentBlocks(blocks: readonly CstNode[]): readonly CstNode[] {
 	while (end > start && isBlankParagraph(blocks[end - 1])) end--;
 	return blocks.slice(start, end);
 }
+
+/** `text` as a cell takes it: a wrap that hands other apps its content comes in as that. */
+const cellWords = (text: string, reading: Reading) => wrapCopy()?.words(text, reading) ?? text;
 
 /** One paragraph, or nothing but packaging, is text for the cell's one line. */
 const isText = (blocks: readonly CstNode[]): boolean =>

@@ -14,6 +14,13 @@ import { CONTENT_VISIBILITY, renderedText } from '#lib/core/inline/visibility.js
 import { toggleInlineFormat } from '#lib/core/inline/format-toggle.js';
 import { editRange } from '#lib/range-edit/edit-range.js';
 import { rangeHost } from '#lib/range-edit/host.js';
+import { wrapRanges } from '#lib/components/blocks/wrap/wrap-ranges.js';
+import {
+	disablePerfInstruments,
+	enablePerfInstruments,
+	perfSnapshot,
+	resetPerfInstruments
+} from '#lib/perf/instruments.js';
 import { deleteSpanInLeaf, replaceDrawnRange } from '#lib/tree-operations/leaf-range.js';
 import { splitHalves } from '#lib/tree-operations/node-ops.js';
 import type { Reading } from '#lib/schema/reading.js';
@@ -159,6 +166,91 @@ describe('a range over the text a wrap holds', () => {
 		const content = { start: 0, end: display.length };
 		const result = toggleInlineFormat({ display, content, selection: range, reading: live }, kind);
 		expect(result && marks(result.newDisplay)).toBe(after);
+	});
+});
+
+/** `text` with the wraps of a clipboard pasted, or dropped from a line above, at what `[` and `]` or
+ *  `|` mark. */
+function landed(route: 'a paste' | 'a drop', marked: string, clip: string) {
+	const host = { ...rangeHost(live), transformPaste: (text: string) => text };
+	const start = sides(marked.slice(0, marked.search(/[|[]/))).length;
+	const close = marked.indexOf(']');
+	const end = close < 0 ? start : sides(marked.slice(0, close).replace('[', '')).length;
+	const text = `${sides(marked.replace(/[|[\]]/g, ''))}\n`;
+	if (route === 'a paste') {
+		const paste = { paste: sides(clip), plain: false, holds: 'text' as const };
+		return marks(editRange(text, { from: start, to: end }, paste, 'live', host).source);
+	}
+	const above = `x ${sides(clip)}y\n\n`;
+	const range = { from: 2, to: above.length - 3 };
+	const drop = { drop: above.length + start, copy: true, holds: 'text' as const };
+	return marks(editRange(above + text, range, drop, 'live', host).source.slice(above.length));
+}
+
+// Miss-analysis: every paste row brought plain words, and the marker pair's own rows let a pair
+// stand anywhere, so nothing pasted a wrap where one can't.
+describe('a wrap landing at another', () => {
+	const ROWS = [
+		['between its words', 'A ⟨hel|lo⟩ b', 'A ⟨helbig lo⟩ b'],
+		['before its words', 'A ⟨|hello⟩ b', 'A ⟨big⟩ ⟨hello⟩ b'],
+		['after its words', 'A ⟨hello|⟩ b', 'A ⟨hello⟩⟨big⟩  b'],
+		['where it has none', 'A ⟨|⟩ b', 'A ⟨big⟩ ⟨⟩ b'],
+		['of another kind', 'A ‹hel|lo› b', 'A ‹hel⟨big⟩ lo› b'],
+		['in one of another kind in it', 'A ⟨h ‹el|lo›⟩ b', 'A ⟨h ‹elbig lo›⟩ b']
+	] as const;
+	for (const route of ['a paste', 'a drop'] as const)
+		it.each(ROWS)(`by ${route}, %s`, (_name, marked, after) => {
+			// The space after it takes the wrap along, where its words alone would leave it.
+			expect(landed(route, marked, '⟨big⟩ ')).toBe(`${after}\n`);
+		});
+
+	it.each([
+		['over its words', 'A ⟨[hello]⟩ b', '⟨big⟩', 'A ⟨big⟩ b'],
+		['over part of them and on', 'A ⟨he[llo⟩ b]', '⟨big⟩', 'A ⟨hebig⟩'],
+		['over its words and more', 'A [⟨hello⟩ ]b', '⟨big⟩', 'A ⟨big⟩b'],
+		['before two blocks end', 'A ⟨hel|lo⟩ b', '⟨big⟩ x\n\ny ⟨z⟩', 'A ⟨helbig x⟩\n\ny ⟨z⟩lo b']
+	] as const)('by a paste %s', (_name, marked, clip, after) => {
+		expect(landed('a paste', marked, clip)).toBe(`${after}\n`);
+	});
+
+	it('anywhere leaves no side without its partner', () => {
+		fc.assert(
+			fc.property(nestedLine, line, fc.nat(), fc.nat(), (words, clip, a, b) => {
+				// In a code span a side is text.
+				fc.pre(!words.includes('`'));
+				const text = `${sides(words)}\n`;
+				const stops = stopsIn(text);
+				const [from, to] = [a, b].map((n) => stops[n % stops.length]).sort((x, y) => x - y);
+				const { source: left } = editRange(
+					text,
+					{ from, to },
+					{ paste: sides(clip), plain: false, holds: 'text' },
+					'live',
+					{ ...rangeHost(live), transformPaste: (pasted) => pasted }
+				);
+				expect(opens(left), JSON.stringify(marks(left))).toBe([...wrapsIn(left)].length);
+				expect(closes(left)).toBe(opens(left));
+			}),
+			{ seed: SEED, numRuns: 400 }
+		);
+	});
+
+	// Only text that can hold a wrap is read for one; `<` starts a side, so a read of it would count.
+	it('reads nothing more for a typed letter', () => {
+		const node = paragraph('The ⟨big⟩ dog');
+		const at = sides('The ⟨bi').length;
+		const scans = (typed: string) => {
+			resetPerfInstruments();
+			enablePerfInstruments();
+			wrapRanges.replace(node, { start: at, end: at }, typed, topLevelStore(node, live), 'beyond');
+			const { inlineScanCount } = perfSnapshot();
+			disablePerfInstruments();
+			return inlineScanCount;
+		};
+		// The block's own reading is kept from the first call on.
+		scans('<');
+		expect(scans('<')).toBe(0);
+		expect(scans('<b')).toBeGreaterThan(0);
 	});
 });
 

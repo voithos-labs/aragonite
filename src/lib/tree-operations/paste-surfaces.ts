@@ -30,7 +30,7 @@ export interface PasteSurface {
 	 *  cell fills cells from a grid and slices its table for blocks). False leaves it to the core. */
 	onClipPaste?(input: ClipPasteInput): Promise<boolean>;
 	/** The text the core writes for a paste the kind left to it (a cell trims the blank edges). */
-	pastedText?(text: string): string;
+	pastedText?(text: string, reading: Reading): string;
 }
 
 // ── Registry ───────────────────────────────────────────────────────────────

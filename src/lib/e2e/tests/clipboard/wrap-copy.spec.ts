@@ -116,6 +116,51 @@ test.describe('a wrap that copies as its words', () => {
 		});
 	}
 
+	for (const [name, below, steps, after] of [
+		[
+			'between another’s words',
+			'A <alt>hello</alt><!--1 / hi --> b.',
+			6,
+			'A <alt>helbig lo</alt><!--1 / hi --> b.'
+		],
+		[
+			'at the end of another’s words',
+			'A <alt>hello</alt><!--1 / hi --> b.',
+			8,
+			`A <alt>hello</alt><!--1 / hi -->${WRAP}  b.`
+		],
+		[
+			'in an empty one',
+			'A <alt></alt><!--1 / hi --> b.',
+			3,
+			`A ${WRAP} <alt></alt><!--1 / hi --> b.`
+		]
+	] as const) {
+		test(`pasted ${name}`, async () => {
+			await editor.loadContent(`${DOC.split('\n')[0]}\n\n${below}\n`);
+			await selectWords();
+			await press('ControlOrMeta+c');
+			await editor.focusBlockAtPath([1], 0);
+			await press(edgeKey('lineStart'), ...Array<string>(steps).fill('ArrowRight'));
+			await editor.paste();
+			await expect.poll(async () => (await source()).split('\n')[2]).toBe(after);
+		});
+	}
+
+	test('pasted in a table cell, and put there by insertMarkdown, it is the words', async ({
+		page
+	}) => {
+		await editor.loadContent(`${DOC.split('\n')[0]}\n\n| a |\n| --- |\n| cee |\n`);
+		await selectWords();
+		await press('ControlOrMeta+c');
+		await page.locator('.table-cell').nth(1).click();
+		await press(edgeKey('lineEnd'));
+		await editor.paste();
+		await expect.poll(source).toContain('| ceebig |');
+		await page.evaluate((md) => (window as any).__test.insertMarkdown(md), WRAP);
+		await expect.poll(source).toMatch(/\| ceebig ?big \|/);
+	});
+
 	test('an empty one alone is neither copied nor cut', async () => {
 		const empty = '<alt></alt><!--1 / two -->\n\nBelow it.\n';
 		await editor.loadContent(empty);

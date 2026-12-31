@@ -369,6 +369,7 @@ Wraps (a plugin's `wrap()`, a construct with data in its hidden sides):
 - A range over all of a wrap's text and anything shown beyond it takes the wrap. So does deleting or cutting everything the block shows. Any other range is cut at the wrap's edges and each part is its own edit, the text inside a leaf of its own, so no cut can reach a side (`components/blocks/wrap/wrap-ranges.ts`).
 - Typed text goes in the first of those parts: over exactly the text it stays in the wrap, over the text and more it stands where the wrap was. A block that is all one wrap keeps it when typed over, the way it keeps a bold.
 - A piece that leaves the wrap behind carries its text alone, so a word cut from a wrap and pasted back is one wrap, not two. What other apps get of a whole one is the wrap's own to say (`docs/design/selection.md` § The paste pipeline).
+- A wrap can't hold another of its kind. One that a paste, a drop or `insertMarkdown` lands among another's words comes in as its words, and one landing at either end of them, or in an empty one, stands beside it whole. A table cell takes a wrap that copies as its content as that content, in every mode (`components/blocks/table/table-cell-paste.ts`).
 
 Marker pairs (a plugin's `markerPair()`, two hidden sides around ordinary text):
 

@@ -14,6 +14,12 @@ and the editor keeps the other versions beside them. Below, `⟨` and `⟩` are 
   clipboard takes the whole wrap too.
 - Dragging the words and the space to another paragraph, or to the second editor, moves the wrap.
 
+## Where a wrap can't stand
+
+- Pasted between another wrap's words it comes in as its words. At the end of them, or in an empty one,
+  it lands whole beside it.
+- Pasted in a table cell, or put there by `insertMarkdown`, it is its words.
+
 ## Edge cases
 
 - Paste as plain text gives the words alone.
